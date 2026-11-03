@@ -19,20 +19,27 @@ export const getOrCreateCompanyFromDomain = async ({
   }
 
   // Check if the company already exists
-  const { data: existingCompany, error: fetchCompanyError } =
-    await supabaseAdmin
-      .from("companies")
-      .select("*")
-      .or(`website.eq.${website},name.eq.${companyName},name.eq.${domain}`)
-      .maybeSingle();
-  if (fetchCompanyError) {
-    throw new Error(
-      `Could not fetch companies from database, name: ${domain}, error: ${fetchCompanyError.message}`,
-    );
-  }
+  const lookups = [
+    ["website", website],
+    ["name", companyName],
+    ["name", domain],
+  ] as const;
+  for (const [column, value] of lookups) {
+    const { data: existingCompany, error: fetchCompanyError } =
+      await supabaseAdmin
+        .from("companies")
+        .select("*")
+        .eq(column, value)
+        .maybeSingle();
+    if (fetchCompanyError) {
+      throw new Error(
+        `Could not fetch companies from database, name: ${domain}, error: ${fetchCompanyError.message}`,
+      );
+    }
 
-  if (existingCompany) {
-    return existingCompany;
+    if (existingCompany) {
+      return existingCompany;
+    }
   }
 
   const { data: newCompanies, error: createCompanyError } = await supabaseAdmin

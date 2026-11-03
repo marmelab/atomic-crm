@@ -36,6 +36,14 @@ const primaryLookupMiss = {
   }),
 };
 
+const companyLookupMiss = {
+  select: () => ({
+    eq: () => ({
+      maybeSingle: () => Promise.resolve({ data: null, error: null }),
+    }),
+  }),
+};
+
 describe("addNoteToContact", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -53,7 +61,7 @@ describe("addNoteToContact", () => {
       };
       mockFrom.mockReturnValue({
         select: () => ({
-          or: () => ({
+          eq: () => ({
             maybeSingle: () =>
               Promise.resolve({ data: existingCompany, error: null }),
           }),
@@ -71,10 +79,31 @@ describe("addNoteToContact", () => {
       expect(mockFrom).toHaveBeenCalledWith("companies");
     });
 
+    it("finds an existing company by name when no company has that website", async () => {
+      const existingCompany = { id: 3, name: "Acme", website: null };
+      mockFrom.mockReturnValueOnce(companyLookupMiss).mockReturnValueOnce({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: () =>
+              Promise.resolve({ data: existingCompany, error: null }),
+          }),
+        }),
+      });
+
+      const result = await getOrCreateCompanyFromDomain({
+        domain: "acme.com",
+        salesId: 42,
+        companyName: "Acme",
+        website: "https://acme.com",
+      });
+
+      expect(result).toEqual(existingCompany);
+    });
+
     it("throws when fetching the company fails", async () => {
       mockFrom.mockReturnValue({
         select: () => ({
-          or: () => ({
+          eq: () => ({
             maybeSingle: () =>
               Promise.resolve({ data: null, error: { message: "DB error" } }),
           }),
@@ -114,16 +143,10 @@ describe("addNoteToContact", () => {
         sales_id: 42,
       };
       mockFrom
+        .mockReturnValueOnce(companyLookupMiss)
+        .mockReturnValueOnce(companyLookupMiss)
+        .mockReturnValueOnce(companyLookupMiss)
         .mockReturnValueOnce({
-          // first call: fetch
-          select: () => ({
-            or: () => ({
-              maybeSingle: () => Promise.resolve({ data: null, error: null }),
-            }),
-          }),
-        })
-        .mockReturnValueOnce({
-          // second call: insert
           insert: () => ({
             select: () => Promise.resolve({ data: [newCompany], error: null }),
           }),
@@ -137,19 +160,15 @@ describe("addNoteToContact", () => {
       });
 
       expect(result).toEqual(newCompany);
-      expect(mockFrom).toHaveBeenCalledTimes(2);
-      expect(mockFrom).toHaveBeenNthCalledWith(2, "companies");
+      expect(mockFrom).toHaveBeenCalledTimes(4);
+      expect(mockFrom).toHaveBeenNthCalledWith(4, "companies");
     });
 
     it("throws when creating the company fails", async () => {
       mockFrom
-        .mockReturnValueOnce({
-          select: () => ({
-            or: () => ({
-              maybeSingle: () => Promise.resolve({ data: null, error: null }),
-            }),
-          }),
-        })
+        .mockReturnValueOnce(companyLookupMiss)
+        .mockReturnValueOnce(companyLookupMiss)
+        .mockReturnValueOnce(companyLookupMiss)
         .mockReturnValueOnce({
           insert: () => ({
             select: () =>
@@ -248,7 +267,7 @@ describe("addNoteToContact", () => {
         .mockReturnValueOnce({
           // 2nd call: fetch company → found
           select: () => ({
-            or: () => ({
+            eq: () => ({
               maybeSingle: () =>
                 Promise.resolve({ data: existingCompany, error: null }),
             }),
@@ -322,7 +341,7 @@ describe("addNoteToContact", () => {
         })
         .mockReturnValueOnce({
           select: () => ({
-            or: () => ({
+            eq: () => ({
               maybeSingle: () =>
                 Promise.resolve({ data: existingCompany, error: null }),
             }),
