@@ -81,4 +81,4 @@ To test inbound email features locally, you will need to do the following:
 1. Start the Supabase Edge Functions locally: `make start-supabase-functions`
 2. Open your local Supabase instance for public access, e.g. using [ngrok](https://ngrok.com/): `ngrok http 54321`
 3. Configure your Postmark server's inbound webhook URL to point to your ngrok URL: `https://testuser:testpwd@<ngrok-url>/functions/v1/postmark` (e.g. https://testuser:testpwd@xxxxxxx.ngrok-free.app/functions/v1/postmark)
-4. Send an email to your Postmark server's inbound email address
+4. Send an email to your Postmark server's inbound email address, from an address registered as a sales user whose domain signs with DKIM (see [Sender Verification](#sender-verification))

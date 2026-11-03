@@ -249,149 +249,20 @@ const checkBody = (json: any) => {
 };
 
 /* To invoke locally:
+  The webhook only accepts emails carrying a valid DKIM signature from the sender's domain,
+  so a hand-written payload is rejected with 403. Replay a real Postmark payload instead:
   1. Run `make start`
-  2. Make sure to have a Sales with email "support@postmarkapp.com" (create it if needed)
-  3. OPTIONAL: Create a Contact with email "firstname.lastname@marmelab.com"
+  2. Send an email from an address whose domain signs with DKIM (e.g. Gmail) to a Postmark
+     inbound server with "Include raw email content in JSON payload" enabled, and save the JSON
+     Postmark posts to its webhook (e.g. point the webhook at https://webhook.site) as payload.json
+  3. Make sure a Sales has the sender address as email or secondary email
   4. In another terminal, run `make start-supabase-functions`
   5. In another terminal, make an HTTP request:
   curl -i --location --request POST 'http://127.0.0.1:54321/functions/v1/postmark' \
     --header 'Content-Type: application/json' \
     --header 'Authorization: Basic dGVzdHVzZXI6dGVzdHB3ZA==' \
-    --data '{
-        "FromName": "Postmarkapp Support",
-        "From": "support@postmarkapp.com",
-        "FromFull": {
-            "Email": "support@postmarkapp.com",
-            "Name": "Postmarkapp Support",
-            "MailboxHash": ""
-        },
-        "To": "\"Firstname Lastname\" <firstname.lastname@marmelab.com>",
-        "ToFull": [
-            {
-            "Email": "firstname.lastname@marmelab.com",
-            "Name": "Firstname Lastname",
-            "MailboxHash": "SampleHash"
-            }
-        ],
-        "Cc": "\"First Cc\" <firstcc@postmarkapp.com>, secondCc@postmarkapp.com",
-        "CcFull": [
-            {
-            "Email": "firstcc@postmarkapp.com",
-            "Name": "First Cc",
-            "MailboxHash": ""
-            },
-            {
-            "Email": "secondCc@postmarkapp.com",
-            "Name": "",
-            "MailboxHash": ""
-            }
-        ],
-        "Bcc": "\"First Bcc\" <firstbcc@postmarkapp.com>, secondbcc@postmarkapp.com",
-        "BccFull": [
-            {
-            "Email": "firstbcc@postmarkapp.com",
-            "Name": "First Bcc",
-            "MailboxHash": ""
-            },
-            {
-            "Email": "secondbcc@postmarkapp.com",
-            "Name": "",
-            "MailboxHash": ""
-            }
-        ],
-        "OriginalRecipient": "firstname.lastname@marmelab.com",
-        "Subject": "Test subject",
-        "MessageID": "73e6d360-66eb-11e1-8e72-a8904824019b",
-        "ReplyTo": "replyto@postmarkapp.com",
-        "MailboxHash": "SampleHash",
-        "Date": "Fri, 1 Aug 2014 16:45:32 -04:00",
-        "TextBody": "This is a test text body.",
-        "HtmlBody": "<html><body><p>This is a test html body.</p></body></html>",
-        "StrippedTextReply": "This is the reply text",
-        "Tag": "TestTag",
-        "Headers": [
-            {
-            "Name": "X-Header-Test",
-            "Value": ""
-            },
-            {
-            "Name": "X-Spam-Status",
-            "Value": "No"
-            },
-            {
-            "Name": "X-Spam-Score",
-            "Value": "-0.1"
-            },
-            {
-            "Name": "X-Spam-Tests",
-            "Value": "DKIM_SIGNED,DKIM_VALID,DKIM_VALID_AU,SPF_PASS"
-            }
-        ],
-        "Attachments": [
-            {
-            "Name": "test.txt",
-            "Content": "VGhpcyBpcyBhdHRhY2htZW50IGNvbnRlbnRzLCBiYXNlLTY0IGVuY29kZWQu",
-            "ContentType": "text/plain",
-            "ContentLength": 45
-            }
-        ]
-      }'
+    --data @payload.json
 
-      
-  To trigger the email forwarding feature, you can change the "To" and "ToFull" fields to have the INBOUND_EMAIL, and add an email address that is neither a sales nor the INBOUND_EMAIL, for example:
-  curl -i --location --request POST 'http://127.0.0.1:54321/functions/v1/postmark' \
-    --header 'Content-Type: application/json' \
-    --header 'Authorization: Basic dGVzdHVzZXI6dGVzdHB3ZA==' \
-    --data '{
-      "FromName": "Postmarkapp Support",
-      "MessageStream": "inbound",
-      "From": "support@postmarkapp.com",
-      "FromFull": {
-        "Email": "support@postmarkapp.com",
-        "Name": "Postmarkapp Support",
-        "MailboxHash": ""
-      },
-      "To": "2aff30e603e54dc3eb556bd9e03ee099@inbound.postmarkapp.com",
-      "ToFull": [
-        {
-          "Email": "2aff30e603e54dc3eb556bd9e03ee099@inbound.postmarkapp.com",
-          "Name": "",
-          "MailboxHash": ""
-        }
-      ],
-      "Cc": "",
-      "CcFull": [],
-      "Bcc": "",
-      "BccFull": [],
-      "OriginalRecipient": "2aff30e603e54dc3eb556bd9e03ee099@inbound.postmarkapp.com",
-      "Subject": "Fwd: Test for forwarding mail",
-      "MessageID": "32dcbecb-57d0-476e-9591-c747808cb599",
-      "ReplyTo": "",
-      "MailboxHash": "",
-      "Date": "Thu, 5 Mar 2026 10:41:26 +0100",
-      "TextBody": "---------- Forwarded message ---------\nFrom : Original Recipient <original.recipient@company.com>\nDate: Fri, 1 Aug 2014 16:45:32 -04:00\nSubject: Test for forwarding mail\nTo: Postmarkapp Support <support@postmarkapp.com>\n\n\nThe transferred message body\n",
-      "HtmlBody": "<div dir=\"ltr\"><br><br><div class=\"gmail_quote gmail_quote_container\"><div dir=\"ltr\" class=\"gmail_attr\">---------- Forwarded message ---------<br>From: <strong class=\"gmail_sendername\" dir=\"auto\">Original Recipient</strong> <span dir=\"auto\">&lt;<a href=\"mailto:original.recipient@company.com\">original.recipient@company.com</a>&gt;</span><br>Date: Fri, 1 Aug 2014 16:45:32 -04:00<br>Subject: Test for forwarding mail<br>To: Postmarkapp Support &lt;<a href=\"mailto:support@postmarkapp.com\">support@postmarkapp.com</a>&gt;<br></div><br><br><div dir=\"ltr\">The transferred message body</div>\n</div></div>\n",
-      "StrippedTextReply": "",
-      "Tag": "",
-      "Headers": [
-            {
-                "Name": "X-Header-Test",
-                "Value": ""
-            },
-            {
-                "Name": "X-Spam-Status",
-                "Value": "No"
-            },
-            {
-                "Name": "X-Spam-Score",
-                "Value": "-0.1"
-            },
-            {
-                "Name": "X-Spam-Tests",
-                "Value": "DKIM_SIGNED,DKIM_VALID,DKIM_VALID_AU,SPF_PASS"
-            }
-      ],
-      "Attachments": []
-    }'
-
+  To trigger the email forwarding feature, forward an email to the INBOUND_EMAIL only (no other
+  recipient): the contact is then read from the forwarded message.
 */
