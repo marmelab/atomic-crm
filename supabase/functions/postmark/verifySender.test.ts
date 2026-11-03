@@ -18,19 +18,25 @@ describe("verifySender", () => {
   });
 
   it("accepts an email with a DKIM signature aligned with the sender", async () => {
-    mockVerifyAlignedDkim.mockResolvedValue("pass");
+    mockVerifyAlignedDkim.mockResolvedValue({ result: "pass" });
 
     const response = await verifySender(params);
 
     expect(response).toBeUndefined();
   });
 
-  it("rejects an email without an aligned DKIM signature", async () => {
-    mockVerifyAlignedDkim.mockResolvedValue("fail");
+  it("rejects an email without an aligned DKIM signature and logs why", async () => {
+    mockVerifyAlignedDkim.mockResolvedValue({
+      result: "fail",
+      reason: "invalid DKIM signature from acme.com",
+    });
 
     const response = await verifySender(params);
 
     expect(response?.status).toBe(403);
+    expect(console.warn).toHaveBeenCalledWith(
+      "Rejected email from alice@acme.com: invalid DKIM signature from acme.com",
+    );
   });
 
   it("rejects an email when Postmark does not send the raw email", async () => {
@@ -45,13 +51,22 @@ describe("verifySender", () => {
     const response = await verifySender(params);
 
     expect(response?.status).toBe(403);
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining("could not parse the raw email"),
+    );
   });
 
-  it("asks Postmark to retry when the DKIM key lookup fails temporarily", async () => {
-    mockVerifyAlignedDkim.mockResolvedValue("temperror");
+  it("asks Postmark to retry when the DKIM key lookup fails temporarily, and logs why", async () => {
+    mockVerifyAlignedDkim.mockResolvedValue({
+      result: "temperror",
+      reason: "could not check the DKIM signature from acme.com: DNS timeout",
+    });
 
     const response = await verifySender(params);
 
     expect(response?.status).toBe(500);
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining("DNS timeout"),
+    );
   });
 });
