@@ -19,13 +19,20 @@ To enable inbound email features, you need to create a webhook in Postmark.
 4. Go to the **Setup Instructions** tab
 5. Get your **server’s inbound email address** (xxxxxxx@inbound.postmarkapp.com)
 6. Set your **server’s inbound webhook URL**: `https://<user>:<password>@<project_id>.supabase.co/functions/v1/postmark` (e.g. https://user:pwd@xxxxxxx.supabase.co/functions/v1/postmark)
-7. **Save changes**. That's it for the Postmark setup!
+7. In the inbound stream **Settings**, check **Include raw email content in JSON payload**. Atomic CRM needs the raw email to verify its DKIM signature (see below)
+8. **Save changes**. That's it for the Postmark setup!
 
 > **Note**: The webhook URL includes 3 important pieces:
 > - `<user>` and `<password>` are credentials you need to choose to secure the webhook. Please note them down as you will need them in the next step.
 > - `<project_id>` is the Supabase project's `SUPABASE_PROJECT_ID`
 
 > **Note**: The server’s inbound email address can be customized by registering a domain to your Postmark account.
+
+## Sender Verification
+
+Anyone can send an email with a forged `From` address, so Atomic CRM only adds a note when the email carries a valid **DKIM signature from the `From` domain itself** (a subdomain's signature does not count), which it verifies on the raw email. Other emails are rejected, and the reason is logged in the `postmark` Edge Function logs.
+
+The inbound email feature therefore only works for users whose email domain signs its emails with its own DKIM key. Gmail and Outlook.com addresses do. Google Workspace and Microsoft 365 domains need their administrator to enable DKIM for the domain ([Google Workspace](https://knowledge.workspace.google.com/admin/security/set-up-dkim), [Microsoft 365](https://learn.microsoft.com/en-us/defender-office-365/email-authentication-dkim-configure)). Users on a domain without DKIM cannot use the inbound email feature.
 
 ## Supabase Setup
 

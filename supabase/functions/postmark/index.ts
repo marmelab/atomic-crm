@@ -17,6 +17,7 @@ import {
   removeUploadedAttachments,
 } from "./extractAndUploadAttachments.ts";
 import { supabaseAdmin } from "../_shared/supabaseAdmin.ts";
+import { verifySender } from "./verifySender.ts";
 
 const webhookUser = Deno.env.get("POSTMARK_WEBHOOK_USER");
 const webhookPassword = Deno.env.get("POSTMARK_WEBHOOK_PASSWORD");
@@ -42,7 +43,7 @@ Deno.serve(async (req) => {
   response = checkBody(json);
   if (response) return response;
 
-  const { FromFull, Attachments } = json;
+  const { FromFull, Attachments, RawEmail } = json;
   let { ToFull, TextBody, Subject } = json;
 
   const salesEmail = (FromFull.Email || "").toLowerCase();
@@ -133,6 +134,9 @@ Deno.serve(async (req) => {
       { status: 403 },
     );
   }
+
+  response = await verifySender({ fromEmail: salesEmail, rawEmail: RawEmail });
+  if (response) return response;
 
   const attachments = await extractAndUploadAttachments(Attachments);
 

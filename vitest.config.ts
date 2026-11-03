@@ -108,6 +108,10 @@ export default defineConfig({
               "node_modules/@supabase/supabase-js",
             ),
             "npm:tldts": path.resolve(__dirname, "node_modules/tldts"),
+            "npm:mailauth@7.3.0": path.resolve(
+              __dirname,
+              "node_modules/mailauth",
+            ),
             "npm:pgsql-ast-parser@^12": "pgsql-ast-parser",
           },
         },
