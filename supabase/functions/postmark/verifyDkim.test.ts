@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { generateKeyPairSync } from "node:crypto";
 import { describe, it, expect } from "vitest";
-import { dkimSign } from "npm:mailauth@7.3.0";
+import { dkimSign } from "npm:mailauth@8.0.4";
 import { verifyAlignedDkim } from "./verifyDkim";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", {
@@ -76,7 +76,7 @@ describe("verifyAlignedDkim", () => {
       resolver,
     });
 
-    expect(result).toBe("pass");
+    expect(result).toEqual({ result: "pass" });
   });
 
   it("passes an email signed with the headers Microsoft 365 signs, which exclude To", async () => {
@@ -95,18 +95,21 @@ describe("verifyAlignedDkim", () => {
       resolver,
     });
 
-    expect(result).toBe("pass");
+    expect(result).toEqual({ result: "pass" });
   });
 
-  it("fails an email without any DKIM signature", async () => {
+  it("fails an email without any DKIM signature, blaming the sender's domain", async () => {
     const result = await verifyAlignedDkim(buildEmail(), "alice@acme.com", {
       resolver,
     });
 
-    expect(result).toBe("fail");
+    expect(result).toEqual({
+      result: "fail",
+      reason: expect.stringContaining("no DKIM signature from acme.com"),
+    });
   });
 
-  it("fails an email whose body was changed after signing", async () => {
+  it("fails an email whose body was changed after signing, reporting a tampered email", async () => {
     const signed = await sign(buildEmail());
     const tampered = signed.replace("meeting", "new IBAN");
 
@@ -114,7 +117,27 @@ describe("verifyAlignedDkim", () => {
       resolver,
     });
 
-    expect(result).toBe("fail");
+    expect(result).toEqual({
+      result: "fail",
+      reason: expect.stringContaining("modified after signing"),
+    });
+  });
+
+  it("fails an email whose subject was changed after signing, reporting a tampered email", async () => {
+    const signed = await sign(buildEmail());
+    const tampered = signed.replace(
+      "Subject: Call notes",
+      "Subject: New IBAN FR76 ATTACKER",
+    );
+
+    const result = await verifyAlignedDkim(tampered, "alice@acme.com", {
+      resolver,
+    });
+
+    expect(result).toEqual({
+      result: "fail",
+      reason: expect.stringContaining("modified after signing"),
+    });
   });
 
   it("fails a valid signature from a domain other than the sender's", async () => {
@@ -124,7 +147,7 @@ describe("verifyAlignedDkim", () => {
       resolver,
     });
 
-    expect(result).toBe("fail");
+    expect(result).toMatchObject({ result: "fail" });
   });
 
   it("fails a signature from a subdomain of the sender's domain", async () => {
@@ -136,7 +159,7 @@ describe("verifyAlignedDkim", () => {
       resolver,
     });
 
-    expect(result).toBe("fail");
+    expect(result).toMatchObject({ result: "fail" });
   });
 
   it("fails when the signed From is not the address Postmark parsed", async () => {
@@ -146,7 +169,7 @@ describe("verifyAlignedDkim", () => {
       resolver,
     });
 
-    expect(result).toBe("fail");
+    expect(result).toMatchObject({ result: "fail" });
   });
 
   it("fails an email with an extra unsigned To header prepended", async () => {
@@ -158,7 +181,7 @@ describe("verifyAlignedDkim", () => {
       { resolver },
     );
 
-    expect(result).toBe("fail");
+    expect(result).toMatchObject({ result: "fail" });
   });
 
   it("fails an email with an extra Content-Type that could change how the body is parsed", async () => {
@@ -172,7 +195,7 @@ describe("verifyAlignedDkim", () => {
       { resolver },
     );
 
-    expect(result).toBe("fail");
+    expect(result).toMatchObject({ result: "fail" });
   });
 
   it("fails an email hiding a header behind a bare carriage return", async () => {
@@ -184,7 +207,7 @@ describe("verifyAlignedDkim", () => {
       { resolver },
     );
 
-    expect(result).toBe("fail");
+    expect(result).toMatchObject({ result: "fail" });
   });
 
   it("fails a signature that does not cover the Subject, which is copied into the note", async () => {
@@ -200,7 +223,7 @@ describe("verifyAlignedDkim", () => {
       resolver,
     });
 
-    expect(result).toBe("fail");
+    expect(result).toMatchObject({ result: "fail" });
   });
 
   it("fails a signature that only covers the beginning of the body", async () => {
@@ -212,7 +235,7 @@ describe("verifyAlignedDkim", () => {
       { resolver },
     );
 
-    expect(result).toBe("fail");
+    expect(result).toMatchObject({ result: "fail" });
   });
 
   it("reports a temporary error when the signing key cannot be resolved", async () => {
@@ -222,6 +245,6 @@ describe("verifyAlignedDkim", () => {
       resolver: failingResolver,
     });
 
-    expect(result).toBe("temperror");
+    expect(result).toMatchObject({ result: "temperror" });
   });
 });
