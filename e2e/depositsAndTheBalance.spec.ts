@@ -1,7 +1,12 @@
 import { createClient } from "@supabase/supabase-js";
 
 import { allocateBalanceCents } from "../src/components/atomic-crm/deals/depositAllocation";
-import { expect, test } from "./fixtures";
+import {
+  expect,
+  test,
+  ensureGroupFixtureRound,
+  GROUP_FIXTURE_ROUND,
+} from "./fixtures";
 
 // A DEPOSIT, AND THE BALANCE IT LEAVES, AGAINST REAL POSTGRES.
 //
@@ -80,6 +85,8 @@ const seed = async (
   const client = db();
   const contactId = BASE + n;
 
+  if (offerId === GYU) await ensureGroupFixtureRound(offerId);
+
   ok(
     `contact ${n}`,
     await client.from("contacts").insert({
@@ -95,7 +102,8 @@ const seed = async (
     .insert({
       contact_id: contactId,
       offer_id: offerId,
-      cohort_id: null,
+      // A group programme's sale has to name its round (20261021120000).
+      cohort_id: offerId === GYU ? GROUP_FIXTURE_ROUND : null,
       stage: "won",
       amount: total,
       entry_path: "other",

@@ -1002,3 +1002,14 @@ grant select, insert, update, delete on table public.application_outreach_attemp
 revoke all on function public.reconcile_rebooked_sales_call_result(bigint, bigint) from public, anon, authenticated, service_role;
 -- A trigger function is never an API (20261112130000).
 revoke all on function public.guard_deal_stage_against_call_result() from public, anon, authenticated, service_role;
+
+-- A group sale always knows its round (20261123120000).
+revoke all on function public.derive_group_cohort_id(bigint, bigint) from public, anon, authenticated;
+-- service_role keeps EXECUTE: handle_deal_saved() runs as its CALLER, and the
+-- service paths (Edge Functions, imports) win sales. A browser cannot move a
+-- Deal to Won at all, and the canonical win paths run as the owner.
+grant execute on function public.derive_group_cohort_id(bigint, bigint) to service_role;
+-- Leif places an enrolled group client in a round from Client -> Edit.
+revoke all on function public.assign_client_cohort(bigint, bigint) from public, anon;
+grant execute on function public.assign_client_cohort(bigint, bigint) to authenticated;
+grant execute on function public.assign_client_cohort(bigint, bigint) to service_role;

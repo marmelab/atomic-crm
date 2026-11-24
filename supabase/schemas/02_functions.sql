@@ -250,6 +250,7 @@ declare
   v_option_offer_id bigint;
   v_option_pricing_mode text;
   v_rows int;
+  v_derived jsonb;
 begin
   -- Won is a SALES fact: the prospect accepted. Not paid, not enrolled,
   -- not onboarded (20260918180000). Still not something to type into a
@@ -295,6 +296,29 @@ begin
        and exists (select 1 from enrollments where opportunity_id = new.id)
     then
       raise exception 'Opportunity % has an Enrollment: move the client with transfer_enrolled_opportunity_offer() rather than editing the offer, so their onboarding and Tasks follow', new.id;
+    end if;
+
+    -- A group sale always knows its round (20261123120000). On the
+    -- TRANSITION into Won, a group Opportunity with no round takes the one
+    -- derive_group_cohort_id() can name, or the sale is refused: derive,
+    -- then refuse, never guess. BEFORE, so handle_deal_won() (AFTER) sees
+    -- the round and gives the Enrollment its dates. An already-won
+    -- cohortless Deal is existing data to repair, not a row made
+    -- unwritable, and migration mode (above) is untouched.
+    if v_offer.type = 'group'
+       and new.cohort_id is null
+       and new.stage = 'won'
+       and new.outcome is null
+       and new.archived_at is null
+       and (tg_op = 'INSERT' or old.stage is distinct from 'won')
+    then
+      v_derived := public.derive_group_cohort_id(new.id, new.offer_id);
+      if v_derived->>'cohort_id' is not null then
+        new.cohort_id := (v_derived->>'cohort_id')::bigint;
+      else
+        raise exception 'Opportunity % cannot be won into % without a round (%) -- choose the round, or open one',
+          new.id, v_offer.name, v_derived->>'status';
+      end if;
     end if;
 
     if tg_op = 'INSERT' and new.pricing_mode = 'scholarship' then
@@ -999,7 +1023,7 @@ $$;
 CREATE OR REPLACE FUNCTION "public"."handle_deal_waitlist_sync"() RETURNS "trigger"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public'
-    AS $
+    AS $$
 begin
   -- A place is spent when the SALE really starts. Stage says whether it has.
   --
@@ -5216,16 +5240,12 @@ language plpgsql
 security definer
 set search_path to 'public'
 as $$
+declare
+  v_recommended boolean;
 begin
-  if not exists (
-    select 1 from applications a
-     where a.opportunity_id = new.id
-       and a.status = 'offered_other_programme'
-       and a.recommended_offer_id = new.offer_id
-  ) then
-    return null;
-  end if;
-
+  -- An enrolled client's move belongs to
+  -- transfer_enrolled_opportunity_offer(), which records it itself, so each
+  -- change has exactly one row.
   if exists (select 1 from enrollments where opportunity_id = new.id) then
     return null;
   end if;
@@ -5240,11 +5260,27 @@ begin
     return null;
   end if;
 
+  -- 20261123120000: this used to return WITHOUT WRITING unless a
+  -- recommendation explained the move, so a direct pre-enrollment offer edit
+  -- changed the programme silently. Brea Burkard's LE -> GYU change, which
+  -- Leif remembers, left no trace for exactly that reason. Every change is
+  -- now recorded, saying whether a recommendation explains it.
+  v_recommended := exists (
+    select 1 from applications a
+     where a.opportunity_id = new.id
+       and a.status = 'offered_other_programme'
+       and a.recommended_offer_id = new.offer_id
+  );
+
   insert into deal_offer_events
     (opportunity_id, enrollment_id, from_offer_id, to_offer_id, source, note)
-  values
-    (new.id, null, old.offer_id, new.offer_id, 'app',
-     'The sales path moved because their application was answered with a recommendation to the other programme. The application itself still records the programme they applied for.');
+  values (
+    new.id, null, old.offer_id, new.offer_id,
+    case when v_recommended then 'app' else 'edit' end,
+    case when v_recommended
+      then 'The sales path moved because their application was answered with a recommendation to the other programme. The application itself still records the programme they applied for.'
+      else 'The programme on this Opportunity was changed directly, before the client was enrolled. What they applied for is unchanged on the Application.'
+    end);
 
   return null;
 end;
@@ -7236,6 +7272,210 @@ begin
     'original_tasks_cancelled', v_tasks_cancelled,
     'replacement_tasks_completed', v_tasks_completed,
     'opportunity_unchanged', true);
+end;
+$fn$;
+
+-- ---------------------------------------------------------------------------
+-- A group sale always knows its round (20261123120000)
+-- ---------------------------------------------------------------------------
+-- A client's programme AND round are both read from their Deal: enrollments
+-- carries neither. So a Growing Yourself Up sale won with deals.cohort_id
+-- null is invisible to programme management (absent from every round,
+-- filed under "No cohort assigned"), and handle_deal_won() gives it no start
+-- week, because it snapshots cohorts.program_start_at and there is no
+-- cohort to read. Brea Burkard (contact 26, Opportunity 210) is that case.
+--
+-- DERIVE, THEN REFUSE. Never guess:
+--   1. an approved same-offer Application names an accepting round -> that one
+--   2. otherwise exactly one accepting round                         -> that one
+--   3. several                                                      -> refuse
+--   4. none                                                         -> refuse
+-- "Accepting" is offer_accepting_cohorts(), the same definition
+-- review_application() uses, so "an open round" means one thing.
+create or replace function public.derive_group_cohort_id(
+  p_opportunity_id bigint,
+  p_offer_id bigint
+) returns jsonb
+language plpgsql
+stable
+security definer
+set search_path to 'public'
+as $fn$
+declare
+  v_type text;
+  v_intended bigint;
+  v_count int;
+  v_only bigint;
+begin
+  select type into v_type from offers where id = p_offer_id;
+  if v_type is null then
+    return jsonb_build_object('status', 'offer-invalid');
+  end if;
+  if v_type <> 'group' then
+    return jsonb_build_object('status', 'not-group');
+  end if;
+
+  select a.intended_cohort_id into v_intended
+    from applications a
+   where a.opportunity_id = p_opportunity_id
+     and a.status = 'approved'
+     and a.offer_id = p_offer_id
+     and a.intended_cohort_id is not null
+   order by a.id desc
+   limit 1;
+  if v_intended is not null
+     and exists (select 1 from public.offer_accepting_cohorts(p_offer_id) c
+                  where c.id = v_intended)
+  then
+    return jsonb_build_object('status', 'derived-from-application',
+      'cohort_id', v_intended);
+  end if;
+
+  select count(*) into v_count from public.offer_accepting_cohorts(p_offer_id);
+  if v_count = 0 then
+    return jsonb_build_object('status', 'no-eligible-cohort', 'offer_id', p_offer_id);
+  end if;
+  if v_count = 1 then
+    select c.id into v_only from public.offer_accepting_cohorts(p_offer_id) c;
+    return jsonb_build_object('status', 'derived-only-candidate', 'cohort_id', v_only);
+  end if;
+  return jsonb_build_object('status', 'cohort-choice-required',
+    'offer_id', p_offer_id,
+    'candidates', (select jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name)
+                     order by c.applications_close_at nulls last, c.id)
+                     from public.offer_accepting_cohorts(p_offer_id) c));
+end;
+$fn$;
+
+-- Leif places an enrolled group client in a round, from Client -> Edit.
+--
+-- The round is on the Deal; the start date it implies is on the Enrollment. Setting one without the other is how a client ends up in a
+-- round with no start week, so this is the one command that does both, in
+-- one transaction, and the Client Edit dialog calls it rather than writing
+-- deals.cohort_id itself.
+--
+-- ATOMIC HANDLES CERTAINTY; LEIF HANDLES AMBIGUITY. It refuses, writing
+-- nothing, wherever moving the round could contradict something already
+-- consequential:
+--   cohort-invalid            the round is not this programme's
+--   cohort-started            the destination round has already begun
+--   programme-started         the client's current round has already begun
+--   sessions-recorded         the client has sessions on record
+--   balance-already-started   a balance payment has already been collected
+--   payment-schedule-anchored a live Stripe schedule starts in another month
+-- It never calls Stripe and never creates payment terms. A schedule that
+-- already starts in the round's month (Brea: 2027-01-01, January 2027) is
+-- consistent and left alone; the hourly sweep only schedules a balance that
+-- has none.
+create or replace function public.assign_client_cohort(
+  p_opportunity_id bigint,
+  p_cohort_id bigint
+) returns jsonb
+language plpgsql
+security definer
+set search_path to 'public'
+as $fn$
+declare
+  v_deal deals%rowtype;
+  v_offer offers%rowtype;
+  v_to cohorts%rowtype;
+  v_from cohorts%rowtype;
+  v_enrollment enrollments%rowtype;
+  v_today date := (now() at time zone 'America/Denver')::date;
+  v_plan_start date;
+begin
+  if p_cohort_id is null then
+    return jsonb_build_object('status', 'cohort-required',
+      'reason', 'A group programme client needs a round.');
+  end if;
+
+  select * into v_deal from deals where id = p_opportunity_id for update;
+  if not found then
+    return jsonb_build_object('status', 'not-found');
+  end if;
+  select * into v_offer from offers where id = v_deal.offer_id;
+  if v_offer.type is distinct from 'group' then
+    return jsonb_build_object('status', 'not-group',
+      'reason', 'This programme has no rounds.');
+  end if;
+
+  select * into v_enrollment from enrollments
+   where opportunity_id = v_deal.id for update;
+  if v_enrollment.id is null
+     or v_enrollment.status in ('completed', 'withdrawn', 'ended') then
+    return jsonb_build_object('status', 'not-a-current-client',
+      'reason', 'Only a current client can be placed in a round here.');
+  end if;
+
+  select * into v_to from cohorts where id = p_cohort_id;
+  if v_to.id is null or v_to.offer_id <> v_deal.offer_id then
+    return jsonb_build_object('status', 'cohort-invalid',
+      'reason', format('That round is not part of %s.', v_offer.name));
+  end if;
+
+  -- Idempotent: the same round is an answer, not a second write.
+  if v_deal.cohort_id = p_cohort_id then
+    return jsonb_build_object('status', 'no-change',
+      'opportunity_id', v_deal.id, 'cohort_id', p_cohort_id,
+      'enrollment_id', v_enrollment.id,
+      'start_date', v_enrollment.start_date);
+  end if;
+
+  if v_to.program_start_at is null or v_to.program_start_at::date <= v_today then
+    return jsonb_build_object('status', 'cohort-started',
+      'reason', format('%s has already started, so a client cannot be placed in it from here.', v_to.name));
+  end if;
+
+  if v_deal.cohort_id is not null then
+    select * into v_from from cohorts where id = v_deal.cohort_id;
+    if v_from.program_start_at is not null and v_from.program_start_at::date <= v_today then
+      return jsonb_build_object('status', 'programme-started',
+        'reason', format('%s has already started for this client. Moving them to another round is not something to do from here.', v_from.name));
+    end if;
+  end if;
+
+  if exists (select 1 from client_sessions where enrollment_id = v_enrollment.id) then
+    return jsonb_build_object('status', 'sessions-recorded',
+      'reason', 'This client already has sessions on record, so their round cannot be moved from here.');
+  end if;
+
+  -- Money that has already moved against a start month is not re-anchored.
+  if exists (select 1 from deal_payment_schedule_items i
+              where i.deal_id = v_deal.id and i.status = 'paid'
+                and i.sequence > 1) then
+    return jsonb_build_object('status', 'balance-already-started',
+      'reason', 'A balance payment has already been collected for this client, so their start month cannot move from here.');
+  end if;
+  select p.started_at::date into v_plan_start
+    from deal_stripe_plan_objects p
+   where p.deal_id = v_deal.id and p.is_current
+   order by p.id desc limit 1;
+  if v_plan_start is not null
+     and date_trunc('month', v_plan_start) <> date_trunc('month', v_to.program_start_at::date) then
+    return jsonb_build_object('status', 'payment-schedule-anchored',
+      'reason', format('Their payment schedule in Stripe starts in %s, and %s starts in a different month. Change the payment schedule first, or choose a round in that month.',
+                       to_char(v_plan_start, 'FMMonth YYYY'), v_to.name));
+  end if;
+
+  update deals set cohort_id = p_cohort_id where id = v_deal.id;
+
+  -- The round owns a group client's START: it is what Leif published when
+  -- she created it, so it is owner-stated, exactly as handle_deal_won()
+  -- records it for a sale won into a round. The END is not touched: a
+  -- recorded end date is somebody's decision, never arithmetic
+  -- (contracts/capacity/startWeekIsOwnerStated.test.ts).
+  update enrollments
+     set start_date = v_to.program_start_at::date,
+         start_date_source = 'owner'
+   where id = v_enrollment.id;
+
+  return jsonb_build_object('status', 'assigned',
+    'opportunity_id', v_deal.id,
+    'from_cohort_id', v_deal.cohort_id,
+    'cohort_id', p_cohort_id,
+    'cohort_name', v_to.name,
+    'enrollment_id', v_enrollment.id,
+    'start_date', v_to.program_start_at::date);
 end;
 $fn$;
 

@@ -1,7 +1,12 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Page } from "@playwright/test";
 
-import { expect, test } from "./fixtures";
+import {
+  expect,
+  test,
+  ensureGroupFixtureRound,
+  GROUP_FIXTURE_ROUND,
+} from "./fixtures";
 
 // SYSTEM GREEN for the testimonial sequence, for BOTH programmes.
 //
@@ -93,11 +98,15 @@ const seed = async (p: Programme) => {
   });
   if (contact.error) throw new Error(`seed contact: ${contact.error.message}`);
 
+  // A group programme's sale has to name its round (20261021120000).
+  if (p.offerId === 2) await ensureGroupFixtureRound(p.offerId);
+
   const deal = await client.from("deals").insert({
     id: dealId,
     name: `Testimonial Journey — ${p.label}`,
     contact_id: contactId,
     offer_id: p.offerId,
+    cohort_id: p.offerId === 2 ? GROUP_FIXTURE_ROUND : null,
     stage: "won",
     amount: 1000,
     index: 0,

@@ -1,6 +1,15 @@
 import { useRef } from "react";
 
-import { EditBase, Form, required, useNotify, useRefresh } from "ra-core";
+import {
+  EditBase,
+  Form,
+  required,
+  useDataProvider,
+  useNotify,
+  useRefresh,
+  useSaveContext,
+} from "ra-core";
+import type { MutableRefObject, ReactNode } from "react";
 import type { Identifier } from "ra-core";
 
 import { DateInput } from "@/components/admin/date-input";
@@ -16,6 +25,13 @@ import {
 import type { Enrollment } from "../types";
 import { enrollmentStatuses } from "./enrollmentConstants";
 import { ProjectedFinalWeekField } from "./ProjectedFinalWeekField";
+import { ClientCohortInput } from "./ClientCohortInput";
+import { NO_COHORT_STATE, type ClientCohortState } from "./clientCohortState";
+import {
+  assignClientCohort,
+  cohortCommandSucceeded,
+  cohortRefusalMessage,
+} from "./assignClientCohort";
 import { assessEnrollmentSave, saveOutcomeMessage } from "./savedWhatWasStated";
 import {
   balanceScheduleNotice,
@@ -53,6 +69,11 @@ export const ClientEditModal = ({
 }) => {
   const notify = useNotify();
   const refresh = useRefresh();
+  // What the Cohort field knew about this client when it rendered: whether
+  // their programme has rounds, which Deal, and the round they are in now.
+  const cohortState = useRef<ClientCohortState>(NO_COHORT_STATE);
+  // The start date assign_client_cohort() set, for this submit only.
+  const cohortPlaced = useRef<{ start_date: string | null } | null>(null);
   // What the form last submitted. A ref, not state: it is written during
   // the submit that is already in flight and read when that submit comes
   // back, and re-rendering on it would do nothing but discard the record.
@@ -96,10 +117,21 @@ export const ClientEditModal = ({
           // button; there is no list that needs to feel instant, and a
           // start week is a decision Leif needs recorded, not animated.
           mutationMode="pessimistic"
-          transform={(data: Partial<Enrollment>) => {
+          transform={(
+            data: Partial<Enrollment> & { cohort_id?: Identifier | "" },
+          ) => {
+            // The round is on the Deal, not the Enrollment, so it never
+            // reaches the Enrollment write. If CohortAwareForm just placed the
+            // client in a round, the start date that round implies is what
+            // this write carries, so the two can never disagree.
+            const { cohort_id: _cohort, ...enrollmentData } = data;
+            const placed = cohortPlaced.current;
+            const toSave: Partial<Enrollment> = placed
+              ? { ...enrollmentData, start_date: placed.start_date }
+              : enrollmentData;
             // Keep what was sent, so success can be checked against it
             // rather than against what the form happens to hold now.
-            const sent = ownerStatesTheStartWeek(data);
+            const sent = ownerStatesTheStartWeek(toSave);
             stated.current = sent;
             return sent;
           }}
@@ -172,7 +204,10 @@ export const ClientEditModal = ({
             },
           }}
         >
-          <Form className="flex flex-col gap-4">
+          <CohortAwareForm
+            cohortState={cohortState}
+            cohortPlaced={cohortPlaced}
+          >
             <SelectInput
               source="status"
               choices={enrollmentStatuses}
@@ -181,6 +216,8 @@ export const ClientEditModal = ({
               helperText={false}
               validate={required()}
             />
+            {/* Growing Yourself Up and any other group programme only. */}
+            <ClientCohortInput stateRef={cohortState} />
             {/* One field per row, deliberately.
                 These two were side by side, and at this dialog width the
                 End column collapsed far enough that its own placeholder
@@ -225,9 +262,73 @@ export const ClientEditModal = ({
                 Save
               </Button>
             </div>
-          </Form>
+          </CohortAwareForm>
         </EditBase>
       </DialogContent>
     </Dialog>
+  );
+};
+
+/**
+ * The form, with the round decided BEFORE the Enrollment is saved.
+ *
+ * A changed round goes through assign_client_cohort() first (see
+ * assignClientCohort.ts). A refusal is said in Leif's words and the save
+ * stops there, leaving the dialog open with what was chosen. Doing this in
+ * `transform` instead would reject the save before ra-core's own error
+ * handling runs, and say nothing at all.
+ */
+const CohortAwareForm = ({
+  cohortState,
+  cohortPlaced,
+  children,
+}: {
+  cohortState: MutableRefObject<ClientCohortState>;
+  cohortPlaced: MutableRefObject<{ start_date: string | null } | null>;
+  children: ReactNode;
+}) => {
+  const { save } = useSaveContext();
+  const dataProvider = useDataProvider();
+  const notify = useNotify();
+
+  const onSubmit = async (values: Record<string, unknown>) => {
+    cohortPlaced.current = null;
+    const cohort = cohortState.current;
+    const chosen = values.cohort_id;
+    const chosenId =
+      chosen === "" || chosen == null ? null : (chosen as Identifier);
+    if (
+      cohort.isGroup &&
+      cohort.opportunityId != null &&
+      String(chosenId ?? "") !== String(cohort.currentCohortId ?? "")
+    ) {
+      let result;
+      try {
+        result = await assignClientCohort(dataProvider, {
+          opportunityId: cohort.opportunityId,
+          cohortId: chosenId,
+        });
+      } catch {
+        notify("The round could not be saved. Nothing was changed.", {
+          type: "error",
+        });
+        return;
+      }
+      if (!cohortCommandSucceeded(result)) {
+        notify(cohortRefusalMessage(result), {
+          type: "warning",
+          autoHideDuration: 0,
+        });
+        return;
+      }
+      cohortPlaced.current = { start_date: result.start_date ?? null };
+    }
+    return save?.(values);
+  };
+
+  return (
+    <Form className="flex flex-col gap-4" onSubmit={onSubmit}>
+      {children}
+    </Form>
   );
 };

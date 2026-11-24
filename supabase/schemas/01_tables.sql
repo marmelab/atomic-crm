@@ -2446,7 +2446,7 @@ create table if not exists public.deal_offer_events (
     source text not null default 'app',
     note text,
     constraint deal_offer_events_offers_differ_check check (from_offer_id <> to_offer_id),
-    constraint deal_offer_events_source_check check (source in ('app', 'migration', 'reconstructed')),
+    constraint deal_offer_events_source_check check (source in ('app', 'edit', 'migration', 'reconstructed')),
     constraint deal_offer_events_occurred_at_known_check
       check (occurred_at is not null or source = 'reconstructed')
 );

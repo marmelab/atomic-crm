@@ -23,6 +23,7 @@ import {
   refuseContactMerge,
 } from "../../contacts/contactSafety";
 import type { AddKitTagResult } from "../../applications/kitTagActions";
+import type { AssignClientCohortResult } from "../../enrollments/assignClientCohort";
 import { ATTACHMENTS_BUCKET } from "../commons/attachments";
 import { getIsInitialized } from "./authProvider";
 import { getSupabaseClient } from "./supabase";
@@ -330,6 +331,26 @@ const getDataProviderWithCustomMethods = () => {
     // both read 'pending' and both proceed. The Kit decision trigger fires
     // inside this transaction, exactly once, with its existing rule intact.
     // See applications/reviewApplication.ts.
+    // Client -> Edit -> Cohort. The round and the Enrollment dates it implies
+    // are set together by assign_client_cohort(); see
+    // enrollments/assignClientCohort.ts.
+    async assignClientCohort(input: {
+      opportunityId: Identifier;
+      cohortId: Identifier | null;
+    }) {
+      const { data, error } = await getSupabaseClient().rpc(
+        "assign_client_cohort",
+        {
+          p_opportunity_id: input.opportunityId,
+          p_cohort_id: input.cohortId,
+        },
+      );
+      if (error) {
+        console.error("assign_client_cohort.error", error);
+        throw new Error("The round could not be saved");
+      }
+      return data as AssignClientCohortResult;
+    },
     async reviewApplication(input: {
       applicationId: Identifier;
       outcome: string;

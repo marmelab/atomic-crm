@@ -1246,7 +1246,15 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/atomic-crm/enrollments/clientCohortState.ts",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/atomic-crm/enrollments/classifyEnrollment.ts",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/enrollments/assignClientCohort.ts",
           "type": "registry:component"
         },
         {
@@ -1291,6 +1299,10 @@
         },
         {
           "path": "src/components/atomic-crm/enrollments/ClientEdit.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/enrollments/ClientCohortInput.tsx",
           "type": "registry:component"
         },
         {

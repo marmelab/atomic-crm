@@ -99,6 +99,7 @@ import {
   setOfferPaymentOptionMirror,
 } from "../../offers/paymentOptionActions";
 import { assertStageAgreesWithCallResult } from "../../deals/stageEditRefusal";
+import { assignClientCohortMirror } from "../../enrollments/assignClientCohort";
 
 const TASK_MARKED_AS_DONE = "TASK_MARKED_AS_DONE";
 const TASK_MARKED_AS_UNDONE = "TASK_MARKED_AS_UNDONE";
@@ -980,6 +981,12 @@ export const createDataProvider = ({
     // Recording a decision. The mirror makes the same decisions in the same
     // order; it cannot reproduce the transaction or the row locks, which is
     // why production runs the database authority instead.
+    // Client -> Edit -> Cohort. The same decisions as assign_client_cohort(),
+    // in the same order (enrollments/assignClientCohort.ts).
+    assignClientCohort: async (input: {
+      opportunityId: Identifier;
+      cohortId: Identifier | null;
+    }) => assignClientCohortMirror(dataProvider, input),
     reviewApplication: async (input: {
       applicationId: Identifier;
       outcome: string;

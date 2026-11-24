@@ -61,8 +61,33 @@ const newSale = async (
 
 // A GYU client, built the way the app builds one: sold through the canonical
 // path so the Enrollment and its five GYU requirements are real.
+/**
+ * The round this spec's Growing Yourself Up clients are in.
+ *
+ * Added when a group sale stopped being allowed to happen without one
+ * (20261021120000). It is deliberately NOT applications_open: the Deal names
+ * its round explicitly, so nothing needs deriving, and an open Growing
+ * Yourself Up round left behind here would make other specs' group sales
+ * ambiguous.
+ */
+const TRANSFER_ROUND = 96001;
+
+const ensureTransferRound = async () => {
+  const admin = asAdmin();
+  await admin.from("cohorts").delete().eq("id", TRANSFER_ROUND);
+  await admin.from("cohorts").insert({
+    id: TRANSFER_ROUND,
+    offer_id: 2,
+    name: "Growing Yourself Up — transfer spec",
+    status: "applications_closed",
+    program_start_at: "2027-01-19",
+    program_end_at: "2027-03-09",
+  });
+};
+
 const seedGyuClient = async (salesId: number | string, label: string) => {
   const admin = asAdmin();
+  await ensureTransferRound();
   const { data: contact } = await admin
     .from("contacts")
     .insert({ first_name: "Move", last_name: label, sales_id: salesId })
@@ -74,6 +99,7 @@ const seedGyuClient = async (salesId: number | string, label: string) => {
       name: `Move ${label}`,
       contact_id: contact!.id,
       offer_id: 2,
+      cohort_id: TRANSFER_ROUND,
       stage: "call_booked",
       amount: 1400,
       sales_id: salesId,
@@ -319,9 +345,14 @@ test.describe("moving an enrolled client between programmes", () => {
     );
     const user = await asSignedInUser(email, password);
 
+    // cohort_id is cleared in the same statement, the way a real edit to an
+    // individual programme would be: the client now HAS a round, and leaving
+    // it set trips the older offer/cohort consistency check first. That is
+    // also a correct refusal, but the one being proven here is that an
+    // ENROLLED client's programme is not a form field.
     const { error } = await user
       .from("deals")
-      .update({ offer_id: 1 })
+      .update({ offer_id: 1, cohort_id: null })
       .eq("id", dealId);
     expect(error).not.toBeNull();
     expect(error!.message).toMatch(/transfer_enrolled_opportunity_offer/i);
@@ -405,12 +436,23 @@ test.describe("moving an enrolled client between programmes", () => {
       .single();
     expect(Number(after!.offer_id)).toBe(1);
     expect(after!.offer_name_snapshot).toBe("The Living Example");
-    // No event: nothing downstream existed to move.
+    // AND IT IS RECORDED. This asserted zero events until 20261021120000:
+    // the only writer of deal_offer_events returned without writing unless an
+    // Application had recommended that exact offer, so an ordinary
+    // pre-Enrollment offer edit changed the programme and left no history at
+    // all. That silence is why Leif's remembered move of Brea Burkard from
+    // The Living Example to Growing Yourself Up cannot be found. Nothing
+    // downstream existed to move, which is still true -- enrollment_id is
+    // null -- but the change itself is a fact now.
     const { data: events } = await admin
       .from("deal_offer_events")
-      .select("id")
+      .select("from_offer_id, to_offer_id, source, enrollment_id")
       .eq("opportunity_id", deal!.id);
-    expect(events).toHaveLength(0);
+    expect(events).toHaveLength(1);
+    expect(Number(events![0].from_offer_id)).toBe(2);
+    expect(Number(events![0].to_offer_id)).toBe(1);
+    expect(events![0].source).toBe("edit");
+    expect(events![0].enrollment_id).toBeNull();
   });
 
   test("moving into a group programme needs its round chosen", async ({

@@ -30,6 +30,7 @@
   "publicExecutable": ["is_admin()"],
   "unresolvedGrantTargets": [],
   "serviceRoleOnly": [
+    "derive_group_cohort_id(p_opportunity_id bigint, p_offer_id bigint)",
     "claim_kit_sync_operations(p_limit integer)",
     "converge_delivered_invitation(p_invitation_id bigint, p_next_action_at timestamp with time zone)",
     "deals_awaiting_balance_schedule()",

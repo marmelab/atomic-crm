@@ -371,6 +371,35 @@ const dismissToast = async (page: Page, content: string) => {
   await page.waitForLoadState("networkidle");
 };
 
+/**
+ * A round for a group-programme fixture to name.
+ *
+ * Since 20261021120000 a group sale cannot be WON without one: a client's
+ * programme and round are both read from deals.cohort_id, so a cohortless
+ * group sale is a client no programme page can place. Fixtures that sell
+ * into Growing Yourself Up therefore have to say which round.
+ *
+ * Deliberately NOT applications_open. The Deal names this round explicitly,
+ * so nothing needs deriving — and an OPEN Growing Yourself Up round left
+ * behind by one spec makes the next spec's group sale ambiguous, which is
+ * exactly how eight leaked rounds once broke programmeTransfer.spec.ts.
+ */
+export const GROUP_FIXTURE_ROUND = 96000;
+
+export const ensureGroupFixtureRound = async (offerId = 2) => {
+  await adminSupabase.from("cohorts").delete().eq("id", GROUP_FIXTURE_ROUND);
+  const { error } = await adminSupabase.from("cohorts").insert({
+    id: GROUP_FIXTURE_ROUND,
+    offer_id: offerId,
+    name: "Growing Yourself Up — fixture round",
+    status: "applications_closed",
+    program_start_at: "2027-01-19",
+    program_end_at: "2027-03-09",
+  });
+  if (error) throw new Error(`ensureGroupFixtureRound: ${error.message}`);
+  return GROUP_FIXTURE_ROUND;
+};
+
 export const test = base.extend<{
   resetDb: void;
   createUser: typeof createUser;

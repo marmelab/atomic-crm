@@ -1391,7 +1391,9 @@ export type DealOfferEvent = {
   // own clock to fill that in. recorded_at is always when the row was written.
   occurred_at: string | null;
   recorded_at: string;
-  source: "app" | "migration" | "reconstructed";
+  // "edit": the programme was changed directly before the client was
+  // enrolled, which used to leave no row at all (20261123120000).
+  source: "app" | "edit" | "migration" | "reconstructed";
   note?: string | null;
 } & Pick<RaRecord, "id">;
 

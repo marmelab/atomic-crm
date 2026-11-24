@@ -4429,6 +4429,92 @@ parent with a meaningful status — an Application — it would have sent a
 status to the record itself, so a private note could reach its own
 decision state. It now says which record it is for.
 
+## 8aa. A group sale always knows its round — BREA / CLIENT EDIT → COHORT, BUILT NOT DEPLOYED (2026-11-23)
+
+Migration `20261123120000`. Built fresh on `6767b7b2`. The old Brea commits
+`9de558f2` and `29deabb1` were read as reference material and ported in
+part; they were not cherry-picked.
+
+### What is built
+
+- **`derive_group_cohort_id()` — derive, then refuse.** The round an
+  approved same-offer Application names, if it is accepting; else the only
+  accepting round; else `cohort-choice-required` or `no-eligible-cohort`.
+  It shares `offer_accepting_cohorts()` with `review_application()`.
+  Internal: `service_role` only, because `handle_deal_saved()` runs as its
+  caller.
+- **`handle_deal_saved()` enforces it on the transition into Won**, for
+  every path. It is BEFORE, so `handle_deal_won()` dates the Enrollment.
+  Migration mode is untouched, and an already-won cohortless Deal stays
+  writable.
+- **`assign_client_cohort(opportunity, cohort)` — Client → Edit →
+  Cohort.** It sets `deals.cohort_id` and the Enrollment's `start_date`
+  (owner-stated, as at Won) together. It never touches `end_date`, which is
+  a recorded decision, never arithmetic. It never calls Stripe. It refuses
+  with a sentence for each of these:
+  - `cohort-invalid` — another programme's round, or none
+  - `cohort-started` — the destination round has already begun
+  - `programme-started` — the client's current round has already begun
+  - `sessions-recorded`
+  - `balance-already-started` — a paid item past sequence 1
+  - `payment-schedule-anchored` — a current Stripe plan whose start month
+    differs from the round's
+  - `cohort-required`, `not-group`, `not-a-current-client`
+
+  The same round twice returns `no-change`.
+- **The Client Edit dialog** shows Cohort for group programmes only, with
+  "No cohort assigned" when there is none. It offers this programme's
+  not-yet-started rounds plus the current one. The round is decided in the
+  form's `onSubmit` before the Enrollment save, so a refusal is said and
+  the dialog stays open.
+- **Every pre-enrollment offer change is now audited**, as a
+  `deal_offer_events` row with source `'edit'`. A direct edit used to leave
+  no row, which is why Brea's remembered LE → GYU move has no history.
+  That history is not reconstructable and is **not invented**.
+- **Also fixed:** a stray `AS $` in `handle_deal_waitlist_sync` in
+  `02_functions.sql` (declarative file only), now guarded by
+  `contracts/schema/dollarQuotesAreBalanced.test.ts`.
+
+### Brea in production (read-only, 2026-11-23) — differs from the old snapshot
+
+These match the old snapshot:
+
+- Contact 26.
+- Opportunity 210: GYU, Won, `cohort_id` NULL.
+- Enrollment 126: onboarding, no start date.
+- Application 95: approved, intended cohort **4** ("Growing Yourself Up —
+  January 2027", starts 2027-01-19, applications open).
+- One live Enrollment and one GYU checklist, with only Slack access
+  pending.
+
+**This is new: she now has money and a live Stripe schedule.**
+
+- Schedule item 102: $400, `source = stripe`, paid 2026-10-22, recorded
+  2026-11-14.
+- `deals.stripe_subscription_schedule_id = sub_sched_1UT9YkDnvpNz37OD2ozr1X96`.
+- Plan object 65: current, `not_started`, **started_at 2027-01-01**.
+- Agreed terms: 2 × $700 = $1,400, with `selected_deposit_amount` null.
+
+The schedule starts on the first of January 2027, the month cohort 4
+starts, so assigning cohort 4 is consistent with it. The command's
+schedule-anchor guard allows it, the hourly balance sweep excludes her
+(no deposit amount, and a current plan exists), and nothing touches
+Stripe.
+
+### Production acceptance — Leif's exercise, after deploy
+
+Brea's Client page → **Edit** → **Cohort** → "Growing Yourself Up — January
+2027" → **Save**.
+
+Then read back:
+
+- Deal 210 at `cohort_id = 4`.
+- The same Enrollment 126 at `start_date = 2027-01-19`.
+- One Enrollment, and the five onboarding items unchanged.
+- Payment rows and the Stripe plan object unchanged.
+- Brea listed under January 2027 and not under "No cohort assigned".
+- All of it surviving a hard refresh.
+
 ## 8z. The Pipeline tells the truth immediately — PIPELINE / SALES-LIFECYCLE REPAIRS, BUILT NOT DEPLOYED (2026-11-12)
 
 Branch `fix/pipeline-sales-lifecycle` in the stable worktree
