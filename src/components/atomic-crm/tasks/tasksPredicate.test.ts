@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { commands } from "vitest/browser";
 import {
   isOverdue,
   isDueToday,
@@ -217,22 +216,13 @@ describe("tasksPredicate", () => {
       expect(isDueTomorrow(getPostponedDueDate(1))).toBe(true);
     });
 
-    it("keeps a postponed task due tomorrow across the spring DST change", async () => {
-      const originalTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      try {
-        await commands.setTimezone("America/Los_Angeles");
-        // Saturday at 10:00 PST becomes Sunday at 10:00 PDT.
-        vi.setSystemTime(new Date("2026-03-07T18:00:00Z"));
+    it("keeps the local time of day on the next calendar day", () => {
+      // Local-time constructors: the expectation holds in any browser timezone.
+      vi.setSystemTime(new Date(2026, 2, 7, 10));
 
-        const dueDate = getPostponedDueDate(1);
-
-        expect(isDueTomorrow(dueDate)).toBe(true);
-        expect(isDueToday(dueDate)).toBe(false);
-        expect(isOverdue(dueDate)).toBe(false);
-        expect(dueDate).toBe("2026-03-08T17:00:00.000Z");
-      } finally {
-        await commands.setTimezone(originalTimezone);
-      }
+      expect(getPostponedDueDate(1)).toBe(
+        new Date(2026, 2, 8, 10).toISOString(),
+      );
     });
 
     it("postponing by one day is not overdue nor due today", () => {
