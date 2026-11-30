@@ -113,12 +113,8 @@ export function useContactImport() {
                 email_jsonb,
                 phone_jsonb,
                 background,
-                first_seen: first_seen
-                  ? new Date(first_seen).toISOString()
-                  : today,
-                last_seen: last_seen
-                  ? new Date(last_seen).toISOString()
-                  : today,
+                first_seen: toSeenDate(first_seen) ?? today,
+                last_seen: toSeenDate(last_seen) ?? today,
                 has_newsletter,
                 status,
                 company_id: company?.id,
@@ -136,6 +132,12 @@ export function useContactImport() {
 
   return processBatch;
 }
+
+// An empty or unparseable date is dropped rather than failing the import
+const toSeenDate = (value: string) => {
+  const date = new Date(value || NaN);
+  return isNaN(date.getTime()) ? undefined : date.toISOString();
+};
 
 const parseTags = (tags: string) =>
   tags
