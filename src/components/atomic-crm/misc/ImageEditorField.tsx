@@ -18,19 +18,6 @@ import "cropperjs/dist/cropper.css";
 
 const MAX_AVATAR_SIZE = 256;
 
-const downsize = (source: HTMLCanvasElement, maxSize: number) => {
-  const scale = maxSize / Math.max(source.width, source.height);
-  if (scale >= 1) return source;
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(source.width * scale);
-  canvas.height = Math.round(source.height * scale);
-  const context = canvas.getContext("2d");
-  if (!context) return source;
-  context.imageSmoothingQuality = "high";
-  context.drawImage(source, 0, 0, canvas.width, canvas.height);
-  return canvas;
-};
-
 const ImageEditorField = (props: ImageEditorFieldProps) => {
   const translate = useTranslate();
   const { getValues } = useFormContext();
@@ -108,13 +95,18 @@ const ImageEditorDialog = (props: ImageEditorDialogProps) => {
 
   const updateImage = () => {
     const cropper = cropperRef.current?.cropper;
-    const croppedCanvas = cropper?.getCroppedCanvas();
-    const croppedImage =
-      croppedCanvas &&
-      (props.type === "avatar"
-        ? downsize(croppedCanvas, MAX_AVATAR_SIZE)
-        : croppedCanvas
-      ).toDataURL();
+    const croppedCanvas = cropper?.getCroppedCanvas(
+      props.type === "avatar"
+        ? {
+            // Use width and height to resize the crop. maxWidth and maxHeight
+            // shrink the source image before cropping, which can blur tight crops.
+            width: Math.min(cropper.getData().width, MAX_AVATAR_SIZE),
+            height: Math.min(cropper.getData().height, MAX_AVATAR_SIZE),
+            imageSmoothingQuality: "high",
+          }
+        : undefined,
+    );
+    const croppedImage = croppedCanvas?.toDataURL();
     if (croppedImage) {
       setImageSrc(croppedImage);
 
