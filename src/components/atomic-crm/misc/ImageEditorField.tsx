@@ -16,6 +16,8 @@ import {
 
 import "cropperjs/dist/cropper.css";
 
+const MAX_AVATAR_SIZE = 256;
+
 const ImageEditorField = (props: ImageEditorFieldProps) => {
   const translate = useTranslate();
   const { getValues } = useFormContext();
@@ -93,7 +95,18 @@ const ImageEditorDialog = (props: ImageEditorDialogProps) => {
 
   const updateImage = () => {
     const cropper = cropperRef.current?.cropper;
-    const croppedImage = cropper?.getCroppedCanvas().toDataURL();
+    const croppedCanvas = cropper?.getCroppedCanvas(
+      props.type === "avatar"
+        ? {
+            // Use width and height to resize the crop. maxWidth and maxHeight
+            // shrink the source image before cropping, which can blur tight crops.
+            width: Math.min(cropper.getData().width, MAX_AVATAR_SIZE),
+            height: Math.min(cropper.getData().height, MAX_AVATAR_SIZE),
+            imageSmoothingQuality: "high",
+          }
+        : undefined,
+    );
+    const croppedImage = croppedCanvas?.toDataURL();
     if (croppedImage) {
       setImageSrc(croppedImage);
 
