@@ -204,7 +204,8 @@ const ProfileForm = ({
           </div>
 
           <div className="flex flex-row justify-end gap-2">
-            {!isEditMode && (
+            {/* Passwords only exist with the Supabase backend */}
+            {!isEditMode && config.supabaseUrl && (
               <>
                 <Button
                   variant="outline"
@@ -255,23 +256,26 @@ const ProfileForm = ({
           </CardContent>
         </Card>
       )}
-      <Card>
-        <CardContent>
-          <div className="space-y-4 justify-between">
-            <h2 className="text-xl font-semibold text-muted-foreground">
-              {translate("crm.profile.mcp.title", {
-                _: "MCP Server",
-              })}
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              {translate("crm.profile.mcp.description", {
-                _: "Use this URL to connect your AI assistant to your CRM data via the Model Context Protocol (MCP).",
-              })}
-            </p>
-            <CopyPaste value={`${config.supabaseUrl}/functions/v1/mcp`} />
-          </div>
-        </CardContent>
-      </Card>
+      {/* The MCP server is a Supabase edge function */}
+      {config.supabaseUrl && (
+        <Card>
+          <CardContent>
+            <div className="space-y-4 justify-between">
+              <h2 className="text-xl font-semibold text-muted-foreground">
+                {translate("crm.profile.mcp.title", {
+                  _: "MCP Server",
+                })}
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                {translate("crm.profile.mcp.description", {
+                  _: "Use this URL to connect your AI assistant to your CRM data via the Model Context Protocol (MCP).",
+                })}
+              </p>
+              <CopyPaste value={`${config.supabaseUrl}/functions/v1/mcp`} />
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 };

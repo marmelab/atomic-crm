@@ -1,0 +1,225 @@
+/**
+ * Thin wrapper over the Google Sheets v4 and Drive v3 REST APIs, with plain fetch.
+ * Every call is made from the browser with the user's access token: customer data
+ * never goes through our servers.
+ */
+
+const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets";
+const DRIVE = "https://www.googleapis.com/drive/v3/files";
+const DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
+
+export const SPREADSHEET_MIME_TYPE = "application/vnd.google-apps.spreadsheet";
+export const FOLDER_MIME_TYPE = "application/vnd.google-apps.folder";
+
+/** status is 0 for a network error */
+export class GoogleApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly reason?: string,
+  ) {
+    super(message);
+    this.name = "GoogleApiError";
+  }
+}
+
+const RATE_LIMIT_REASONS = ["rateLimitExceeded", "userRateLimitExceeded"];
+
+/** Errors worth retrying with a backoff: quota, server and network errors */
+export const isRetryable = (error: unknown): boolean =>
+  error instanceof GoogleApiError &&
+  (error.status === 0 ||
+    error.status === 429 ||
+    error.status >= 500 ||
+    // Drive reports its rate limits as 403
+    (error.status === 403 && RATE_LIMIT_REASONS.includes(error.reason ?? "")));
+
+/** The access token expired or was revoked: the user must sign in again */
+export const isAuthError = (error: unknown): boolean =>
+  error instanceof GoogleApiError && error.status === 401;
+
+/** The user lost access to the file (or never had it through this app) */
+export const isPermissionError = (error: unknown): boolean =>
+  error instanceof GoogleApiError &&
+  (error.status === 403 || error.status === 404) &&
+  !isRetryable(error);
+
+export type CellValue = string | number | boolean;
+export type Row = CellValue[];
+
+export interface ValueRange {
+  range: string;
+  values?: Row[];
+}
+
+export interface DriveFileMetadata {
+  id: string;
+  name?: string;
+  mimeType?: string;
+  version?: string;
+  webViewLink?: string;
+  parents?: string[];
+  capabilities?: { canEdit?: boolean };
+  lastModifyingUser?: { me?: boolean };
+}
+
+export interface SheetProperties {
+  sheetId: number;
+  title: string;
+}
+
+export const createSheetsClient = (getToken: () => string | undefined) => {
+  const request = async (url: string, init: RequestInit = {}) => {
+    const token = getToken();
+    if (!token) {
+      throw new GoogleApiError("Not signed in to Google", 401);
+    }
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        ...init,
+        headers: { Authorization: `Bearer ${token}`, ...init.headers },
+      });
+    } catch (error) {
+      throw new GoogleApiError(
+        error instanceof Error ? error.message : "Network error",
+        0,
+      );
+    }
+    if (!response.ok) {
+      const body = await response.json().catch(() => undefined);
+      throw new GoogleApiError(
+        body?.error?.message ?? response.statusText,
+        response.status,
+        body?.error?.errors?.[0]?.reason ?? body?.error?.status,
+      );
+    }
+    return response;
+  };
+
+  const json = async <T>(url: string, init?: RequestInit): Promise<T> =>
+    (await request(url, init)).json();
+
+  const post = <T>(url: string, body: unknown, method = "POST") =>
+    json<T>(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  const multipart = (metadata: object, content: Blob) => {
+    const body = new FormData();
+    body.append(
+      "metadata",
+      new Blob([JSON.stringify(metadata)], { type: "application/json" }),
+    );
+    body.append("file", content);
+    return body;
+  };
+
+  return {
+    // --- Sheets ---
+
+    getSheets: async (spreadsheetId: string): Promise<SheetProperties[]> => {
+      const { sheets = [] } = await json<{
+        sheets?: { properties: SheetProperties }[];
+      }>(`${SHEETS}/${spreadsheetId}?fields=sheets.properties(sheetId,title)`);
+      return sheets.map((sheet) => sheet.properties);
+    },
+
+    /** Reads whole tabs (or ranges) in a single request */
+    batchGet: async (
+      spreadsheetId: string,
+      ranges: string[],
+    ): Promise<ValueRange[]> => {
+      const params = new URLSearchParams({
+        valueRenderOption: "UNFORMATTED_VALUE",
+        dateTimeRenderOption: "FORMATTED_STRING",
+      });
+      ranges.forEach((range) => params.append("ranges", range));
+      const { valueRanges = [] } = await json<{ valueRanges?: ValueRange[] }>(
+        `${SHEETS}/${spreadsheetId}/values:batchGet?${params}`,
+      );
+      return valueRanges;
+    },
+
+    /**
+     * Writes cells as they are: RAW, so a value like "=IMPORTXML(...)" stays a
+     * string and is never evaluated as a formula.
+     */
+    batchUpdateValues: (spreadsheetId: string, data: ValueRange[]) =>
+      post(`${SHEETS}/${spreadsheetId}/values:batchUpdate`, {
+        valueInputOption: "RAW",
+        data,
+      }),
+
+    /** Appends rows after the last row of the tab, returns the range written */
+    append: async (
+      spreadsheetId: string,
+      tab: string,
+      values: Row[],
+    ): Promise<string> => {
+      const range = encodeURIComponent(`'${tab}'!A1`);
+      const { updates } = await post<{ updates: { updatedRange: string } }>(
+        `${SHEETS}/${spreadsheetId}/values/${range}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+        { values },
+      );
+      return updates.updatedRange;
+    },
+
+    batchUpdate: (spreadsheetId: string, requests: object[]) =>
+      post(`${SHEETS}/${spreadsheetId}:batchUpdate`, { requests }),
+
+    createSpreadsheet: (body: object) =>
+      post<{ spreadsheetId: string }>(SHEETS, body),
+
+    // --- Drive ---
+
+    getFile: (fileId: string, fields: string): Promise<DriveFileMetadata> =>
+      json(
+        `${DRIVE}/${fileId}?fields=${encodeURIComponent(fields)}&supportsAllDrives=true`,
+      ),
+
+    createFolder: (name: string, parent?: string) =>
+      post<DriveFileMetadata>(`${DRIVE}?fields=id,webViewLink`, {
+        name,
+        mimeType: FOLDER_MIME_TYPE,
+        ...(parent ? { parents: [parent] } : {}),
+      }),
+
+    moveFile: (fileId: string, addParent: string, removeParents: string[]) =>
+      json(
+        `${DRIVE}/${fileId}?addParents=${addParent}&removeParents=${removeParents.join(",")}&fields=id`,
+        { method: "PATCH" },
+      ),
+
+    uploadFile: (
+      metadata: { name: string; mimeType?: string; parents?: string[] },
+      content: Blob,
+    ) =>
+      json<DriveFileMetadata>(
+        `${DRIVE_UPLOAD}?uploadType=multipart&fields=id,webViewLink`,
+        { method: "POST", body: multipart(metadata, content) },
+      ),
+
+    updateFileContent: (fileId: string, content: Blob) =>
+      json<DriveFileMetadata>(
+        `${DRIVE_UPLOAD}/${fileId}?uploadType=media&fields=id`,
+        { method: "PATCH", body: content },
+      ),
+
+    downloadFile: async (fileId: string): Promise<Blob> =>
+      (await request(`${DRIVE}/${fileId}?alt=media`)).blob(),
+
+    /** Files of the hidden app data folder, which only this app can read */
+    findAppDataFile: async (name: string): Promise<string | undefined> => {
+      const q = encodeURIComponent(`name = '${name}'`);
+      const { files = [] } = await json<{ files?: { id: string }[] }>(
+        `${DRIVE}?spaces=appDataFolder&q=${q}&fields=files(id)`,
+      );
+      return files[0]?.id;
+    },
+  };
+};
+
+export type SheetsClient = ReturnType<typeof createSheetsClient>;

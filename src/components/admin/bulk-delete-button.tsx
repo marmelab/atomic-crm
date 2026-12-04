@@ -4,6 +4,7 @@ import { Trash } from "lucide-react";
 import type { RaRecord, UseBulkDeleteControllerParams } from "ra-core";
 import {
   useBulkDeleteController,
+  useCanAccess,
   useGetResourceLabel,
   useResourceContext,
   useResourceTranslation,
@@ -59,6 +60,8 @@ export const BulkDeleteButton = <
     },
     userText: labelProp,
   });
+  const { canAccess } = useCanAccess({ action: "delete", resource });
+  if (canAccess === false) return null;
 
   return (
     <Button

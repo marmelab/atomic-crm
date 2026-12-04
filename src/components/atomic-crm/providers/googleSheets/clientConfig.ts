@@ -1,0 +1,117 @@
+import { config } from "../../root/config";
+
+/**
+ * The Google client used for sign-in, Sheets, Drive and the Picker.
+ * These are public identifiers, not secrets.
+ */
+export interface GoogleClientConfig {
+  clientId: string;
+  apiKey: string;
+  /** The Cloud project number, used as the Picker app id */
+  projectNumber: string;
+  /** "default": ours, from the runtime config. "custom": the organization's own project */
+  source: "default" | "custom";
+}
+
+const CUSTOM_CLIENT_KEY = "atomic-crm-sheets.client";
+const INVITED_SPREADSHEET_KEY = "atomic-crm-sheets.invited-spreadsheet";
+
+// Query parameters of an invitation link
+const PARAMS = {
+  spreadsheetId: "sheet",
+  clientId: "client_id",
+  apiKey: "api_key",
+  projectNumber: "app_id",
+} as const;
+
+/**
+ * Saves the parameters of an invitation link (the spreadsheet to open, and the
+ * client of an organization using its own Google project), then removes them
+ * from the URL so they are neither bookmarked nor shared again by mistake.
+ */
+export const consumeInvitation = (): void => {
+  const url = new URL(window.location.href);
+  const params = url.searchParams;
+  const spreadsheetId = params.get(PARAMS.spreadsheetId);
+  const clientId = params.get(PARAMS.clientId);
+  const apiKey = params.get(PARAMS.apiKey);
+  const projectNumber = params.get(PARAMS.projectNumber);
+
+  if (spreadsheetId) {
+    localStorage.setItem(INVITED_SPREADSHEET_KEY, spreadsheetId);
+  }
+  if (clientId && apiKey && projectNumber) {
+    saveCustomClientConfig({ clientId, apiKey, projectNumber });
+  }
+  if (Object.values(PARAMS).some((param) => params.has(param))) {
+    Object.values(PARAMS).forEach((param) => params.delete(param));
+    window.history.replaceState(window.history.state, "", url.toString());
+  }
+};
+
+/**
+ * Returns the custom client if the organization set one, or our default client.
+ * Returns undefined when neither exists (the user must enter their own).
+ */
+export const resolveClientConfig = (): GoogleClientConfig | undefined => {
+  const custom = readCustomClientConfig();
+  if (custom) return { ...custom, source: "custom" };
+  const { googleClientId, googleApiKey, googleProjectNumber } = config;
+  if (googleClientId && googleApiKey && googleProjectNumber) {
+    return {
+      clientId: googleClientId,
+      apiKey: googleApiKey,
+      projectNumber: googleProjectNumber,
+      source: "default",
+    };
+  }
+  return undefined;
+};
+
+type ClientIdentifiers = Omit<GoogleClientConfig, "source">;
+
+export const saveCustomClientConfig = (client: ClientIdentifiers): void =>
+  localStorage.setItem(CUSTOM_CLIENT_KEY, JSON.stringify(client));
+
+export const clearCustomClientConfig = (): void =>
+  localStorage.removeItem(CUSTOM_CLIENT_KEY);
+
+const readCustomClientConfig = (): ClientIdentifiers | undefined => {
+  try {
+    const value = JSON.parse(localStorage.getItem(CUSTOM_CLIENT_KEY) ?? "null");
+    if (value?.clientId && value?.apiKey && value?.projectNumber) {
+      return {
+        clientId: String(value.clientId),
+        apiKey: String(value.apiKey),
+        projectNumber: String(value.projectNumber),
+      };
+    }
+  } catch {
+    // A corrupted value falls back to the default client
+  }
+  return undefined;
+};
+
+export const getInvitedSpreadsheetId = (): string | null =>
+  localStorage.getItem(INVITED_SPREADSHEET_KEY);
+
+export const clearInvitedSpreadsheetId = (): void =>
+  localStorage.removeItem(INVITED_SPREADSHEET_KEY);
+
+/**
+ * The link a user shares with teammates. With a custom client, it also carries
+ * the client identifiers, so teammates never have to type them.
+ */
+export const buildInvitationLink = (
+  spreadsheetId: string,
+  client: GoogleClientConfig,
+): string => {
+  const url = new URL(window.location.origin + window.location.pathname);
+  url.searchParams.set(PARAMS.spreadsheetId, spreadsheetId);
+  if (client.source === "custom") {
+    url.searchParams.set(PARAMS.clientId, client.clientId);
+    url.searchParams.set(PARAMS.apiKey, client.apiKey);
+    url.searchParams.set(PARAMS.projectNumber, client.projectNumber);
+  }
+  return url.toString();
+};

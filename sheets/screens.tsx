@@ -1,0 +1,312 @@
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Spinner } from "@/components/ui/spinner";
+import {
+  defaultDarkModeLogo,
+  defaultTitle,
+} from "@/components/atomic-crm/root/defaultConfiguration";
+import type { GoogleClientConfig } from "@/components/atomic-crm/providers/googleSheets/clientConfig";
+
+// ponytail: these screens render before the CRM (and its i18n provider), so
+// their texts are English only. Translate them if the edition goes multilingual.
+
+/** Same split layout as the login page of the Supabase edition */
+export const GateLayout = ({ children }: { children: ReactNode }) => (
+  <div className="min-h-screen flex">
+    <div className="relative grid w-full lg:grid-cols-2">
+      <div className="relative hidden h-full flex-col bg-muted p-10 text-white dark:border-r lg:flex">
+        <div className="absolute inset-0 bg-zinc-900" />
+        <div className="relative z-20 flex items-center text-lg font-medium">
+          <img className="h-6 mr-2" src={defaultDarkModeLogo} alt="" />
+          {defaultTitle}
+        </div>
+        <p className="relative z-20 mt-auto text-sm text-zinc-400">
+          Your CRM lives in a Google spreadsheet of your own Drive. Your data
+          never goes through our servers.
+        </p>
+      </div>
+      <div className="flex flex-col justify-center w-full p-4 lg:p-8">
+        <div className="w-full space-y-6 lg:mx-auto lg:w-[380px]">
+          {children}
+        </div>
+      </div>
+    </div>
+  </div>
+);
+
+export const LoadingScreen = ({ message }: { message: string }) => (
+  <GateLayout>
+    <div className="flex flex-col items-center gap-4 text-muted-foreground">
+      <Spinner size="large" />
+      {message}
+    </div>
+  </GateLayout>
+);
+
+export const ErrorMessage = ({ children }: { children?: ReactNode }) =>
+  children ? (
+    <p role="alert" className="text-sm text-destructive">
+      {children}
+    </p>
+  ) : null;
+
+const ClientInfo = ({
+  client,
+  onChangeClient,
+}: {
+  client: GoogleClientConfig;
+  onChangeClient: () => void;
+}) => (
+  <p className="text-center text-sm text-muted-foreground">
+    {client.source === "custom" ? (
+      <>
+        Using your own Google project ({client.projectNumber}).{" "}
+        <button type="button" className="underline" onClick={onChangeClient}>
+          Change
+        </button>
+      </>
+    ) : (
+      <button type="button" className="underline" onClick={onChangeClient}>
+        Use your own Google project
+      </button>
+    )}
+  </p>
+);
+
+export const SignInScreen = ({
+  client,
+  onSignIn,
+  onChangeClient,
+  error,
+}: {
+  client: GoogleClientConfig;
+  onSignIn: () => void;
+  onChangeClient: () => void;
+  error?: string;
+}) => (
+  <GateLayout>
+    <div className="text-center space-y-2">
+      <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
+      <p className="text-sm text-muted-foreground">
+        Use your Google account. Atomic CRM only gets access to the files it
+        creates, or that you open with it.
+      </p>
+    </div>
+    <Button className="w-full" onClick={onSignIn}>
+      Sign in with Google
+    </Button>
+    <ErrorMessage>{error}</ErrorMessage>
+    <ClientInfo client={client} onChangeClient={onChangeClient} />
+  </GateLayout>
+);
+
+const CLIENT_ID_PATTERN = /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/;
+const API_KEY_PATTERN = /^AIza[\w-]{35}$/;
+const PROJECT_NUMBER_PATTERN = /^\d+$/;
+
+const validateClientConfig = (values: {
+  clientId: string;
+  apiKey: string;
+  projectNumber: string;
+}) => ({
+  clientId: CLIENT_ID_PATTERN.test(values.clientId)
+    ? undefined
+    : "Expected something like 1234-abcd.apps.googleusercontent.com",
+  apiKey: API_KEY_PATTERN.test(values.apiKey)
+    ? undefined
+    : "Expected a key starting with AIza (39 characters)",
+  projectNumber: PROJECT_NUMBER_PATTERN.test(values.projectNumber)
+    ? undefined
+    : "Expected digits only (the project number, not the project id)",
+});
+
+/**
+ * Advanced mode: an organization enters the identifiers of its own Google Cloud
+ * project, to get its own API quota and, with a Workspace "Internal" audience,
+ * restrict sign-in to its accounts.
+ */
+export const CustomClientForm = ({
+  initialValues,
+  onSave,
+  onUseDefault,
+}: {
+  initialValues?: Partial<GoogleClientConfig>;
+  onSave: (values: Omit<GoogleClientConfig, "source">) => void;
+  /** Undefined when there is no default client to go back to */
+  onUseDefault?: () => void;
+}) => {
+  const [values, setValues] = useState({
+    clientId: initialValues?.clientId ?? "",
+    apiKey: initialValues?.apiKey ?? "",
+    projectNumber: initialValues?.projectNumber ?? "",
+  });
+  const [submitted, setSubmitted] = useState(false);
+  const errors = validateClientConfig(values);
+  const fields = [
+    { name: "clientId", label: "OAuth client ID" },
+    { name: "apiKey", label: "API key" },
+    { name: "projectNumber", label: "Project number" },
+  ] as const;
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    setSubmitted(true);
+    if (Object.values(errors).some(Boolean)) return;
+    onSave({
+      clientId: values.clientId.trim(),
+      apiKey: values.apiKey.trim(),
+      projectNumber: values.projectNumber.trim(),
+    });
+  };
+
+  return (
+    <GateLayout>
+      <div className="text-center space-y-2">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Use your own Google project
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Your organization gets its own API quota, and can restrict sign-in to
+          its accounts.{" "}
+          <a
+            className="underline"
+            href="https://marmelab.com/atomic-crm/doc/developers/google-sheets-own-project/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Setup guide
+          </a>
+        </p>
+      </div>
+      <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+        {fields.map(({ name, label }) => (
+          <div key={name} className="space-y-1">
+            <Label htmlFor={name}>{label}</Label>
+            <Input
+              id={name}
+              value={values[name]}
+              aria-invalid={submitted && !!errors[name]}
+              onChange={(event) =>
+                setValues({ ...values, [name]: event.target.value })
+              }
+            />
+            {submitted ? <ErrorMessage>{errors[name]}</ErrorMessage> : null}
+          </div>
+        ))}
+        <p className="text-xs text-muted-foreground">
+          The OAuth client must list {window.location.origin} in its authorized
+          JavaScript origins. These identifiers are public, not secrets.
+        </p>
+        <Button type="submit" className="w-full">
+          Save and sign in
+        </Button>
+        {onUseDefault ? (
+          <Button
+            type="button"
+            variant="ghost"
+            className="w-full"
+            onClick={onUseDefault}
+          >
+            Back to the default Google project
+          </Button>
+        ) : null}
+      </form>
+    </GateLayout>
+  );
+};
+
+export const CrmChooser = ({
+  invited,
+  error,
+  busy,
+  onCreate,
+  onOpen,
+  onSignOut,
+}: {
+  /** True when an invitation link pre-selects a shared CRM */
+  invited: boolean;
+  error?: string;
+  busy: boolean;
+  onCreate: (name: string) => void;
+  onOpen: () => void;
+  onSignOut: () => void;
+}) => {
+  const [name, setName] = useState("Atomic CRM");
+  return (
+    <GateLayout>
+      <div className="text-center space-y-2">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {invited ? "Open the CRM shared with you" : "Choose your CRM"}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Each CRM is a spreadsheet in Google Drive.
+        </p>
+      </div>
+      {invited ? (
+        <Button className="w-full" disabled={busy} onClick={onOpen}>
+          Open the shared CRM
+        </Button>
+      ) : null}
+      <ErrorMessage>{error}</ErrorMessage>
+      {busy ? <Spinner /> : null}
+      <form
+        className="space-y-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onCreate(name.trim() || "Atomic CRM");
+        }}
+      >
+        <Label htmlFor="crm-name">Create a new CRM</Label>
+        <div className="flex gap-2">
+          <Input
+            id="crm-name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+          <Button
+            type="submit"
+            variant={invited ? "outline" : "default"}
+            disabled={busy}
+          >
+            Create
+          </Button>
+        </div>
+      </form>
+      {invited ? null : (
+        <Button
+          variant="outline"
+          className="w-full"
+          disabled={busy}
+          onClick={onOpen}
+        >
+          Open an existing CRM
+        </Button>
+      )}
+      <Button variant="ghost" className="w-full" onClick={onSignOut}>
+        Sign out
+      </Button>
+    </GateLayout>
+  );
+};
+
+export const BlockedScreen = ({
+  title,
+  message,
+  onSignOut,
+}: {
+  title: string;
+  message: string;
+  onSignOut: () => void;
+}) => (
+  <GateLayout>
+    <div className="text-center space-y-2">
+      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      <p className="text-sm text-muted-foreground">{message}</p>
+    </div>
+    <Button variant="outline" className="w-full" onClick={onSignOut}>
+      Sign out
+    </Button>
+  </GateLayout>
+);

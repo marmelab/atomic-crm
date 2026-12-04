@@ -30,6 +30,32 @@ describe("fakerest dataProvider", () => {
     expect(contacts.map((c) => c.last_seen)).toEqual([lastSeen, lastSeen]);
   });
 
+  it("moves the deals of a merged contact to the contact it was merged into", async () => {
+    const dataProvider = createDataProvider({
+      db: {
+        contacts: [
+          { id: 1, first_name: "Ann", last_seen: "2020-01-01" },
+          { id: 2, first_name: "Annie", last_seen: "2020-01-01" },
+        ],
+        tasks: [],
+        contact_notes: [],
+        deals: [
+          { id: 1, name: "Big deal", contact_ids: [2] },
+          { id: 2, name: "Shared deal", contact_ids: [1, 2] },
+        ],
+      } as unknown as Db,
+      latency: 0,
+      silent: true,
+    });
+
+    await dataProvider.mergeContacts(2, 1);
+
+    const { data: deals } = await dataProvider.getMany("deals", {
+      ids: [1, 2],
+    });
+    expect(deals.map((deal) => deal.contact_ids)).toEqual([[1], [1]]);
+  });
+
   it("ignores unknown ids when getting many tags", async () => {
     const dataProvider = createDataProvider({
       db: { tags: [{ id: 2, name: "lead", color: "#000" }] } as unknown as Db,
