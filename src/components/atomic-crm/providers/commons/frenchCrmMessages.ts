@@ -685,6 +685,48 @@ export const frenchCrmMessages = {
         message:
           "Un administrateur de ce CRM a désactivé votre compte. Demandez-lui de le réactiver.",
       },
+      switch_crm: "Changer de CRM",
+      switch_with_unsaved_changes:
+        "Certaines modifications ne sont pas encore enregistrées. Changer quand même ?",
+      share: {
+        title: "Partager avec mon équipe",
+        description:
+          "Vos coéquipiers se connectent avec leur compte Google. C'est Google Drive qui décide qui peut ouvrir ce CRM.",
+        share_folder:
+          "Dans Google Drive, partagez le dossier du CRM avec vos coéquipiers en tant qu'éditeurs. Les lecteurs peuvent seulement consulter le CRM.",
+        open_folder: "Ouvrir le dossier",
+        send_link:
+          "Envoyez-leur ce lien d'invitation. Ils se connectent, puis confirment le CRM à ouvrir.",
+        invitation_link: "Lien d'invitation",
+      },
+      sync: {
+        session_expiring: "Votre session Google expire dans quelques minutes.",
+        session_expired:
+          "Votre session Google a expiré. Vos modifications sont conservées jusqu'à votre reconnexion.",
+        stay_signed_in: "Rester connecté",
+        view_only:
+          "Lecture seule : vous pouvez consulter ce CRM, mais pas le modifier. Demandez à son propriétaire de vous partager la feuille de calcul en tant qu'éditeur.",
+        retrying:
+          "Certaines modifications ne sont pas encore enregistrées. Nouvelle tentative…",
+        permission_denied:
+          "Vos modifications ne peuvent pas être enregistrées : vous n'avez plus le droit de modifier la feuille de calcul.",
+        error:
+          "Certaines modifications n'ont pas pu être enregistrées : %{error}",
+      },
+      errors: {
+        read_only:
+          "Vous pouvez seulement consulter ce CRM. Demandez à son propriétaire de vous partager la feuille de calcul en tant qu'éditeur.",
+        attachment_too_large:
+          "%{title} dépasse 5 Mo, la taille maximale d'une pièce jointe",
+        cell_too_large:
+          "Une valeur est trop longue pour une cellule de feuille de calcul (%{length} caractères, %{max} au maximum)",
+        no_id_column: "L'onglet %{tab} n'a pas de colonne id",
+        columns_changed: "Les colonnes de l'onglet %{tab} ont changé",
+        not_signed_in: "Vous n'êtes pas connecté à Google",
+        script_load: "Impossible de charger %{src}",
+        picker_load: "Impossible de charger le sélecteur de fichiers Google",
+        profile_load: "Impossible de lire le profil Google (%{status})",
+      },
     },
   },
 } satisfies CrmMessages;

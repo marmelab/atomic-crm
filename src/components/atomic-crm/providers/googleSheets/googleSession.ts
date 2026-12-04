@@ -1,3 +1,4 @@
+import { i18nProvider } from "../commons/i18nProvider";
 import type { GoogleClientConfig } from "./clientConfig";
 
 const GIS_URL = "https://accounts.google.com/gsi/client";
@@ -18,6 +19,14 @@ const SCOPES = [
 /** How long before expiry the user is asked to stay signed in */
 export const EXPIRY_WARNING_MS = 5 * 60 * 1000;
 
+const TOKEN_KEY_PREFIX = "atomic-crm-sheets.token.";
+
+/** Forgets the tokens of every Google client, so none is reused after a client change */
+export const clearStoredTokens = () =>
+  Object.keys(sessionStorage)
+    .filter((key) => key.startsWith(TOKEN_KEY_PREFIX))
+    .forEach((key) => sessionStorage.removeItem(key));
+
 const scripts = new Map<string, Promise<void>>();
 
 export const loadScript = (src: string): Promise<void> => {
@@ -30,7 +39,13 @@ export const loadScript = (src: string): Promise<void> => {
       script.onload = () => resolve();
       script.onerror = () => {
         scripts.delete(src);
-        reject(new Error(`Could not load ${src}`));
+        reject(
+          new Error(
+            i18nProvider.translate("crm.google_sheets.errors.script_load", {
+              src,
+            }),
+          ),
+        );
       };
       document.head.appendChild(script);
     });
@@ -39,16 +54,31 @@ export const loadScript = (src: string): Promise<void> => {
   return promise;
 };
 
+/** The sign-in errors with a translated message of our own, more helpful than Google's */
+const EXPLAINED_SIGN_IN_ERRORS = [
+  "popup_closed",
+  "popup_failed_to_open",
+  "access_denied",
+  "missing_scopes",
+];
+
 export class GoogleSignInError extends Error {
   /**
    * @param type a GIS error (e.g. "access_denied") or popup error ("popup_closed",
    * "popup_failed_to_open"), or "missing_scopes" when the user unticked a permission
+   * @param googleMessage the message of Google, shown for the other errors
    */
   constructor(
-    message: string,
     readonly type: string,
+    googleMessage?: string,
   ) {
-    super(message);
+    super(
+      EXPLAINED_SIGN_IN_ERRORS.includes(type)
+        ? i18nProvider.translate(`crm.google_sheets.sign_in.${type}`, {
+            origin: window.location.origin,
+          })
+        : (googleMessage ?? type),
+    );
     this.name = "GoogleSignInError";
   }
 }
@@ -100,7 +130,7 @@ export const createGoogleSession = async (client: GoogleClientConfig) => {
   if (typeof google === "undefined" || !google.accounts?.oauth2) {
     await loadScript(GIS_URL);
   }
-  const storageKey = `atomic-crm-sheets.token.${client.clientId}`;
+  const storageKey = `${TOKEN_KEY_PREFIX}${client.clientId}`;
   const channel = new BroadcastChannel(
     `atomic-crm-sheets.session.${client.clientId}`,
   );
@@ -157,10 +187,7 @@ export const createGoogleSession = async (client: GoogleClientConfig) => {
     callback: (response) => {
       if (response.error) {
         pending?.reject(
-          new GoogleSignInError(
-            response.error_description ?? response.error,
-            response.error,
-          ),
+          new GoogleSignInError(response.error, response.error_description),
         );
       } else if (
         !google.accounts.oauth2.hasGrantedAllScopes(
@@ -169,12 +196,7 @@ export const createGoogleSession = async (client: GoogleClientConfig) => {
           DRIVE_APPDATA_SCOPE,
         )
       ) {
-        pending?.reject(
-          new GoogleSignInError(
-            "Atomic CRM needs access to its own files in your Google Drive.",
-            "missing_scopes",
-          ),
-        );
+        pending?.reject(new GoogleSignInError("missing_scopes"));
       } else {
         setToken(
           {
@@ -188,9 +210,7 @@ export const createGoogleSession = async (client: GoogleClientConfig) => {
       pending = undefined;
     },
     error_callback: (error) => {
-      pending?.reject(
-        new GoogleSignInError(error.message ?? error.type, error.type),
-      );
+      pending?.reject(new GoogleSignInError(error.type, error.message));
       pending = undefined;
     },
   });
@@ -266,7 +286,11 @@ export const fetchGoogleProfile = async (
     { headers: { Authorization: `Bearer ${accessToken}` } },
   );
   if (!response.ok) {
-    throw new Error(`Could not read the Google profile (${response.status})`);
+    throw new Error(
+      i18nProvider.translate("crm.google_sheets.errors.profile_load", {
+        status: response.status,
+      }),
+    );
   }
   return response.json();
 };

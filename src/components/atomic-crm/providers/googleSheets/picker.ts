@@ -1,3 +1,4 @@
+import { i18nProvider } from "../commons/i18nProvider";
 import type { GoogleClientConfig } from "./clientConfig";
 import { loadScript } from "./googleSession";
 
@@ -7,7 +8,12 @@ const loadPicker = async () => {
   await new Promise<void>((resolve, reject) =>
     gapi.load("picker", {
       callback: resolve,
-      onerror: () => reject(new Error("Could not load the Google Picker")),
+      onerror: () =>
+        reject(
+          new Error(
+            i18nProvider.translate("crm.google_sheets.errors.picker_load"),
+          ),
+        ),
     }),
   );
 };

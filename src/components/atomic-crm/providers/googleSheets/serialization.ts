@@ -1,6 +1,7 @@
 import type { Identifier, RaRecord } from "ra-core";
 
 import type { ConfigurationContextValue } from "../../root/ConfigurationContext";
+import { i18nProvider } from "../commons/i18nProvider";
 import {
   ATTACHMENTS_FOLDER_KEY,
   SCHEMA_VERSION_KEY,
@@ -87,7 +88,10 @@ export const serializeCell = (
   }
   if (typeof cell === "string" && cell.length > MAX_CELL_LENGTH) {
     throw new Error(
-      `A value is too large to be saved in a spreadsheet cell (${cell.length} characters, ${MAX_CELL_LENGTH} max)`,
+      i18nProvider.translate("crm.google_sheets.errors.cell_too_large", {
+        length: cell.length,
+        max: MAX_CELL_LENGTH,
+      }),
     );
   }
   return cell;

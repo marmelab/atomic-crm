@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeSheetsClient } from "@/test/fakeSheetsClient";
 import {
   createSheetsDataProvider,
-  READ_ONLY_MESSAGE,
   type SheetsDataProvider,
 } from "./dataProvider";
 import { MAX_CELL_LENGTH } from "./serialization";
@@ -278,7 +277,7 @@ describe("Google Sheets dataProvider", () => {
 
     await expect(
       dataProvider.create("tags", { data: { name: "vip", color: "#000" } }),
-    ).rejects.toThrow(READ_ONLY_MESSAGE);
+    ).rejects.toThrow("You can only view this CRM");
     const { data: tags } = await dataProvider.getList("tags", {
       pagination: { page: 1, perPage: 10 },
       sort: { field: "id", order: "ASC" },

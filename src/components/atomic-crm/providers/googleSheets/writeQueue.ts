@@ -1,6 +1,7 @@
 import type { Identifier } from "ra-core";
 
 import type { ConfigurationContextValue } from "../../root/ConfigurationContext";
+import { i18nProvider } from "../commons/i18nProvider";
 import { CONFIGURATION_TAB, type TabName } from "./schema";
 import {
   serializeConfigurationTab,
@@ -241,7 +242,12 @@ export const createWriteQueue = ({
     const ranges = tabNames.flatMap((tab) => {
       const column = columnLetter(tabs[tab].headers.indexOf("id") + 1);
       if (!column) {
-        throw new GoogleApiError(`The ${tab} tab has no id column`, 400);
+        throw new GoogleApiError(
+          i18nProvider.translate("crm.google_sheets.errors.no_id_column", {
+            tab,
+          }),
+          400,
+        );
       }
       return [`${quoteTab(tab)}!1:1`, `${quoteTab(tab)}!${column}:${column}`];
     });
@@ -251,7 +257,12 @@ export const createWriteQueue = ({
       const headers = headerRow.map((header) => String(header).trim());
       if (headers.join("\t") !== tabs[tab].headers.join("\t")) {
         // Retried after a full read, which gives the new columns
-        throw new GoogleApiError(`The columns of the ${tab} tab changed`, 409);
+        throw new GoogleApiError(
+          i18nProvider.translate("crm.google_sheets.errors.columns_changed", {
+            tab,
+          }),
+          409,
+        );
       }
       const { rowById } = tabs[tab];
       rowById.clear();

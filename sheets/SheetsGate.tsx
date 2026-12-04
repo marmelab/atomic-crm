@@ -11,7 +11,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -19,7 +18,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 import { CRMBase } from "@/components/atomic-crm/root/CRMBase";
 import { config } from "@/components/atomic-crm/root/config";
 import {
@@ -35,9 +39,9 @@ import {
   type GoogleClientConfig,
 } from "@/components/atomic-crm/providers/googleSheets/clientConfig";
 import {
+  clearStoredTokens,
   createGoogleSession,
   fetchGoogleProfile,
-  GoogleSignInError,
   type GoogleProfile,
   type GoogleSession,
 } from "@/components/atomic-crm/providers/googleSheets/googleSession";
@@ -88,10 +92,7 @@ export const SheetsGate = () => {
 
   const changeClient = (update: () => void) => {
     update();
-    // A clean session: no token is reused across Google clients
-    Object.keys(sessionStorage)
-      .filter((key) => key.startsWith("atomic-crm-sheets.token."))
-      .forEach((key) => sessionStorage.removeItem(key));
+    clearStoredTokens();
     setClient(resolveClientConfig());
     setEditingClient(false);
   };
@@ -194,7 +195,7 @@ const SessionGate = ({
         onSignIn={() =>
           session.signIn().then(
             () => setError(undefined),
-            (reason: Error) => setError(signInErrorMessage(reason, translate)),
+            (reason: Error) => setError(reason.message),
           )
         }
         onChangeClient={onChangeClient}
@@ -203,22 +204,6 @@ const SessionGate = ({
     );
   }
   return <CrmGate session={session} client={client} />;
-};
-
-const signInErrorMessage = (error: Error, translate: TranslateFunction) => {
-  if (!(error instanceof GoogleSignInError)) return error.message;
-  switch (error.type) {
-    case "popup_closed":
-      return translate("crm.google_sheets.sign_in.popup_closed", {
-        origin: window.location.origin,
-      });
-    case "popup_failed_to_open":
-    case "access_denied":
-    case "missing_scopes":
-      return translate(`crm.google_sheets.sign_in.${error.type}`);
-    default:
-      return error.message;
-  }
 };
 
 const openErrorMessage = (
@@ -401,7 +386,9 @@ const CrmGate = ({
     await crm.queue.flush().catch(() => {});
     if (
       crm.queue.hasPending() &&
-      !window.confirm("Some changes are not saved yet. Switch anyway?")
+      !window.confirm(
+        translate("crm.google_sheets.switch_with_unsaved_changes"),
+      )
     ) {
       return;
     }
@@ -420,12 +407,12 @@ const CrmGate = ({
         persistKey={`atomic-crm-sheets.cache.${crm.spreadsheetId}`}
         userMenuItems={[
           {
-            label: "Share with my team",
+            label: "crm.google_sheets.share.title",
             icon: <Share2 />,
             onClick: () => setSharing(true),
           },
           {
-            label: "Switch CRM",
+            label: "crm.google_sheets.switch_crm",
             icon: <ArrowLeftRight />,
             onClick: () => void switchCrm(),
           },
@@ -452,6 +439,7 @@ const ShareDialog = ({
   crm: OpenedCrm;
   client: GoogleClientConfig;
 }) => {
+  const translate = useTranslate();
   const [copied, setCopied] = useState(false);
   const link = buildInvitationLink(crm.spreadsheetId, client);
   const driveLink = crm.folderLink ?? crm.spreadsheetLink;
@@ -459,41 +447,43 @@ const ShareDialog = ({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Share with my team</DialogTitle>
+          <DialogTitle>
+            {translate("crm.google_sheets.share.title")}
+          </DialogTitle>
           <DialogDescription>
-            Your teammates sign in with their Google account. Google Drive
-            decides who can open this CRM.
+            {translate("crm.google_sheets.share.description")}
           </DialogDescription>
         </DialogHeader>
         <ol className="list-decimal pl-5 space-y-2">
           <li>
-            Open{" "}
+            {translate("crm.google_sheets.share.share_folder")}{" "}
             <a
               className="underline"
               href={driveLink}
               target="_blank"
               rel="noreferrer"
             >
-              the CRM folder in Google Drive
+              {translate("crm.google_sheets.share.open_folder")}
             </a>
-            , click Share, and add your teammates as <strong>Editors</strong>.
-            Viewers can only browse the CRM.
           </li>
-          <li>
-            Send them this invitation link. They sign in, then confirm the CRM
-            to open.
-          </li>
+          <li>{translate("crm.google_sheets.share.send_link")}</li>
         </ol>
-        <div className="flex gap-2">
-          <Input readOnly value={link} aria-label="Invitation link" />
-          <Button
-            onClick={() =>
-              navigator.clipboard.writeText(link).then(() => setCopied(true))
-            }
-          >
-            {copied ? "Copied" : "Copy"}
-          </Button>
-        </div>
+        <InputGroup>
+          <InputGroupInput
+            readOnly
+            value={link}
+            aria-label={translate("crm.google_sheets.share.invitation_link")}
+          />
+          <InputGroupAddon align="inline-end">
+            <InputGroupButton
+              onClick={() =>
+                navigator.clipboard.writeText(link).then(() => setCopied(true))
+              }
+            >
+              {translate(copied ? "crm.common.copied" : "crm.common.copy")}
+            </InputGroupButton>
+          </InputGroupAddon>
+        </InputGroup>
       </DialogContent>
     </Dialog>
   );

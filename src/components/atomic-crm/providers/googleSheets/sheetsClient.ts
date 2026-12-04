@@ -4,6 +4,8 @@
  * never goes through our servers.
  */
 
+import { i18nProvider } from "../commons/i18nProvider";
+
 const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets";
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
 const DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
@@ -80,7 +82,10 @@ export const createSheetsClient = (getToken: () => string | undefined) => {
   const request = async (url: string, init: RequestInit = {}) => {
     const token = getToken();
     if (!token) {
-      throw new GoogleApiError("Not signed in to Google", 401);
+      throw new GoogleApiError(
+        i18nProvider.translate("crm.google_sheets.errors.not_signed_in"),
+        401,
+      );
     }
     let response: Response;
     try {

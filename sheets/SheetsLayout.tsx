@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useTranslate } from "ra-core";
 import { CloudOff, Eye, LogIn, RefreshCw } from "lucide-react";
 import {
   useContext,
@@ -44,6 +45,7 @@ const SyncStatus = () => {
     session.getState,
   );
   const canEdit = useSyncExternalStore(crm.subscribe, crm.canEdit);
+  const translate = useTranslate();
   const [signInError, setSignInError] = useState<string>();
 
   // New data from the spreadsheet, or new access rights: refresh every view
@@ -80,14 +82,16 @@ const SyncStatus = () => {
       <Alert key="session">
         <LogIn />
         <AlertDescription>
-          {sessionState.status === "expiring"
-            ? "Your Google session expires in a few minutes."
-            : "Your Google session expired. Your changes are kept until you sign in again."}
+          {translate(
+            sessionState.status === "expiring"
+              ? "crm.google_sheets.sync.session_expiring"
+              : "crm.google_sheets.sync.session_expired",
+          )}
           {signInError ? ` ${signInError}` : ""}
         </AlertDescription>
         <AlertAction>
           <Button size="sm" onClick={staySignedIn}>
-            Stay signed in
+            {translate("crm.google_sheets.sync.stay_signed_in")}
           </Button>
         </AlertAction>
       </Alert>,
@@ -98,8 +102,7 @@ const SyncStatus = () => {
       <Alert key="view-only">
         <Eye />
         <AlertDescription>
-          View only: you can browse this CRM, but not change it. Ask its owner
-          to share the spreadsheet with you as an editor.
+          {translate("crm.google_sheets.sync.view_only")}
         </AlertDescription>
       </Alert>,
     );
@@ -109,7 +112,7 @@ const SyncStatus = () => {
       <Alert key="retrying">
         <RefreshCw />
         <AlertDescription>
-          Some changes are not saved yet. Retrying…
+          {translate("crm.google_sheets.sync.retrying")}
         </AlertDescription>
       </Alert>,
     );
@@ -120,12 +123,14 @@ const SyncStatus = () => {
         <CloudOff />
         <AlertDescription>
           {queueStatus === "permission-denied"
-            ? "Your changes can't be saved: you no longer have edit access to the spreadsheet."
-            : `Some changes could not be saved: ${crm.queue.getError()}`}
+            ? translate("crm.google_sheets.sync.permission_denied")
+            : translate("crm.google_sheets.sync.error", {
+                error: crm.queue.getError(),
+              })}
         </AlertDescription>
         <AlertAction>
           <Button size="sm" variant="outline" onClick={crm.queue.resume}>
-            Retry
+            {translate("crm.common.retry")}
           </Button>
         </AlertAction>
       </Alert>,

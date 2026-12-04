@@ -9,6 +9,7 @@ import fakeRestDataProvider from "ra-data-fakerest";
 
 import type { ConfigurationContextValue } from "../../root/ConfigurationContext";
 import type { AttachmentNote } from "../../types";
+import { i18nProvider } from "../commons/i18nProvider";
 import { createInMemoryDataProvider } from "../commons/inMemory/createInMemoryDataProvider";
 import type { CrmDataProvider } from "../types";
 import { fitImagesInCells } from "./images";
@@ -21,9 +22,6 @@ import {
 import { MAX_UPLOAD_SIZE, type SheetsClient } from "./sheetsClient";
 import type { Snapshot } from "./spreadsheet";
 import type { WriteQueue } from "./writeQueue";
-
-export const READ_ONLY_MESSAGE =
-  "You can only view this CRM. Ask its owner to share the spreadsheet with you as an editor.";
 
 // IDs are numbers so that the app behaves as with the Supabase backend.
 // max(id) + 1 alone would give the same id to records created at the same
@@ -68,7 +66,11 @@ export const createSheetsDataProvider = ({
   let maxIds = computeMaxIds(snapshot.data);
 
   const assertCanEdit = () => {
-    if (!canEdit()) throw new HttpError(READ_ONLY_MESSAGE, 403);
+    if (!canEdit())
+      throw new HttpError(
+        i18nProvider.translate("crm.google_sheets.errors.read_only"),
+        403,
+      );
   };
 
   // Validates the row (or the settings) before changing anything, so that the
@@ -96,7 +98,12 @@ export const createSheetsDataProvider = ({
     );
     if (tooLarge) {
       throw new HttpError(
-        `${tooLarge.title} is larger than 5 MB, the maximum for an attachment`,
+        i18nProvider.translate(
+          "crm.google_sheets.errors.attachment_too_large",
+          {
+            title: tooLarge.title,
+          },
+        ),
         413,
       );
     }

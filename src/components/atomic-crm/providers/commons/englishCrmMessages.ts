@@ -673,6 +673,46 @@ export const englishCrmMessages = {
         message:
           "An administrator of this CRM disabled your account. Ask them to enable it again.",
       },
+      switch_crm: "Switch CRM",
+      switch_with_unsaved_changes:
+        "Some changes are not saved yet. Switch anyway?",
+      share: {
+        title: "Share with my team",
+        description:
+          "Your teammates sign in with their Google account. Google Drive decides who can open this CRM.",
+        share_folder:
+          "In Google Drive, share the CRM folder with your teammates as Editors. Viewers can only browse the CRM.",
+        open_folder: "Open the folder",
+        send_link:
+          "Send them this invitation link. They sign in, then confirm the CRM to open.",
+        invitation_link: "Invitation link",
+      },
+      sync: {
+        session_expiring: "Your Google session expires in a few minutes.",
+        session_expired:
+          "Your Google session expired. Your changes are kept until you sign in again.",
+        stay_signed_in: "Stay signed in",
+        view_only:
+          "View only: you can browse this CRM, but not change it. Ask its owner to share the spreadsheet with you as an editor.",
+        retrying: "Some changes are not saved yet. Retrying…",
+        permission_denied:
+          "Your changes can't be saved: you no longer have edit access to the spreadsheet.",
+        error: "Some changes could not be saved: %{error}",
+      },
+      errors: {
+        read_only:
+          "You can only view this CRM. Ask its owner to share the spreadsheet with you as an editor.",
+        attachment_too_large:
+          "%{title} is larger than 5 MB, the maximum for an attachment",
+        cell_too_large:
+          "A value is too large to be saved in a spreadsheet cell (%{length} characters, %{max} max)",
+        no_id_column: "The %{tab} tab has no id column",
+        columns_changed: "The columns of the %{tab} tab changed",
+        not_signed_in: "Not signed in to Google",
+        script_load: "Could not load %{src}",
+        picker_load: "Could not load the Google Picker",
+        profile_load: "Could not read the Google profile (%{status})",
+      },
     },
   },
 } as const;

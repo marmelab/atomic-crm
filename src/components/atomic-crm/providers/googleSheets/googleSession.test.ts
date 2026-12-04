@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GoogleClientConfig } from "./clientConfig";
-import { createGoogleSession, type GoogleSession } from "./googleSession";
+import {
+  clearStoredTokens,
+  createGoogleSession,
+  type GoogleSession,
+} from "./googleSession";
 
 const client: GoogleClientConfig = {
   clientId: "1-test.apps.googleusercontent.com",
@@ -62,6 +66,17 @@ describe("googleSession", () => {
 
     expect(reloadedTab.getToken()).toBe("token-1");
     expect(reloadedTab.getState().status).toBe("signed-in");
+  });
+
+  it("starts signed out after the stored tokens are cleared", async () => {
+    const tab = await openTab();
+    await tab.signIn();
+    tab.dispose();
+
+    clearStoredTokens();
+    const reloadedTab = await openTab();
+
+    expect(reloadedTab.getState().status).toBe("signed-out");
   });
 
   it("signs a new tab in with the token of an open tab", async () => {
