@@ -4,37 +4,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
-import {
-  defaultDarkModeLogo,
-  defaultTitle,
-} from "@/components/atomic-crm/root/defaultConfiguration";
+import { LoginLayout } from "@/components/atomic-crm/login/LoginLayout";
 import type { GoogleClientConfig } from "@/components/atomic-crm/providers/googleSheets/clientConfig";
 
 // These screens render before the CRM, inside the I18nContextProvider of App.tsx
 
-/** Same split layout as the login page of the Supabase edition */
+/** The login page layout of the Supabase edition */
 export const GateLayout = ({ children }: { children: ReactNode }) => {
   const translate = useTranslate();
   return (
-    <div className="min-h-screen flex">
-      <div className="relative grid w-full lg:grid-cols-2">
-        <div className="relative hidden h-full flex-col bg-muted p-10 text-white dark:border-r lg:flex">
-          <div className="absolute inset-0 bg-zinc-900" />
-          <div className="relative z-20 flex items-center text-lg font-medium">
-            <img className="h-6 mr-2" src={defaultDarkModeLogo} alt="" />
-            {defaultTitle}
-          </div>
-          <p className="relative z-20 mt-auto text-sm text-zinc-400">
-            {translate("crm.google_sheets.tagline")}
-          </p>
-        </div>
-        <div className="flex flex-col justify-center w-full p-4 lg:p-8">
-          <div className="w-full space-y-6 lg:mx-auto lg:w-[380px]">
-            {children}
-          </div>
-        </div>
-      </div>
-    </div>
+    <LoginLayout tagline={translate("crm.google_sheets.tagline")}>
+      {children}
+    </LoginLayout>
   );
 };
 

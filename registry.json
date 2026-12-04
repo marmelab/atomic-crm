@@ -624,6 +624,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/atomic-crm/login/LoginLayout.tsx",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/atomic-crm/login/ConfirmationRequired.tsx",
           "type": "registry:component"
         },
