@@ -19,9 +19,12 @@ import { Input } from "@/components/ui/input";
 import { CRMBase } from "@/components/atomic-crm/root/CRMBase";
 import { config } from "@/components/atomic-crm/root/config";
 import {
+  acceptInvitedClient,
   buildInvitationLink,
   clearCustomClientConfig,
   clearInvitedSpreadsheetId,
+  declineInvitedClient,
+  getInvitedClientConfig,
   getInvitedSpreadsheetId,
   resolveClientConfig,
   saveCustomClientConfig,
@@ -58,6 +61,7 @@ import {
   BlockedScreen,
   CrmChooser,
   CustomClientForm,
+  InvitedClientScreen,
   LoadingScreen,
   SignInScreen,
 } from "./screens";
@@ -71,6 +75,7 @@ import {
 export const SheetsGate = () => {
   const [client, setClient] = useState(resolveClientConfig);
   const [editingClient, setEditingClient] = useState(false);
+  const [invitedClient, setInvitedClient] = useState(getInvitedClientConfig);
   const hasDefaultClient = !!(
     config.googleClientId &&
     config.googleApiKey &&
@@ -87,6 +92,21 @@ export const SheetsGate = () => {
     setEditingClient(false);
   };
 
+  if (invitedClient) {
+    return (
+      <InvitedClientScreen
+        client={invitedClient}
+        onAccept={() => {
+          setInvitedClient(undefined);
+          changeClient(acceptInvitedClient);
+        }}
+        onDecline={() => {
+          declineInvitedClient();
+          setInvitedClient(undefined);
+        }}
+      />
+    );
+  }
   if (!client || editingClient) {
     return (
       <CustomClientForm

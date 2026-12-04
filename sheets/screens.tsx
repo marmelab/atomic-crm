@@ -217,6 +217,51 @@ export const CustomClientForm = ({
   );
 };
 
+/**
+ * Asks before using the Google project of an invitation link: the project
+ * gets access to the CRM files the user opens with it, so a link from an
+ * untrusted sender could hand them over to someone else.
+ */
+export const InvitedClientScreen = ({
+  client,
+  onAccept,
+  onDecline,
+}: {
+  client: Omit<GoogleClientConfig, "source">;
+  onAccept: () => void;
+  onDecline: () => void;
+}) => (
+  <GateLayout>
+    <div className="text-center space-y-2">
+      <h1 className="text-2xl font-semibold tracking-tight">
+        Use another Google project?
+      </h1>
+      <p className="text-sm text-muted-foreground">
+        This invitation link asks Atomic CRM to sign you in through the Google
+        project of the organization that sent it. That project gets access to
+        the CRM files you open with it. Only continue if you trust the person
+        who sent you the link.
+      </p>
+    </div>
+    <dl className="text-sm space-y-1">
+      <div>
+        <dt className="text-muted-foreground">Project number</dt>
+        <dd className="break-all">{client.projectNumber}</dd>
+      </div>
+      <div>
+        <dt className="text-muted-foreground">OAuth client ID</dt>
+        <dd className="break-all">{client.clientId}</dd>
+      </div>
+    </dl>
+    <Button className="w-full" onClick={onAccept}>
+      I trust the sender, use this project
+    </Button>
+    <Button variant="ghost" className="w-full" onClick={onDecline}>
+      Don't use it
+    </Button>
+  </GateLayout>
+);
+
 export const CrmChooser = ({
   invited,
   error,

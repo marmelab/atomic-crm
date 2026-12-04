@@ -14,6 +14,7 @@ export interface GoogleClientConfig {
 }
 
 const CUSTOM_CLIENT_KEY = "atomic-crm-sheets.client";
+const INVITED_CLIENT_KEY = "atomic-crm-sheets.invited-client";
 const INVITED_SPREADSHEET_KEY = "atomic-crm-sheets.invited-spreadsheet";
 
 // Query parameters of an invitation link
@@ -28,6 +29,10 @@ const PARAMS = {
  * Saves the parameters of an invitation link (the spreadsheet to open, and the
  * client of an organization using its own Google project), then removes them
  * from the URL so they are neither bookmarked nor shared again by mistake.
+ *
+ * The client is never used as is: the user must confirm it first (see
+ * acceptInvitedClient), as a link from an untrusted sender would make them
+ * grant their CRM files to someone else's Google project.
  */
 export const consumeInvitation = (): void => {
   const url = new URL(window.location.href);
@@ -40,8 +45,19 @@ export const consumeInvitation = (): void => {
   if (spreadsheetId) {
     localStorage.setItem(INVITED_SPREADSHEET_KEY, spreadsheetId);
   }
-  if (clientId && apiKey && projectNumber) {
-    saveCustomClientConfig({ clientId, apiKey, projectNumber });
+  const current = resolveClientConfig();
+  if (
+    clientId &&
+    apiKey &&
+    projectNumber &&
+    (clientId !== current?.clientId ||
+      apiKey !== current.apiKey ||
+      projectNumber !== current.projectNumber)
+  ) {
+    localStorage.setItem(
+      INVITED_CLIENT_KEY,
+      JSON.stringify({ clientId, apiKey, projectNumber }),
+    );
   }
   if (Object.values(PARAMS).some((param) => params.has(param))) {
     Object.values(PARAMS).forEach((param) => params.delete(param));
@@ -54,7 +70,7 @@ export const consumeInvitation = (): void => {
  * Returns undefined when neither exists (the user must enter their own).
  */
 export const resolveClientConfig = (): GoogleClientConfig | undefined => {
-  const custom = readCustomClientConfig();
+  const custom = readClient(CUSTOM_CLIENT_KEY);
   if (custom) return { ...custom, source: "custom" };
   const { googleClientId, googleApiKey, googleProjectNumber } = config;
   if (googleClientId && googleApiKey && googleProjectNumber) {
@@ -76,9 +92,22 @@ export const saveCustomClientConfig = (client: ClientIdentifiers): void =>
 export const clearCustomClientConfig = (): void =>
   localStorage.removeItem(CUSTOM_CLIENT_KEY);
 
-const readCustomClientConfig = (): ClientIdentifiers | undefined => {
+/** The Google project of an invitation link, until the user accepts or declines it */
+export const getInvitedClientConfig = (): ClientIdentifiers | undefined =>
+  readClient(INVITED_CLIENT_KEY);
+
+export const acceptInvitedClient = (): void => {
+  const invited = getInvitedClientConfig();
+  if (invited) saveCustomClientConfig(invited);
+  declineInvitedClient();
+};
+
+export const declineInvitedClient = (): void =>
+  localStorage.removeItem(INVITED_CLIENT_KEY);
+
+const readClient = (key: string): ClientIdentifiers | undefined => {
   try {
-    const value = JSON.parse(localStorage.getItem(CUSTOM_CLIENT_KEY) ?? "null");
+    const value = JSON.parse(localStorage.getItem(key) ?? "null");
     if (value?.clientId && value?.apiKey && value?.projectNumber) {
       return {
         clientId: String(value.clientId),
@@ -87,7 +116,7 @@ const readCustomClientConfig = (): ClientIdentifiers | undefined => {
       };
     }
   } catch {
-    // A corrupted value falls back to the default client
+    // A corrupted value reads as no client (the default one, if any)
   }
   return undefined;
 };
