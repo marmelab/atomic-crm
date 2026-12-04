@@ -188,7 +188,7 @@ export const serializeConfigurationTab = (
     .filter(([key]) => !TECHNICAL_KEYS.includes(key))
     .map(([key, value]): Row => [
       key,
-      typeof value === "string" ? value : serializeCell(value, "json"),
+      serializeCell(value, typeof value === "string" ? "string" : "json"),
     ]),
 ];
 

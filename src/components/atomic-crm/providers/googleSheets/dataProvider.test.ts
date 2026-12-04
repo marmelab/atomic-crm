@@ -6,6 +6,7 @@ import {
   READ_ONLY_MESSAGE,
   type SheetsDataProvider,
 } from "./dataProvider";
+import { MAX_CELL_LENGTH } from "./serialization";
 import { GoogleApiError } from "./sheetsClient";
 import {
   createSpreadsheet,
@@ -54,6 +55,7 @@ const setup = async ({ canEdit = true } = {}) => {
   sheets = createSheetsDataProvider({
     snapshot,
     queue,
+    client: fake.client,
     getIdentity: async () => ({ id: 1, fullName: "Ann Smith" }),
     canEdit: () => canEdit,
   });
@@ -77,6 +79,19 @@ const rowsOf = (rows: (string | number | boolean)[][]) => {
   return data.map((row) =>
     Object.fromEntries(headers.map((header, index) => [header, row[index]])),
   );
+};
+
+/** A photo-like image: random pixels don't compress, so it weighs megabytes */
+const noiseImage = (size: number) => {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext("2d")!;
+  const pixels = context.createImageData(size, size);
+  for (let index = 0; index < pixels.data.length; index++) {
+    pixels.data[index] = index % 4 === 3 ? 255 : Math.random() * 256;
+  }
+  context.putImageData(pixels, 0, 0);
+  return canvas.toDataURL("image/png");
 };
 
 describe("Google Sheets dataProvider", () => {
@@ -306,5 +321,105 @@ describe("Google Sheets dataProvider", () => {
 
     expect(fake.read("configuration")).toContainEqual(["title", "Acme Sales"]);
     expect(fake.read("configuration")).toContainEqual(["schema_version", 1]);
+  });
+
+  it("refuses a setting too large for a cell, and keeps saving the other changes", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    const { data: previousData } = await dataProvider.getOne("configuration", {
+      id: 1,
+    });
+
+    await expect(
+      dataProvider.update("configuration", {
+        id: 1,
+        data: {
+          config: {
+            ...previousData.config,
+            title: "x".repeat(MAX_CELL_LENGTH + 1),
+          },
+        },
+        previousData,
+      }),
+    ).rejects.toThrow("too large");
+    await dataProvider.create("tags", { data: { name: "vip", color: "#000" } });
+    await queue.flush();
+
+    expect(queue.getStatus()).toBe("saved");
+    expect(rowsOf(fake.read("tags")).map((tag) => tag.name)).toEqual(["vip"]);
+  });
+
+  it("downscales a logo too large for a spreadsheet cell", async () => {
+    const { fake, queue, dataProvider } = await setup();
+
+    await dataProvider.create("companies", {
+      data: { name: "Acme", logo: { src: noiseImage(800), title: "acme.png" } },
+    });
+    await queue.flush();
+
+    const [company] = rowsOf(fake.read("companies"));
+    expect(String(company.logo).length).toBeLessThanOrEqual(MAX_CELL_LENGTH);
+    const logo = JSON.parse(String(company.logo));
+    expect(logo.title).toBe("acme.png");
+    const image = new Image();
+    image.src = logo.src;
+    await image.decode();
+    expect(image.naturalWidth).toBeGreaterThan(0);
+  });
+
+  it("stores note attachments in the Attachments folder shared with the team", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    const rawFile = new File(["Total: $1,000"], "quote.pdf", {
+      type: "application/pdf",
+    });
+
+    await dataProvider.create("contact_notes", {
+      data: {
+        contact_id: 1,
+        text: "See the quote",
+        attachments: [{ rawFile, src: "blob:quote", title: "quote.pdf" }],
+      },
+    });
+    await queue.flush();
+
+    const [note] = rowsOf(fake.read("contact_notes"));
+    const [attachment] = JSON.parse(String(note.attachments));
+    expect(attachment).toEqual({
+      src: expect.stringMatching(/^https:\/\/drive\.google\.com\/file\/d\//),
+      title: "quote.pdf",
+      type: "application/pdf",
+    });
+    const fileId = /\/d\/([^/]+)/.exec(attachment.src)![1];
+    const { parents } = await fake.client.getFile(fileId, "parents");
+    const [, folderId] = fake
+      .read("configuration")
+      .find(([key]) => key === "attachments_folder_id")!;
+    expect(parents).toEqual([folderId]);
+    const content = await (await fake.client.downloadFile(fileId)).text();
+    expect(content).toBe("Total: $1,000");
+  });
+
+  it("refuses an attachment larger than 5 MB, and saves nothing", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    const rawFile = new File(
+      [new Uint8Array(5 * 1024 * 1024 + 1)],
+      "demo.mp4",
+      {
+        type: "video/mp4",
+      },
+    );
+
+    await expect(
+      dataProvider.create("contact_notes", {
+        data: {
+          contact_id: 1,
+          text: "Demo",
+          attachments: [{ rawFile, src: "blob:demo", title: "demo.mp4" }],
+        },
+      }),
+    ).rejects.toThrow("demo.mp4 is larger than 5 MB");
+    await queue.flush();
+
+    expect(rowsOf(fake.read("contact_notes"))).toEqual([]);
+    expect(fake.countCalls("uploadFile")).toBe(0);
   });
 });

@@ -8,6 +8,10 @@ const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets";
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
 const DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
 
+// ponytail: the limit of multipart uploads. Switch uploadFile to
+// uploadType=resumable when attachments must be larger.
+export const MAX_UPLOAD_SIZE = 5 * 1024 * 1024;
+
 export const SPREADSHEET_MIME_TYPE = "application/vnd.google-apps.spreadsheet";
 export const FOLDER_MIME_TYPE = "application/vnd.google-apps.folder";
 

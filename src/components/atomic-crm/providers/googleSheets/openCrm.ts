@@ -99,6 +99,7 @@ export const openCrm = async ({
   sheets = createSheetsDataProvider({
     snapshot,
     queue,
+    client,
     getIdentity: () => authProvider.getIdentity!(),
     canEdit: () => canEdit,
   });

@@ -15,7 +15,10 @@ export const createFakeSheetsClient = ({
   canEdit = true,
 }: { canEdit?: boolean } = {}) => {
   const tabs = new Map<string, { sheetId: number; rows: CellValue[][] }>();
-  const files = new Map<string, { name: string; content?: Blob }>();
+  const files = new Map<
+    string,
+    { name: string; content?: Blob; parents?: string[] }
+  >();
   const calls: string[] = [];
   const failures: GoogleApiError[] = [];
   let nextId = 1;
@@ -138,7 +141,7 @@ export const createFakeSheetsClient = ({
         version: String(version),
         capabilities: { canEdit },
         lastModifyingUser: { me: lastModifiedByMe },
-        parents: ["root"],
+        parents: files.get(fileId)?.parents ?? ["root"],
       };
     },
     createFolder: async (name) => {
@@ -157,7 +160,11 @@ export const createFakeSheetsClient = ({
     uploadFile: async (metadata, content) => {
       log("uploadFile");
       const id = `file-${nextId++}`;
-      files.set(id, { name: metadata.name, content });
+      files.set(id, {
+        name: metadata.name,
+        content,
+        parents: metadata.parents,
+      });
       return { id, webViewLink: `https://drive.google.com/file/d/${id}/view` };
     },
     updateFileContent: async (fileId, content) => {

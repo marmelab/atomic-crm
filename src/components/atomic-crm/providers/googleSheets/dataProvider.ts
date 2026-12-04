@@ -8,10 +8,17 @@ import {
 import fakeRestDataProvider from "ra-data-fakerest";
 
 import type { ConfigurationContextValue } from "../../root/ConfigurationContext";
+import type { AttachmentNote } from "../../types";
 import { createInMemoryDataProvider } from "../commons/inMemory/createInMemoryDataProvider";
 import type { CrmDataProvider } from "../types";
+import { fitImagesInCells } from "./images";
 import { isTabName, TAB_NAMES, type TabName } from "./schema";
-import { computeDerivedFields, serializeRow } from "./serialization";
+import {
+  computeDerivedFields,
+  serializeConfigurationTab,
+  serializeRow,
+} from "./serialization";
+import { MAX_UPLOAD_SIZE, type SheetsClient } from "./sheetsClient";
 import type { Snapshot } from "./spreadsheet";
 import type { WriteQueue } from "./writeQueue";
 
@@ -32,6 +39,8 @@ type Data = Snapshot["data"];
 export interface SheetsDataProviderOptions {
   snapshot: Snapshot;
   queue: WriteQueue;
+  /** Stores the note attachments in the Drive folder of the CRM */
+  client: SheetsClient;
   getIdentity: () => Promise<UserIdentity | undefined>;
   /** False when the user can only view the spreadsheet */
   canEdit: () => boolean;
@@ -46,10 +55,12 @@ export interface SheetsDataProviderOptions {
 export const createSheetsDataProvider = ({
   snapshot,
   queue,
+  client,
   getIdentity,
   canEdit,
 }: SheetsDataProviderOptions) => {
   let tabs = snapshot.tabs;
+  let meta = snapshot.meta;
   let store = fakeRestDataProvider(structuredClone(snapshot.data), false, 0);
   let maxIds = computeMaxIds(snapshot.data);
 
@@ -57,13 +68,65 @@ export const createSheetsDataProvider = ({
     if (!canEdit()) throw new HttpError(READ_ONLY_MESSAGE, 403);
   };
 
-  // Validates the row before changing anything, so that the memory and the
-  // spreadsheet never diverge (e.g. on a value too large for a cell)
+  // Validates the row (or the settings) before changing anything, so that the
+  // memory and the spreadsheet never diverge (e.g. on a value too large for a
+  // cell), and so that the write queue never gets a change it can't save
   const checkRow = (resource: string, record: Record<string, unknown>) => {
-    if (isTabName(resource)) {
+    if (resource === "configuration") {
+      serializeConfigurationTab(
+        record.config as Partial<ConfigurationContextValue>,
+        {},
+      );
+    } else if (isTabName(resource)) {
       serializeRow(resource, tabs[resource].headers, record);
     }
   };
+
+  // The new attachments of a note go to the Attachments folder of the CRM,
+  // which its team shares: the note keeps the Drive link of each file
+  const uploadAttachments = async (data: Record<string, unknown>) => {
+    if (!Array.isArray(data.attachments)) return data;
+    const attachments: AttachmentNote[] = data.attachments;
+    const tooLarge = attachments.find(
+      ({ rawFile }) =>
+        rawFile instanceof File && rawFile.size > MAX_UPLOAD_SIZE,
+    );
+    if (tooLarge) {
+      throw new HttpError(
+        `${tooLarge.title} is larger than 5 MB, the maximum for an attachment`,
+        413,
+      );
+    }
+    return {
+      ...data,
+      attachments: await Promise.all(
+        attachments.map(async (saved) => {
+          if (!(saved.rawFile instanceof File)) return saved;
+          const { rawFile, ...attachment } = saved;
+          const { id, webViewLink } = await client.uploadFile(
+            {
+              name: rawFile.name,
+              mimeType: rawFile.type || undefined,
+              // ponytail: a CRM whose folder id was removed from its settings
+              // stores the files in the user's My Drive
+              parents: meta.attachmentsFolderId
+                ? [meta.attachmentsFolderId]
+                : undefined,
+            },
+            rawFile,
+          );
+          return {
+            ...attachment,
+            src: webViewLink ?? `https://drive.google.com/file/d/${id}/view`,
+            type: attachment.type ?? rawFile.type,
+          };
+        }),
+      ),
+    };
+  };
+
+  const prepare = async (data: Record<string, unknown>) =>
+    fitImagesInCells(await uploadAttachments(data));
 
   const mirror = (resource: string, record: RaRecord, previous?: RaRecord) => {
     if (resource === "configuration") {
@@ -101,7 +164,10 @@ export const createSheetsDataProvider = ({
       store.getManyReference(resource, params),
     create: async (resource, params) => {
       assertCanEdit();
-      const data = { ...params.data, id: params.data.id ?? nextId(resource) };
+      const data = await prepare({
+        ...params.data,
+        id: params.data.id ?? nextId(resource),
+      });
       checkRow(resource, data);
       const result = await store.create(resource, { ...params, data });
       mirror(resource, result.data);
@@ -109,9 +175,10 @@ export const createSheetsDataProvider = ({
     },
     update: async (resource, params) => {
       assertCanEdit();
+      const data = await prepare(params.data);
       const [previous] = await getPrevious(resource, [params.id]);
-      checkRow(resource, { ...previous, ...params.data });
-      const result = await store.update(resource, params);
+      checkRow(resource, { ...previous, ...data });
+      const result = await store.update(resource, { ...params, data });
       mirror(resource, result.data, previous);
       return result;
     },
@@ -172,6 +239,7 @@ export const createSheetsDataProvider = ({
      */
     replaceData: (next: Snapshot) => {
       tabs = next.tabs;
+      meta = next.meta;
       const data = applyPending(structuredClone(next.data), queue);
       maxIds = computeMaxIds(data);
       store = fakeRestDataProvider(data, false, 0);
