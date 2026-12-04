@@ -90,7 +90,10 @@ export const createSyncEngine = ({
       const file = await client.getFile(spreadsheetId, FILE_FIELDS);
       onCanEditChange?.(file.capabilities?.canEdit ?? false);
       // Our own saves change the version too: they need no reload, unless
-      // another tab saved, or someone else wrote last
+      // another tab saved, or someone else wrote last.
+      // ponytail: edit conflicts are out of scope. A teammate's save landing
+      // in the middle of ours passes for ours, and shows at the next change
+      // of someone else. Reload at the next poll after our saves if it matters.
       const ownChange = flushedSinceCheck && file.lastModifyingUser?.me;
       const changed = file.version !== knownVersion && !ownChange;
       flushedSinceCheck = false;

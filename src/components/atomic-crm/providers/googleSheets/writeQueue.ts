@@ -233,6 +233,10 @@ export const createWriteQueue = ({
    * Reads the header row and the id column of the tabs right before writing
    * to them, to locate the rows from fresh data: a teammate may have added or
    * deleted rows since the last read.
+   * ponytail: edit conflicts are out of scope. Rows are located, not locked:
+   * rows a teammate inserts or deletes during the save shift ours, so a write
+   * (or a deletion, sent last) may hit another record. Anchor the rows with
+   * developer metadata if that ever matters.
    */
   const locateRows = async (
     tabs: Record<TabName, TabState>,

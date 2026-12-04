@@ -153,6 +153,10 @@ export const createSheetsDataProvider = ({
     ) {
       return;
     }
+    // ponytail: edit conflicts are out of scope. The whole record is queued,
+    // then written over a fresh read (see applyPending), so the last save wins
+    // for the whole row, even for fields only a teammate changed since our
+    // last read. Queue the changed columns only, if conflicts ever matter.
     queue.enqueue(resource, record.id, record);
   };
 
