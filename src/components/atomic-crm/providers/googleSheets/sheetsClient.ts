@@ -29,10 +29,14 @@ export class GoogleApiError extends Error {
 
 const RATE_LIMIT_REASONS = ["rateLimitExceeded", "userRateLimitExceeded"];
 
-/** Errors worth retrying with a backoff: quota, server and network errors */
+/**
+ * Errors worth retrying with a backoff: quota, server and network errors, and
+ * conflicts (the spreadsheet changed while saving)
+ */
 export const isRetryable = (error: unknown): boolean =>
   error instanceof GoogleApiError &&
   (error.status === 0 ||
+    error.status === 409 ||
     error.status === 429 ||
     error.status >= 500 ||
     // Drive reports its rate limits as 403
@@ -157,13 +161,17 @@ export const createSheetsClient = (getToken: () => string | undefined) => {
         data,
       }),
 
-    /** Appends rows after the last row of the tab, returns the range written */
+    /**
+     * Inserts rows after the last block of data touching column A, returns the
+     * range written. With A1 instead, Sheets would insert them right after the
+     * first block, e.g. above a row a user cleared.
+     */
     append: async (
       spreadsheetId: string,
       tab: string,
       values: Row[],
     ): Promise<string> => {
-      const range = encodeURIComponent(`'${tab}'!A1`);
+      const range = encodeURIComponent(`'${tab}'!A:A`);
       const { updates } = await post<{ updates: { updatedRange: string } }>(
         `${SHEETS}/${spreadsheetId}/values/${range}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
         { values },

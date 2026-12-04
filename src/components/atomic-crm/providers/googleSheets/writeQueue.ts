@@ -8,6 +8,7 @@ import {
   type SpreadsheetMeta,
 } from "./serialization";
 import {
+  GoogleApiError,
   isAuthError,
   isPermissionError,
   isRetryable,
@@ -28,15 +29,25 @@ export type WriteQueueStatus =
   | "auth-needed"
   /** The user lost edit access to the spreadsheet */
   | "permission-denied"
-  /** The spreadsheet refused the changes: retried on the next change or reload */
+  /** The spreadsheet refused some changes: they are kept, and sent again on resume */
   | "error";
 
 type PendingRecord = Record<string, unknown> | null; // null: deleted
+
+/** A change to save: a record (null when deleted), or the settings */
+export type Change =
+  | { tab: TabName; id: Identifier; record: PendingRecord }
+  | { config: Partial<ConfigurationContextValue> };
+
+const changeKey = (change: Change) =>
+  "config" in change ? CONFIGURATION_TAB : `${change.tab}:${change.id}`;
 
 // Google advises requests under 2 MB; keep a margin for the JSON envelope
 const MAX_REQUEST_SIZE = 1_500_000;
 const MAX_BACKOFF_MS = 32_000;
 const VISIBLE_RETRY_AFTER_MS = 60_000;
+
+const noop = () => {};
 
 export interface WriteQueueOptions {
   client: SheetsClient;
@@ -46,8 +57,8 @@ export interface WriteQueueOptions {
   getMeta: () => SpreadsheetMeta;
   /**
    * Called before saving. Re-reads the spreadsheet when it changed since the
-   * last read (or when `force` is set, after a failed save), so that rows are
-   * always located from fresh data.
+   * last read (or when `force` is set, after a failed save), so that the
+   * changes apply over fresh data.
    */
   beforeFlush?: (options: { force: boolean }) => Promise<void>;
   /** Called after saving, e.g. to remember the new version of the file */
@@ -60,8 +71,9 @@ export interface WriteQueueOptions {
  * Buffers the changes of the CRM and saves them to the spreadsheet in a few
  * requests: successive changes of a record are merged into a single row write,
  * then one flush sends one request for all the updated rows, one per tab for
- * the new rows, and one for all the deleted rows. Failed saves are retried with
- * a backoff, and the changes are never dropped.
+ * the new rows, and one for all the deleted rows. Rows are located by id right
+ * before writing. Failed saves are retried with a backoff, and the changes are
+ * never dropped: the ones the spreadsheet refuses are set aside until resume().
  */
 export const createWriteQueue = ({
   client,
@@ -73,13 +85,17 @@ export const createWriteQueue = ({
   debounceMs = 1000,
   retryBaseMs = 1000,
 }: WriteQueueOptions) => {
-  let pending = new Map<TabName, Map<Identifier, PendingRecord>>();
-  let pendingConfig: Partial<ConfigurationContextValue> | undefined;
+  /** The changes not sent yet: a newer change of a record replaces the older one */
+  let pending = new Map<string, Change>();
+  /** The changes the spreadsheet refused, kept apart so that they block nothing */
+  const refused = new Map<string, Change>();
+  let refusal: string | undefined;
   let configurationRowCount = 0;
   let status: WriteQueueStatus = "saved";
   let errorMessage: string | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let flushing: Promise<void> | undefined;
+  let sending: Promise<void> | undefined;
   let failingSince: number | undefined;
   let attempt = 0;
   let mustReload = false;
@@ -92,39 +108,36 @@ export const createWriteQueue = ({
     listeners.forEach((listener) => listener());
   };
 
-  const hasPending = () =>
-    pendingConfig !== undefined ||
-    [...pending.values()].some((records) => records.size > 0);
-
   const schedule = (delay: number) => {
     clearTimeout(timer);
     timer = setTimeout(() => void flush(), delay);
   };
 
-  const takePending = () => {
-    const taken = { records: pending, config: pendingConfig };
-    pending = new Map();
-    pendingConfig = undefined;
-    return taken;
+  const add = (change: Change) => {
+    const key = changeKey(change);
+    pending.set(key, change);
+    // A newer version replaces a refused one
+    refused.delete(key);
+    if (status === "saved") setStatus("saving");
+    schedule(debounceMs);
   };
 
   /** Puts back changes that failed to save, behind the ones made since */
-  const restore = (taken: ReturnType<typeof takePending>) => {
-    taken.records.forEach((records, tab) => {
-      const current = pending.get(tab) ?? new Map();
-      pending.set(tab, new Map([...records, ...current]));
-    });
-    pendingConfig ??= taken.config;
+  const restore = (changes: Change[]) => {
+    pending = new Map([
+      ...changes.map((change): [string, Change] => [changeKey(change), change]),
+      ...pending,
+    ]);
   };
 
   const flush = async (): Promise<void> => {
     if (flushing) {
       await flushing;
-      if (hasPending() && status === "saving") return flush();
+      if (pending.size > 0 && status === "saving") return flush();
       return;
     }
     clearTimeout(timer);
-    if (!hasPending()) return;
+    if (pending.size === 0) return;
     flushing = save().finally(() => {
       flushing = undefined;
     });
@@ -139,23 +152,36 @@ export const createWriteQueue = ({
     } catch (error) {
       return handleError(error);
     }
-    const taken = takePending();
+    const changes = [...pending.values()];
+    pending = new Map();
+    // Restores the changes before idle() resolves, so that a read waiting
+    // for the save keeps them
+    sending = sendIsolating(changes).catch((error) => {
+      restore(changes);
+      throw error;
+    });
     try {
-      await send(taken);
-      attempt = 0;
-      failingSince = undefined;
-      await afterFlush?.();
-      if (hasPending()) {
-        schedule(debounceMs);
-      } else {
-        setStatus("saved");
-      }
+      await sending;
     } catch (error) {
-      restore(taken);
       // The request may have been applied before failing: read the
-      // spreadsheet again before retrying, to locate rows from fresh data
+      // spreadsheet again before retrying
       mustReload = true;
-      handleError(error);
+      return handleError(error);
+    } finally {
+      sending = undefined;
+    }
+    attempt = 0;
+    failingSince = undefined;
+    // The changes are saved: a failed check only delays the next read
+    await afterFlush?.().catch((error) =>
+      console.warn("[Google Sheets] Could not check for changes", error),
+    );
+    if (pending.size > 0) {
+      schedule(debounceMs);
+    } else if (refused.size > 0) {
+      setStatus("error", refusal);
+    } else {
+      setStatus("saved");
     }
   };
 
@@ -176,61 +202,138 @@ export const createWriteQueue = ({
     );
   };
 
-  const send = async ({ records, config }: ReturnType<typeof takePending>) => {
-    const tabs = getTabs();
-    const updates: ValueRange[] = [];
-    const creates = new Map<TabName, { ids: Identifier[]; rows: Row[] }>();
-    const deletes: { tab: TabName; row: number }[] = [];
+  /**
+   * Sends the changes. When the spreadsheet refuses them, sends the changes of
+   * each tab (and the settings) on their own, and sets aside those it still
+   * refuses, so that they never block the others. Sending changes again is
+   * safe: rows are located by id before each write.
+   */
+  const sendIsolating = async (changes: Change[]): Promise<void> => {
+    try {
+      await send(changes);
+    } catch (error) {
+      if (isRetryable(error) || isAuthError(error) || isPermissionError(error))
+        throw error;
+      const groups = groupByTab(changes);
+      if (groups.length > 1) {
+        for (const group of groups) await sendIsolating(group);
+        return;
+      }
+      // ponytail: a refused tab is set aside whole. The spreadsheet refuses a
+      // tab (deleted, renamed) rather than a value, as values are checked
+      // before being accepted (see checkRow). Bisect the tab's changes if
+      // single values ever get refused, e.g. by a data validation rule.
+      changes.forEach((change) => refused.set(changeKey(change), change));
+      refusal = error instanceof Error ? error.message : String(error);
+    }
+  };
 
-    records.forEach((tabRecords, tab) => {
-      const { headers, rowById } = tabs[tab];
-      tabRecords.forEach((record, id) => {
-        const row = rowById.get(id);
-        if (record === null) {
-          if (row !== undefined) deletes.push({ tab, row });
-        } else if (row !== undefined) {
-          updates.push({
-            range: `${quoteTab(tab)}!A${row}:${columnLetter(headers.length)}${row}`,
-            values: [serializeRow(tab, headers, record)],
-          });
-        } else {
-          const tabCreates = creates.get(tab) ?? { ids: [], rows: [] };
-          tabCreates.ids.push(id);
-          tabCreates.rows.push(serializeRow(tab, headers, record));
-          creates.set(tab, tabCreates);
-        }
+  /**
+   * Reads the header row and the id column of the tabs right before writing
+   * to them, to locate the rows from fresh data: a teammate may have added or
+   * deleted rows since the last read.
+   */
+  const locateRows = async (
+    tabs: Record<TabName, TabState>,
+    tabNames: TabName[],
+  ) => {
+    if (tabNames.length === 0) return;
+    const ranges = tabNames.flatMap((tab) => {
+      const column = columnLetter(tabs[tab].headers.indexOf("id") + 1);
+      if (!column) {
+        throw new GoogleApiError(`The ${tab} tab has no id column`, 400);
+      }
+      return [`${quoteTab(tab)}!1:1`, `${quoteTab(tab)}!${column}:${column}`];
+    });
+    const valueRanges = await client.batchGet(spreadsheetId, ranges);
+    tabNames.forEach((tab, index) => {
+      const [headerRow = []] = valueRanges[2 * index]?.values ?? [];
+      const headers = headerRow.map((header) => String(header).trim());
+      if (headers.join("\t") !== tabs[tab].headers.join("\t")) {
+        // Retried after a full read, which gives the new columns
+        throw new GoogleApiError(`The columns of the ${tab} tab changed`, 409);
+      }
+      const { rowById } = tabs[tab];
+      rowById.clear();
+      valueRanges[2 * index + 1]?.values?.forEach(([cell], row) => {
+        const id = Number(cell);
+        // Same rules as parseTab: no header, no empty id, first row wins
+        if (row === 0 || cell === undefined || cell === "") return;
+        if (Number.isNaN(id) || rowById.has(id)) return;
+        rowById.set(id, row + 1);
       });
     });
+  };
 
-    if (config) {
-      const rows = serializeConfigurationTab(config, getMeta());
-      const height = Math.max(rows.length, configurationRowCount);
-      configurationRowCount = rows.length;
-      updates.push({
-        range: `${quoteTab(CONFIGURATION_TAB)}!A1:B${height}`,
-        values: [
-          ...rows,
-          ...Array.from({ length: height - rows.length }, () => ["", ""]),
-        ],
-      });
-    }
+  const send = async (changes: Change[]) => {
+    const tabs = getTabs();
+    await locateRows(tabs, [
+      ...new Set(
+        changes.flatMap((change) => ("tab" in change ? [change.tab] : [])),
+      ),
+    ]);
+    const updates: ValueRange[] = [];
+    const creates = new Map<TabName, { ids: Identifier[]; rows: Row[] }>();
+    const deletedIds: { tab: TabName; id: Identifier }[] = [];
+
+    changes.forEach((change) => {
+      if ("config" in change) {
+        const rows = serializeConfigurationTab(change.config, getMeta());
+        const height = Math.max(rows.length, configurationRowCount);
+        configurationRowCount = rows.length;
+        updates.push({
+          range: `${quoteTab(CONFIGURATION_TAB)}!A1:B${height}`,
+          values: [
+            ...rows,
+            ...Array.from({ length: height - rows.length }, () => ["", ""]),
+          ],
+        });
+        return;
+      }
+      const { tab, id, record } = change;
+      const { headers, rowById } = tabs[tab];
+      const row = rowById.get(id);
+      if (record === null) {
+        // Located after the inserts below, which may move the row
+        if (row !== undefined) deletedIds.push({ tab, id });
+      } else if (row !== undefined) {
+        updates.push({
+          range: `${quoteTab(tab)}!A${row}:${columnLetter(headers.length)}${row}`,
+          values: [serializeRow(tab, headers, record)],
+        });
+      } else {
+        const tabCreates = creates.get(tab) ?? { ids: [], rows: [] };
+        tabCreates.ids.push(id);
+        tabCreates.rows.push(serializeRow(tab, headers, record));
+        creates.set(tab, tabCreates);
+      }
+    });
 
     for (const chunk of chunkBySize(updates, (update) => update.values ?? [])) {
       await client.batchUpdateValues(spreadsheetId, chunk);
     }
 
     for (const [tab, { ids, rows }] of creates) {
+      const { rowById } = tabs[tab];
       let index = 0;
       for (const chunk of chunkBySize(rows, (row) => [row])) {
         const range = await client.append(spreadsheetId, tab, chunk);
         const firstRow = firstRowOf(range);
+        // The new rows are inserted: the rows below them move down
+        rowById.forEach((row, id) => {
+          if (row >= firstRow) rowById.set(id, row + chunk.length);
+        });
         chunk.forEach((_row, offset) =>
-          tabs[tab].rowById.set(ids[index + offset], firstRow + offset),
+          rowById.set(ids[index + offset], firstRow + offset),
         );
         index += chunk.length;
       }
     }
 
+    const deletes = deletedIds.map(({ tab, id }) => ({
+      tab,
+      row: tabs[tab].rowById.get(id)!,
+    }));
     if (deletes.length > 0) {
       // From the bottom up, so that each deletion leaves the next rows in place
       deletes.sort((a, b) => b.row - a.row);
@@ -259,28 +362,29 @@ export const createWriteQueue = ({
 
   return {
     /** Saves the record (or deletes it, with null) on the next flush */
-    enqueue: (tab: TabName, id: Identifier, record: PendingRecord) => {
-      const tabRecords = pending.get(tab) ?? new Map();
-      tabRecords.set(id, record);
-      pending.set(tab, tabRecords);
-      if (status === "saved") setStatus("saving");
-      schedule(debounceMs);
-    },
-    enqueueConfiguration: (config: Partial<ConfigurationContextValue>) => {
-      pendingConfig = config;
-      if (status === "saved") setStatus("saving");
-      schedule(debounceMs);
-    },
-    /** The changes not saved yet, to apply them again over a fresh read */
-    getPending: () => ({ records: pending, config: pendingConfig }),
+    enqueue: (tab: TabName, id: Identifier, record: PendingRecord) =>
+      add({ tab, id, record }),
+    enqueueConfiguration: (config: Partial<ConfigurationContextValue>) =>
+      add({ config }),
+    /**
+     * The changes not saved yet (refused ones first, so that newer ones win),
+     * to apply them again over a fresh read
+     */
+    getPending: (): Change[] => [...refused.values(), ...pending.values()],
     setConfigurationRowCount: (count: number) => {
       configurationRowCount = count;
     },
     flush,
-    hasPending,
-    /** Retries now, e.g. after the user signed in again */
+    /** True while some changes are not saved, including refused ones */
+    hasPending: () =>
+      pending.size > 0 || refused.size > 0 || sending !== undefined,
+    /** Resolves once no save is in progress, e.g. to read the spreadsheet again */
+    idle: () => sending?.then(noop, noop) ?? Promise.resolve(),
+    /** Retries now, including the refused changes, e.g. after the user signed in again */
     resume: () => {
       attempt = 0;
+      restore([...refused.values()]);
+      refused.clear();
       return flush();
     },
     getStatus: () => status,
@@ -303,6 +407,18 @@ const firstRowOf = (range: string) => {
   if (!match)
     throw new Error(`Unexpected range in the append response: ${range}`);
   return Number(match[1]);
+};
+
+/** The settings in a group of their own, then the changes of each tab */
+const groupByTab = (changes: Change[]): Change[][] => {
+  const groups = new Map<string, Change[]>();
+  changes.forEach((change) => {
+    const key = "config" in change ? CONFIGURATION_TAB : change.tab;
+    const group = groups.get(key) ?? [];
+    group.push(change);
+    groups.set(key, group);
+  });
+  return [...groups.values()];
 };
 
 /** Splits a list so that each request stays under the size advised by Google */

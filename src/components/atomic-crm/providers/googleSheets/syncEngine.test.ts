@@ -11,7 +11,9 @@ describe("syncEngine", () => {
   let engines: SyncEngine[];
   let visibility: DocumentVisibilityState;
 
-  const setup = async () => {
+  const setup = async ({
+    whenIdle,
+  }: { whenIdle?: () => Promise<void> } = {}) => {
     const fake = createFakeSheetsClient();
     await fake.client.batchUpdate("spreadsheet-1", [
       { addSheet: { properties: { title: "tags" } } },
@@ -24,6 +26,7 @@ describe("syncEngine", () => {
       spreadsheetId: "spreadsheet-1",
       version,
       reload,
+      whenIdle,
     });
     engines.push(engine);
     return { fake, reload, engine };
@@ -65,6 +68,25 @@ describe("syncEngine", () => {
     fake.editByTeammate("tags", [["id", "name"]]);
     await vi.advanceTimersByTimeAsync(POLL_INTERVALS.active);
     await vi.advanceTimersByTimeAsync(POLL_INTERVALS.active);
+
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the save in progress before reading the spreadsheet again", async () => {
+    let finishSave = () => {};
+    const saving = new Promise<void>((resolve) => {
+      finishSave = resolve;
+    });
+    const { fake, reload } = await setup({ whenIdle: () => saving });
+
+    fake.editByTeammate("tags", [["id", "name"]]);
+    await vi.advanceTimersByTimeAsync(POLL_INTERVALS.active);
+
+    expect(fake.countCalls("getFile")).toBe(1);
+    expect(reload).not.toHaveBeenCalled();
+
+    finishSave();
+    await vi.advanceTimersByTimeAsync(0);
 
     expect(reload).toHaveBeenCalledTimes(1);
   });

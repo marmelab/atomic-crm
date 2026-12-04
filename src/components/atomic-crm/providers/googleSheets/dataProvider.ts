@@ -259,16 +259,22 @@ const computeMaxIds = (data: Data) =>
   );
 
 const applyPending = (data: Data, queue: WriteQueue): Data => {
-  const { records, config } = queue.getPending();
   const result: Data = { ...data };
-  records.forEach((tabRecords, tab: TabName) => {
-    const byId = new Map(result[tab].map((record) => [record.id, record]));
-    tabRecords.forEach((record, id) => {
-      if (record === null) byId.delete(id);
-      else byId.set(id, record as RaRecord);
-    });
+  const byTab = new Map<TabName, Map<Identifier, RaRecord>>();
+  queue.getPending().forEach((change) => {
+    if ("config" in change) {
+      result.configuration = [{ id: 1, config: change.config }];
+      return;
+    }
+    const byId =
+      byTab.get(change.tab) ??
+      new Map(result[change.tab].map((record) => [record.id, record]));
+    if (change.record === null) byId.delete(change.id);
+    else byId.set(change.id, change.record as RaRecord);
+    byTab.set(change.tab, byId);
+  });
+  byTab.forEach((byId, tab) => {
     result[tab] = [...byId.values()];
   });
-  if (config) result.configuration = [{ id: 1, config }];
   return computeDerivedFields(result);
 };

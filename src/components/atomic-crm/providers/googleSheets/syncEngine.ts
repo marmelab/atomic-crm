@@ -20,6 +20,11 @@ export interface SyncEngineOptions {
   version: string | undefined;
   /** Reads the spreadsheet again and replaces the data in memory */
   reload: () => Promise<void>;
+  /**
+   * Resolves once no save is in progress. A read made in the middle of a save
+   * could miss some of its rows, and replace the data with a stale copy.
+   */
+  whenIdle?: () => Promise<void>;
   onCanEditChange?: (canEdit: boolean) => void;
 }
 
@@ -37,6 +42,7 @@ export const createSyncEngine = ({
   spreadsheetId,
   version,
   reload,
+  whenIdle,
   onCanEditChange,
 }: SyncEngineOptions) => {
   let knownVersion = version;
@@ -90,6 +96,7 @@ export const createSyncEngine = ({
       flushedSinceCheck = false;
       if (force || changed || changedByOtherTab) {
         changedByOtherTab = false;
+        await whenIdle?.();
         await reload();
       }
       knownVersion = file.version;

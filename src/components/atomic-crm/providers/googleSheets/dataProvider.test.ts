@@ -131,7 +131,8 @@ describe("Google Sheets dataProvider", () => {
     }
     await queue.flush();
 
-    expect(fake.calls).toEqual(["batchUpdateValues"]);
+    // A read to locate the row, then a single write
+    expect(fake.calls).toEqual(["batchGet", "batchUpdateValues"]);
     expect(rowsOf(fake.read("tags"))).toEqual([
       { id: tag.id, name: "vip", color: "#333" },
     ]);
@@ -198,7 +199,8 @@ describe("Google Sheets dataProvider", () => {
     });
     await queue.flush();
 
-    expect(fake.calls).toEqual(["append"]);
+    // The contacts tab only: no write to the companies tab
+    expect(fake.calls).toEqual(["batchGet", "append"]);
     const { data: companyAfter } = await dataProvider.getOne("companies", {
       id: company.id,
     });
@@ -304,6 +306,98 @@ describe("Google Sheets dataProvider", () => {
       filter: {},
     });
     expect(tags.map((tag) => tag.name)).toEqual(["from a teammate", "mine"]);
+  });
+
+  it("deletes the right row after new rows were inserted above it", async () => {
+    const { fake, queue, reload, dataProvider } = await setup();
+    // The id column moved, a blank row, then a tag without a name: Sheets
+    // inserts new rows above that tag, as it has nothing in column A
+    fake.editByTeammate("tags", [
+      ["name", "color", "id"],
+      ["vip", "#000", 1],
+      [],
+      ["", "#fff", 2],
+    ]);
+    await reload();
+    const { data: unnamed } = await dataProvider.getOne("tags", { id: 2 });
+
+    await dataProvider.create("tags", { data: { name: "new", color: "#111" } });
+    await dataProvider.delete("tags", { id: 2, previousData: unnamed });
+    await queue.flush();
+
+    expect(rowsOf(fake.read("tags")).map((tag) => tag.name)).toEqual([
+      "vip",
+      "new",
+    ]);
+  });
+
+  it("finds the right row when a teammate deleted rows since the last read", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    for (const name of ["a", "b"]) {
+      await dataProvider.create("tags", { data: { name, color: "#000" } });
+    }
+    await queue.flush();
+    const [header, , rowB] = fake.read("tags");
+    fake.editByTeammate("tags", [header, rowB]);
+    const { data: tagB } = await dataProvider.getOne("tags", { id: rowB[0] });
+
+    await dataProvider.update("tags", {
+      id: tagB.id,
+      data: { name: "b2" },
+      previousData: tagB,
+    });
+    await queue.flush();
+
+    expect(rowsOf(fake.read("tags")).map((tag) => tag.name)).toEqual(["b2"]);
+  });
+
+  it("saves again after a full read when a teammate moved the columns", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    const { data: tag } = await dataProvider.create("tags", {
+      data: { name: "vip", color: "#000" },
+    });
+    await queue.flush();
+    fake.editByTeammate("tags", [
+      ["color", "name", "id"],
+      ["#000", "vip", tag.id],
+    ]);
+
+    await dataProvider.update("tags", {
+      id: tag.id,
+      data: { name: "vip2" },
+      previousData: tag,
+    });
+    await queue.flush();
+
+    await vi.waitFor(() => expect(queue.getStatus()).toBe("saved"));
+    expect(fake.read("tags")).toEqual([
+      ["color", "name", "id"],
+      ["#000", "vip2", tag.id],
+    ]);
+  });
+
+  it("keeps saving the other tabs when the spreadsheet refuses one", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    const firstNames = () =>
+      rowsOf(fake.read("contacts")).map((contact) => contact.first_name);
+    fake.deleteTabByTeammate("tags");
+
+    await dataProvider.create("tags", { data: { name: "vip", color: "#000" } });
+    await dataProvider.create("contacts", {
+      data: { first_name: "Bob", tags: [] },
+    });
+    await queue.flush();
+
+    expect(firstNames()).toEqual(["Bob"]);
+    expect(queue.getStatus()).toBe("error");
+    expect(queue.hasPending()).toBe(true);
+
+    await dataProvider.create("contacts", {
+      data: { first_name: "Ann", tags: [] },
+    });
+    await queue.flush();
+
+    expect(firstNames()).toEqual(["Bob", "Ann"]);
   });
 
   it("saves the settings in the configuration tab", async () => {

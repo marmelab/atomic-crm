@@ -113,6 +113,7 @@ export const openCrm = async ({
       sheets.replaceData(snapshot);
       notify();
     },
+    whenIdle: queue.idle,
     onCanEditChange: (value) => {
       if (value === canEdit) return;
       canEdit = value;

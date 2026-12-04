@@ -8,7 +8,8 @@ import {
 /**
  * In-memory fake of the Google Sheets and Drive APIs used by the Google Sheets
  * edition, for tests. It mimics what the code relies on: trailing empty cells
- * and rows are omitted on read, append writes after the last row, the Drive
+ * and rows are omitted on read, append inserts rows after the last block of
+ * rows with a value in column A (as Sheets does for the range A:A), the Drive
  * version increases on every change, and every call is logged in `calls`.
  */
 export const createFakeSheetsClient = ({
@@ -51,6 +52,19 @@ export const createFakeSheetsClient = ({
     while (result.length && result.at(-1)!.length === 0) result.pop();
     return result;
   };
+  /** A whole tab, one row ('tags'!1:1) or one column ('tags'!C:C) */
+  const readRange = (range: string): Row[] => {
+    const match = /^'?(.+?)'?(?:!(?:(\d+):\d+|([A-Z]+):[A-Z]+))?$/.exec(range);
+    if (!match)
+      throw new GoogleApiError(`Unable to parse range: ${range}`, 400);
+    const [, title, row, column] = match;
+    const rows = trimmed(getTab(title).rows) as Row[];
+    if (row) return rows.slice(Number(row) - 1, Number(row));
+    if (column) {
+      return trimmed(rows.map((cells) => [cells[columnIndex(column)] ?? ""]));
+    }
+    return rows;
+  };
   const writeCells = (
     title: string,
     startRow: number,
@@ -74,10 +88,7 @@ export const createFakeSheetsClient = ({
     },
     batchGet: async (_id, ranges) => {
       log("batchGet");
-      return ranges.map((range) => {
-        const { title } = parseRange(range);
-        return { range, values: trimmed(getTab(title).rows) as Row[] };
-      });
+      return ranges.map((range) => ({ range, values: readRange(range) }));
     },
     batchUpdateValues: async (_id, data) => {
       log("batchUpdateValues");
@@ -90,8 +101,19 @@ export const createFakeSheetsClient = ({
     },
     append: async (_id, title, values) => {
       log("append");
-      const start = trimmed(getTab(title).rows).length;
-      writeCells(title, start, 0, values);
+      const { rows } = getTab(title);
+      let start = 0;
+      let touchesColumnA = false;
+      rows.forEach((row, index) => {
+        if (row.every(isBlank)) {
+          touchesColumnA = false;
+          return;
+        }
+        touchesColumnA ||= !isBlank(row[0]);
+        if (touchesColumnA) start = index + 1;
+      });
+      // INSERT_ROWS: the rows below move down
+      rows.splice(start, 0, ...values.map((row) => [...row]));
       changed();
       const width = Math.max(1, ...values.map((row) => row.length));
       return `${title}!A${start + 1}:${columnName(width)}${start + values.length}`;
@@ -195,6 +217,12 @@ export const createFakeSheetsClient = ({
       version++;
       lastModifiedByMe = false;
     },
+    /** Simulates a teammate deleting a tab of the spreadsheet */
+    deleteTabByTeammate: (title: string) => {
+      tabs.delete(title);
+      version++;
+      lastModifiedByMe = false;
+    },
     /** The next calls fail with these errors, in order */
     failNext: (...errors: GoogleApiError[]) => failures.push(...errors),
     countCalls: (method: string) =>
@@ -203,6 +231,9 @@ export const createFakeSheetsClient = ({
 };
 
 export type FakeSheetsClient = ReturnType<typeof createFakeSheetsClient>;
+
+const isBlank = (cell: CellValue | undefined) =>
+  cell === undefined || cell === "";
 
 const columnIndex = (letters: string) =>
   [...letters].reduce(
