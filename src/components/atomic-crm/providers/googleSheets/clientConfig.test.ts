@@ -23,7 +23,7 @@ vi.hoisted(() => {
 
 const customClient = {
   clientId: "2-acme.apps.googleusercontent.com",
-  apiKey: "AIzaAcme",
+  apiKey: `AIza${"Acme".padEnd(35, "0")}`,
   projectNumber: "2",
 };
 
@@ -68,7 +68,7 @@ describe("clientConfig", () => {
     window.history.replaceState(
       null,
       "",
-      "?sheet=abc&client_id=2-acme.apps.googleusercontent.com&api_key=AIzaAcme&app_id=2&lang=fr",
+      `?sheet=abc&client_id=2-acme.apps.googleusercontent.com&api_key=${customClient.apiKey}&app_id=2&lang=fr`,
     );
 
     consumeInvitation();
@@ -82,7 +82,7 @@ describe("clientConfig", () => {
     window.history.replaceState(
       null,
       "",
-      "?sheet=abc&client_id=2-acme.apps.googleusercontent.com&api_key=AIzaAcme&app_id=2",
+      `?sheet=abc&client_id=2-acme.apps.googleusercontent.com&api_key=${customClient.apiKey}&app_id=2`,
     );
 
     consumeInvitation();
@@ -100,7 +100,7 @@ describe("clientConfig", () => {
     window.history.replaceState(
       null,
       "",
-      "?client_id=2-acme.apps.googleusercontent.com&api_key=AIzaAcme&app_id=2",
+      `?client_id=2-acme.apps.googleusercontent.com&api_key=${customClient.apiKey}&app_id=2`,
     );
 
     consumeInvitation();
@@ -115,12 +115,26 @@ describe("clientConfig", () => {
     window.history.replaceState(
       null,
       "",
-      "?sheet=abc&client_id=2-acme.apps.googleusercontent.com&api_key=AIzaAcme&app_id=2",
+      `?sheet=abc&client_id=2-acme.apps.googleusercontent.com&api_key=${customClient.apiKey}&app_id=2`,
     );
 
     consumeInvitation();
 
     expect(getInvitedClientConfig()).toBeUndefined();
+  });
+
+  it("ignores the parameters of an invitation link that are not Google identifiers", () => {
+    window.history.replaceState(
+      null,
+      "",
+      `?sheet=abc%2Fpermissions%3F&client_id=2-acme.apps.googleusercontent.com&api_key=${customClient.apiKey}&app_id=Acme%20IT%20(verified)`,
+    );
+
+    consumeInvitation();
+
+    expect(getInvitedSpreadsheetId()).toBeNull();
+    expect(getInvitedClientConfig()).toBeUndefined();
+    expect(window.location.search).toBe("");
   });
 
   it("keeps the current client when the invitation carries none", () => {

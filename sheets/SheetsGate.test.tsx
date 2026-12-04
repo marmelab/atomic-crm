@@ -12,7 +12,7 @@ const openInvitationLink = () => {
   window.history.replaceState(
     null,
     "",
-    `?client_id=${INVITED_CLIENT_ID}&api_key=AIzaAcme&app_id=123`,
+    `?client_id=${INVITED_CLIENT_ID}&api_key=AIza${"Acme".padEnd(35, "0")}&app_id=123`,
   );
   consumeInvitation();
 };

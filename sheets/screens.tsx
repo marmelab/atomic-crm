@@ -5,7 +5,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { LoginLayout } from "@/components/atomic-crm/login/LoginLayout";
-import type { GoogleClientConfig } from "@/components/atomic-crm/providers/googleSheets/clientConfig";
+import {
+  validateClientConfig,
+  type GoogleClientConfig,
+} from "@/components/atomic-crm/providers/googleSheets/clientConfig";
 
 // These screens render before the CRM, inside the I18nContextProvider of App.tsx
 
@@ -93,27 +96,6 @@ export const SignInScreen = ({
     </GateLayout>
   );
 };
-
-const CLIENT_ID_PATTERN = /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/;
-const API_KEY_PATTERN = /^AIza[\w-]{35}$/;
-const PROJECT_NUMBER_PATTERN = /^\d+$/;
-
-/** Returns the message key of each invalid field */
-const validateClientConfig = (values: {
-  clientId: string;
-  apiKey: string;
-  projectNumber: string;
-}) => ({
-  clientId: CLIENT_ID_PATTERN.test(values.clientId)
-    ? undefined
-    : "crm.google_sheets.client.invalid_client_id",
-  apiKey: API_KEY_PATTERN.test(values.apiKey)
-    ? undefined
-    : "crm.google_sheets.client.invalid_api_key",
-  projectNumber: PROJECT_NUMBER_PATTERN.test(values.projectNumber)
-    ? undefined
-    : "crm.google_sheets.client.invalid_project_number",
-});
 
 /**
  * Advanced mode: an organization enters the identifiers of its own Google Cloud

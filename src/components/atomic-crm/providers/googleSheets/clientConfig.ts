@@ -25,6 +25,27 @@ const PARAMS = {
   projectNumber: "app_id",
 } as const;
 
+const CLIENT_ID_PATTERN = /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/;
+const API_KEY_PATTERN = /^AIza[\w-]{35}$/;
+const PROJECT_NUMBER_PATTERN = /^\d+$/;
+const FILE_ID_PATTERN = /^[\w-]+$/;
+
+/** Returns the message key of each invalid field */
+export const validateClientConfig = (values: ClientIdentifiers) => ({
+  clientId: CLIENT_ID_PATTERN.test(values.clientId)
+    ? undefined
+    : "crm.google_sheets.client.invalid_client_id",
+  apiKey: API_KEY_PATTERN.test(values.apiKey)
+    ? undefined
+    : "crm.google_sheets.client.invalid_api_key",
+  projectNumber: PROJECT_NUMBER_PATTERN.test(values.projectNumber)
+    ? undefined
+    : "crm.google_sheets.client.invalid_project_number",
+});
+
+const isValidClientConfig = (values: ClientIdentifiers) =>
+  !Object.values(validateClientConfig(values)).some(Boolean);
+
 /**
  * Saves the parameters of an invitation link (the spreadsheet to open, and the
  * client of an organization using its own Google project), then removes them
@@ -42,7 +63,9 @@ export const consumeInvitation = (): void => {
   const apiKey = params.get(PARAMS.apiKey);
   const projectNumber = params.get(PARAMS.projectNumber);
 
-  if (spreadsheetId) {
+  // Anyone can craft a link: values that don't look like Google identifiers
+  // are dropped, so they never reach an API URL or the confirmation screen
+  if (spreadsheetId && FILE_ID_PATTERN.test(spreadsheetId)) {
     localStorage.setItem(INVITED_SPREADSHEET_KEY, spreadsheetId);
   }
   const current = resolveClientConfig();
@@ -50,6 +73,7 @@ export const consumeInvitation = (): void => {
     clientId &&
     apiKey &&
     projectNumber &&
+    isValidClientConfig({ clientId, apiKey, projectNumber }) &&
     (clientId !== current?.clientId ||
       apiKey !== current.apiKey ||
       projectNumber !== current.projectNumber)
