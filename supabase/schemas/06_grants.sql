@@ -1013,3 +1013,11 @@ grant execute on function public.derive_group_cohort_id(bigint, bigint) to servi
 revoke all on function public.assign_client_cohort(bigint, bigint) from public, anon;
 grant execute on function public.assign_client_cohort(bigint, bigint) to authenticated;
 grant execute on function public.assign_client_cohort(bigint, bigint) to service_role;
+-- Client Edit's one-transaction save, and the round history it writes.
+revoke all on function public.save_client_with_cohort(bigint, bigint, text, date) from public, anon;
+grant execute on function public.save_client_with_cohort(bigint, bigint, text, date) to authenticated;
+grant execute on function public.save_client_with_cohort(bigint, bigint, text, date) to service_role;
+grant select on public.deal_cohort_events to authenticated;
+grant select on public.deal_cohort_events to service_role;
+revoke insert, update, delete on public.deal_cohort_events from authenticated;
+revoke all on public.deal_cohort_events from anon;

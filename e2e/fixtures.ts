@@ -394,7 +394,10 @@ export const ensureGroupFixtureRound = async (offerId = 2) => {
     name: "Growing Yourself Up — fixture round",
     status: "applications_closed",
     program_start_at: "2027-01-19",
-    program_end_at: "2027-03-09",
+    // Relative, not fixed: specs place start weeks months ahead of TODAY on
+    // this round, and a fixed end (it was 2027-03-09) turned into
+    // enrollments_end_after_start_check failures once the calendar caught up.
+    program_end_at: `${new Date().getUTCFullYear() + 2}-12-31`,
   });
   if (error) throw new Error(`ensureGroupFixtureRound: ${error.message}`);
   return GROUP_FIXTURE_ROUND;

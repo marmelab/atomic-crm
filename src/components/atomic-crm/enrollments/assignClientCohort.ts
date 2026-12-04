@@ -215,3 +215,88 @@ export const assignClientCohortMirror = async (
     start_date: start,
   };
 };
+
+// ---------------------------------------------------------------------------
+// The whole Client Edit save, when the round changes
+// ---------------------------------------------------------------------------
+// save_client_with_cohort() places the round AND saves the dialog's other
+// fields (status, the recorded end) in one transaction, so the save is all of
+// it or none of it. The dialog uses this instead of two writes whenever the
+// round changes; with the round unchanged it saves the ordinary way.
+
+export type SaveClientWithCohortResult =
+  | (AssignClientCohortResult & {
+      status: Exclude<
+        AssignClientCohortResult["status"],
+        "assigned" | "no-change"
+      >;
+    })
+  | {
+      status: "saved";
+      cohort_status: "assigned" | "no-change";
+      cohort_id: Identifier;
+      enrollment_status: string;
+      start_date: string | null;
+      end_date: string | null;
+    };
+
+type ClientSaveCapableProvider = DataProvider & {
+  saveClientWithCohort?: (
+    input: SaveClientWithCohortInput,
+  ) => Promise<SaveClientWithCohortResult>;
+};
+
+export type SaveClientWithCohortInput = {
+  enrollmentId: Identifier;
+  opportunityId: Identifier;
+  cohortId: Identifier | null;
+  status: string;
+  endDate: string | null;
+};
+
+export const saveClientWithCohort = async (
+  dataProvider: DataProvider,
+  input: SaveClientWithCohortInput,
+): Promise<SaveClientWithCohortResult> => {
+  const rpc = (dataProvider as ClientSaveCapableProvider).saveClientWithCohort;
+  if (typeof rpc === "function") return rpc(input);
+  return saveClientWithCohortMirror(dataProvider, input);
+};
+
+// FakeRest cannot hold a transaction, so the mirror is the same decisions in
+// the same order: the round first (which refuses before writing anything),
+// then the dialog's own fields. Production runs the database function.
+export const saveClientWithCohortMirror = async (
+  dataProvider: DataProvider,
+  input: SaveClientWithCohortInput,
+): Promise<SaveClientWithCohortResult> => {
+  const placed = await assignClientCohortMirror(dataProvider, {
+    opportunityId: input.opportunityId,
+    cohortId: input.cohortId,
+  });
+  if (!cohortCommandSucceeded(placed)) {
+    return placed as SaveClientWithCohortResult;
+  }
+  const { data: before } = await dataProvider.getOne<Enrollment>(
+    "enrollments",
+    {
+      id: input.enrollmentId,
+    },
+  );
+  const { data: after } = await dataProvider.update<Enrollment>("enrollments", {
+    id: input.enrollmentId,
+    data: {
+      status: input.status as Enrollment["status"],
+      end_date: input.endDate,
+    },
+    previousData: before,
+  });
+  return {
+    status: "saved",
+    cohort_status: placed.status as "assigned" | "no-change",
+    cohort_id: input.cohortId!,
+    enrollment_status: after.status,
+    start_date: after.start_date ?? null,
+    end_date: after.end_date ?? null,
+  };
+};

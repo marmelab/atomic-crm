@@ -351,3 +351,6 @@ create policy "Kit integration settings are readable" on public.kit_integration_
 -- Application Outreach — readable by the owner, writable through no client.
 alter table public.application_outreach_attempts enable row level security;
 create policy "Outreach attempts are readable" on public.application_outreach_attempts for select to authenticated using (true);
+
+drop policy if exists "Enable read for authenticated users" on public.deal_cohort_events;
+create policy "Enable read for authenticated users" on public.deal_cohort_events for select to authenticated using (true);

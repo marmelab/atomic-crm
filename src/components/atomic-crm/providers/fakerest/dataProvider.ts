@@ -99,7 +99,11 @@ import {
   setOfferPaymentOptionMirror,
 } from "../../offers/paymentOptionActions";
 import { assertStageAgreesWithCallResult } from "../../deals/stageEditRefusal";
-import { assignClientCohortMirror } from "../../enrollments/assignClientCohort";
+import {
+  assignClientCohortMirror,
+  saveClientWithCohortMirror,
+  type SaveClientWithCohortInput,
+} from "../../enrollments/assignClientCohort";
 
 const TASK_MARKED_AS_DONE = "TASK_MARKED_AS_DONE";
 const TASK_MARKED_AS_UNDONE = "TASK_MARKED_AS_UNDONE";
@@ -983,6 +987,8 @@ export const createDataProvider = ({
     // why production runs the database authority instead.
     // Client -> Edit -> Cohort. The same decisions as assign_client_cohort(),
     // in the same order (enrollments/assignClientCohort.ts).
+    saveClientWithCohort: async (input: SaveClientWithCohortInput) =>
+      saveClientWithCohortMirror(dataProvider, input),
     assignClientCohort: async (input: {
       opportunityId: Identifier;
       cohortId: Identifier | null;

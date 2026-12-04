@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createDataProvider } from "../providers/fakerest/dataProvider";
 import { buildContact, createCrmDb } from "@/test/StoryWrapper";
 import type { Cohort, Deal, Enrollment, Offer } from "../types";
-import { assignClientCohort } from "./assignClientCohort";
+import { assignClientCohort, saveClientWithCohort } from "./assignClientCohort";
 
 // The FakeRest half of Client -> Edit -> Cohort. The real command is proven
 // against Postgres in e2e/aGroupSaleKnowsItsRound.spec.ts; this proves the
@@ -130,5 +130,41 @@ describe("assignClientCohort (mirror)", () => {
       (await assignClientCohort(build(1), { opportunityId: 210, cohortId: 4 }))
         .status,
     ).toBe("not-group");
+  });
+});
+
+describe("saveClientWithCohort (mirror)", () => {
+  it("a refused round saves none of the dialog's other fields", async () => {
+    const dataProvider = build();
+    const result = await saveClientWithCohort(dataProvider, {
+      enrollmentId: 126,
+      opportunityId: 210,
+      cohortId: 9,
+      status: "onboarding",
+      endDate: "2099-05-01",
+    });
+    expect(result.status).toBe("cohort-invalid");
+    const { data } = await dataProvider.getOne<Enrollment>("enrollments", {
+      id: 126,
+    });
+    expect(data.end_date).toBeNull();
+    expect(data.start_date).toBeNull();
+  });
+
+  it("a valid round saves the round, its start, and the dialog's fields", async () => {
+    const dataProvider = build();
+    const result = await saveClientWithCohort(dataProvider, {
+      enrollmentId: 126,
+      opportunityId: 210,
+      cohortId: 4,
+      status: "onboarding",
+      endDate: null,
+    });
+    expect(result).toMatchObject({
+      status: "saved",
+      cohort_status: "assigned",
+      start_date: "2099-01-19",
+      end_date: null,
+    });
   });
 });

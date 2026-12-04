@@ -4448,7 +4448,7 @@ part; they were not cherry-picked.
   Migration mode is untouched, and an already-won cohortless Deal stays
   writable.
 - **`assign_client_cohort(opportunity, cohort)` — Client → Edit →
-  Cohort.** It sets `deals.cohort_id` and the Enrollment's `start_date`
+  Cohort** (called by `save_client_with_cohort`, below). It sets `deals.cohort_id` and the Enrollment's `start_date`
   (owner-stated, as at Won) together. It never touches `end_date`, which is
   a recorded decision, never arithmetic. It never calls Stripe. It refuses
   with a sentence for each of these:
@@ -4501,6 +4501,89 @@ schedule-anchor guard allows it, the hourly balance sweep excludes her
 (no deposit amount, and a current plan exists), and nothing touches
 Stripe.
 
+### Pre-push hardening (2026-11-25), same migration `20261123120000`
+
+- **One transaction.** When the round changes, Client Edit calls
+  `save_client_with_cohort(enrollment, cohort, status, end_date)` instead
+  of two writes. It covers the round, the start date it implies, and the
+  dialog's other fields. A refused round writes nothing. An Enrollment
+  change the lifecycle refuses (activating with onboarding unfinished)
+  rolls the round back with it. Retrying a lost response returns
+  `no-change` and writes no second history row. With the round unchanged,
+  the ordinary save runs as before. Both paths share one post-save step:
+  the balance-schedule request, close and refresh.
+- **Explicit intent wins, or the sale refuses.** A round an approved
+  Application names is used if it is accepting. If it is closed, belongs
+  to another programme, or is gone, the result is
+  `intended-cohort-ineligible`; the open round is never substituted. Two
+  differing intentions give `conflicting-intended-cohorts`. Only with no
+  intention at all does the one-open-round fallback apply. Leif's explicit
+  choice in Client Edit outranks the Application. Repair eligibility is
+  "the round has not started yet", not "the round is taking
+  applications", so a closed application window never blocks fixing an
+  existing client.
+- **History.** `deal_cohort_events` records:
+  - the round before and after
+  - the start date before and after
+  - `source = 'client_edit'`, the actor (`auth.uid()`) and the time
+
+  There is one row per real change. A signed-in user can read it; nobody
+  can write it from outside the database.
+- **Money, proven on Brea's real shape:** $1,400 as 2 × $700, a $400
+  Stripe deposit paid, a January Stripe schedule, no deposit amount.
+  After the save:
+  - `plan_balance_schedule()` answers `no-deposit-plan`, so the Edge
+    Function returns before Stripe.
+  - The hourly sweep does not list her.
+  - Payment health raises nothing.
+  - Payment rows, plan objects and terms are byte-identical.
+
+### Unresolved test-stability issue (not caused by this slice)
+
+`applicationManualEntry.test.tsx` failed once, in one 83-minute full unit run:
+"drops the cohort when the programme changes to the rolling 1:1". The error
+was a Playwright `locator.click` timeout (about 14.6 s) on the Cohort
+combobox, "waiting for element to be visible, enabled and stable". The
+failure screenshot shows the page rendered without its CSS. In isolation the
+file passes 32/32, three times. This slice does not touch `applications/` or
+any dependency.
+
+A comparison against baseline 6767b7b2 under artificial CPU load was tried
+and abandoned. Under that load the baseline could not start its tests
+("no tests", 1 error, twice), and its third run hung. HEAD was never
+measured. The cause is **not established**. The leading hypothesis, CSS
+arriving late under load, is unproven. The test was not changed. Watch it in
+CI; if it recurs, wait for the asserted state rather than raising timeouts.
+
+Also found while gating on 2026-12-03:
+
+- **A calendar time bomb, fixed.** The GYU fixture round, ported from
+  9de558f2, ended on a fixed 2027-03-09. `depositsAndTheBalance` W puts a
+  start week three months ahead of _today_. On 2026-12-03 that became
+  2027-03-17, which is after the round's end, and it failed
+  `enrollments_end_after_start_check`. The round's end is now relative
+  (today's year + 2).
+- **Local hook tests and a macOS TMPDIR.** `.claude/hooks/test/*` fails
+  when TMPDIR is under `/var/folders`, a symlink. With a real directory
+  all 31 files pass. `.claude` is identical to 6767b7b2, and Linux CI is
+  unaffected.
+- **A failure that predates this slice, outside CI.**
+  `npm run test:unit:scripts` fails 1 of 152: "no MAIN-only repair owns
+  unresolved durable structure". Three manifest entries lack
+  `owns_durable_schema`, and those entries are unchanged since 6767b7b2.
+  Carried to the Health Sweep.
+
+### For the deposit acceptance slice — not repaired here
+
+Brea's $400 is a `source = stripe` paid item linked by reconciliation
+on 2026-11-14. Her live Stripe schedule starts 2027-01-01. But her
+Opportunity's agreed terms say **2 × $700 = $1,400 with
+`selected_deposit_amount` null**. A $400 deposit is not part of those
+terms. Either the deposit was taken outside the CRM's offer flow and its
+snapshot never written, or the terms are stale. To decide in that slice:
+whether her terms should read as a deposit plan ($400 + balance), and
+what the Stripe schedule actually charges.
+
 ### Production acceptance — Leif's exercise, after deploy
 
 Brea's Client page → **Edit** → **Cohort** → "Growing Yourself Up — January
@@ -4513,7 +4596,45 @@ Then read back:
 - One Enrollment, and the five onboarding items unchanged.
 - Payment rows and the Stripe plan object unchanged.
 - Brea listed under January 2027 and not under "No cohort assigned".
+- Exactly one `deal_cohort_events` row for Opportunity 210: from cohort
+  null to 4, start date null to 2027-01-19, `source = 'client_edit'`,
+  Leif as the actor.
 - All of it surviving a hard refresh.
+
+### Outstanding product items (recorded 2026-12-03, not built)
+
+These add to the existing backlog; they replace nothing in it.
+
+**URGENT PRODUCTION BUG — not yet resolved**
+
+- **Jori McCune:** her cancelled and rebooked sales call is absent from
+  the Pipeline. Investigate how Acuity cancellation and rebooking converge
+  (the cancel webhook, the reschedule webhook, and how a rebooked call
+  carries its result, `20261112140000`). Read production first; do not
+  repair by hand.
+
+**Operational UX backlog**
+
+- **Dashboard:** + Add Task.
+- **Pipeline Onboarding lightbox:** expose the existing Enrollment
+  withdrawal action there. Nancy Horn was withdrawn successfully from the
+  Programme page. Reuse that authority; do not build a second one.
+- **Onboarding:** an "Onboarding email sent" checkpoint.
+- **Decision lightbox:**
+  - A "Mark follow-up sent" action for emails sent by hand, with
+    timestamped history.
+  - Recording a send completes the matching follow-up task.
+- **Pipeline cards:** distinguish these four states:
+  - follow-up owed
+  - follow-up sent
+  - awaiting response
+  - response overdue
+
+  Never mark anyone Ghosted automatically.
+- **Manual communication recording:** design it as the single authority
+  that the later Gmail integration reuses, not a parallel path.
+- **Offboarding:** offboarding clients immediately stop counting as active.
+- **Capacity:** canonical capacity math and projected client end dates.
 
 ## 8z. The Pipeline tells the truth immediately — PIPELINE / SALES-LIFECYCLE REPAIRS, BUILT NOT DEPLOYED (2026-11-12)
 

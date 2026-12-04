@@ -23,7 +23,11 @@ import {
   refuseContactMerge,
 } from "../../contacts/contactSafety";
 import type { AddKitTagResult } from "../../applications/kitTagActions";
-import type { AssignClientCohortResult } from "../../enrollments/assignClientCohort";
+import type {
+  AssignClientCohortResult,
+  SaveClientWithCohortInput,
+  SaveClientWithCohortResult,
+} from "../../enrollments/assignClientCohort";
 import { ATTACHMENTS_BUCKET } from "../commons/attachments";
 import { getIsInitialized } from "./authProvider";
 import { getSupabaseClient } from "./supabase";
@@ -334,6 +338,26 @@ const getDataProviderWithCustomMethods = () => {
     // Client -> Edit -> Cohort. The round and the Enrollment dates it implies
     // are set together by assign_client_cohort(); see
     // enrollments/assignClientCohort.ts.
+    // Client -> Edit when the round changes: the round and the dialog's other
+    // fields in ONE transaction (save_client_with_cohort).
+    async saveClientWithCohort(input: SaveClientWithCohortInput) {
+      const { data, error } = await getSupabaseClient().rpc(
+        "save_client_with_cohort",
+        {
+          p_enrollment_id: input.enrollmentId,
+          p_cohort_id: input.cohortId,
+          p_status: input.status,
+          p_end_date: input.endDate,
+        },
+      );
+      if (error) {
+        console.error("save_client_with_cohort.error", error);
+        // Nothing was saved: the transaction rolled back. Said as such,
+        // with the database's own reason.
+        throw new Error(error.message);
+      }
+      return data as SaveClientWithCohortResult;
+    },
     async assignClientCohort(input: {
       opportunityId: Identifier;
       cohortId: Identifier | null;

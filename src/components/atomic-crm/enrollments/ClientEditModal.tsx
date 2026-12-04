@@ -28,9 +28,9 @@ import { ProjectedFinalWeekField } from "./ProjectedFinalWeekField";
 import { ClientCohortInput } from "./ClientCohortInput";
 import { NO_COHORT_STATE, type ClientCohortState } from "./clientCohortState";
 import {
-  assignClientCohort,
-  cohortCommandSucceeded,
   cohortRefusalMessage,
+  saveClientWithCohort,
+  type SaveClientWithCohortResult,
 } from "./assignClientCohort";
 import { assessEnrollmentSave, saveOutcomeMessage } from "./savedWhatWasStated";
 import {
@@ -72,12 +72,45 @@ export const ClientEditModal = ({
   // What the Cohort field knew about this client when it rendered: whether
   // their programme has rounds, which Deal, and the round they are in now.
   const cohortState = useRef<ClientCohortState>(NO_COHORT_STATE);
-  // The start date assign_client_cohort() set, for this submit only.
-  const cohortPlaced = useRef<{ start_date: string | null } | null>(null);
   // What the form last submitted. A ref, not state: it is written during
   // the submit that is already in flight and read when that submit comes
   // back, and re-rendering on it would do nothing but discard the record.
   const stated = useRef<Partial<Enrollment> | null>(null);
+
+  // What follows ANY saved edit, whichever path saved it.
+  //
+  // THE DATE IS THE FACT; THE SCHEDULE IS A CONSEQUENCE. A deposit-paying
+  // client's remaining balance is anchored on the first of their programme
+  // start month, so saving a start week is exactly the moment that anchor
+  // becomes knowable. Asked for here so the schedule exists straight away
+  // rather than up to an hour later.
+  //
+  // Deliberately not awaited and never allowed to change the verdict: the
+  // edit has been saved and Leif has been told so truthfully. Every refusal
+  // is a legitimate answer (no deposit on this agreement, deposit not paid,
+  // the 1st already passed, a balance payment already succeeded), the call
+  // is idempotent, and plan_balance_schedule() in Postgres decides — the
+  // Edge Function touches Stripe only when it answers "ready".
+  //
+  // But the answer is not thrown away. Four of those outcomes are things she
+  // can act on, and a toast she might miss is not where they live either:
+  // the Opportunity carries a durable artefact for each. This just says it
+  // while she is still looking.
+  //
+  // Only the request is shared. Closing and refreshing stay written out in
+  // each verified-success branch, so a save that did not happen can never
+  // reach them by way of a helper.
+  const requestBalanceSchedule = (
+    opportunityId: Identifier | null | undefined,
+  ) => {
+    if (opportunityId == null) return;
+    void scheduleBalanceForOpportunity(opportunityId).then((outcome) => {
+      const notice = balanceScheduleNotice(outcome.status);
+      if (notice) {
+        notify(notice, { type: "warning", autoHideDuration: 0 });
+      }
+    });
+  };
 
   if (enrollmentId == null) return null;
 
@@ -120,18 +153,13 @@ export const ClientEditModal = ({
           transform={(
             data: Partial<Enrollment> & { cohort_id?: Identifier | "" },
           ) => {
-            // The round is on the Deal, not the Enrollment, so it never
-            // reaches the Enrollment write. If CohortAwareForm just placed the
-            // client in a round, the start date that round implies is what
-            // this write carries, so the two can never disagree.
+            // The round is on the Deal, not the Enrollment. When it changes,
+            // CohortAwareForm saves everything in one transaction and this
+            // path never runs; when it does not, it is simply not sent.
             const { cohort_id: _cohort, ...enrollmentData } = data;
-            const placed = cohortPlaced.current;
-            const toSave: Partial<Enrollment> = placed
-              ? { ...enrollmentData, start_date: placed.start_date }
-              : enrollmentData;
             // Keep what was sent, so success can be checked against it
             // rather than against what the form happens to hold now.
-            const sent = ownerStatesTheStartWeek(toSave);
+            const sent = ownerStatesTheStartWeek(enrollmentData);
             stated.current = sent;
             return sent;
           }}
@@ -154,39 +182,7 @@ export const ClientEditModal = ({
               const message = saveOutcomeMessage(verdict);
               if (verdict.kind === "saved") {
                 notify(message, { type: "info" });
-                // THE DATE IS THE FACT; THE SCHEDULE IS A CONSEQUENCE.
-                //
-                // A deposit-paying client's remaining balance is anchored
-                // on the first of their programme start month, so stating
-                // the start week is exactly the moment that anchor becomes
-                // knowable. Asked for here so the schedule exists straight
-                // away rather than up to an hour later.
-                //
-                // Deliberately not awaited and never allowed to change the
-                // verdict: the start week has been saved and Leif has been
-                // told so truthfully. Every refusal is a legitimate answer
-                // (no deposit on this agreement, deposit not paid, the 1st
-                // already passed, a balance payment already succeeded), and
-                // the call is idempotent.
-                //
-                // But the answer is no longer thrown away. Four of those
-                // outcomes are things she can act on, and a toast she might
-                // miss is not where they live either: the Opportunity
-                // carries a durable artefact for each. This just says it
-                // while she is still looking.
-                if (saved.opportunity_id != null) {
-                  void scheduleBalanceForOpportunity(saved.opportunity_id).then(
-                    (outcome) => {
-                      const notice = balanceScheduleNotice(outcome.status);
-                      if (notice) {
-                        notify(notice, {
-                          type: "warning",
-                          autoHideDuration: 0,
-                        });
-                      }
-                    },
-                  );
-                }
+                requestBalanceSchedule(saved.opportunity_id);
                 onOpenChange(false);
                 refresh();
                 return;
@@ -205,8 +201,14 @@ export const ClientEditModal = ({
           }}
         >
           <CohortAwareForm
+            enrollmentId={enrollmentId}
             cohortState={cohortState}
-            cohortPlaced={cohortPlaced}
+            onSaved={(opportunityId) => {
+              // Reached only from the transaction's own "saved" answer.
+              requestBalanceSchedule(opportunityId);
+              onOpenChange(false);
+              refresh();
+            }}
           >
             <SelectInput
               source="status"
@@ -270,21 +272,25 @@ export const ClientEditModal = ({
 };
 
 /**
- * The form, with the round decided BEFORE the Enrollment is saved.
+ * The form. When the round changes, the WHOLE save is one transaction.
  *
- * A changed round goes through assign_client_cohort() first (see
- * assignClientCohort.ts). A refusal is said in Leif's words and the save
- * stops there, leaving the dialog open with what was chosen. Doing this in
- * `transform` instead would reject the save before ra-core's own error
- * handling runs, and say nothing at all.
+ * save_client_with_cohort() places the round, sets the start date it
+ * implies, and saves the dialog's other fields (status, the recorded end)
+ * together, so it is all of it or none of it: a refused round, or an
+ * Enrollment change the lifecycle refuses, writes nothing and leaves the
+ * dialog open with what was chosen. A lost response is safe to retry: the
+ * round answers 'no-change' and writes no second history row. With the round
+ * unchanged, the ordinary Enrollment save runs exactly as before.
  */
 const CohortAwareForm = ({
+  enrollmentId,
   cohortState,
-  cohortPlaced,
+  onSaved,
   children,
 }: {
+  enrollmentId: Identifier;
   cohortState: MutableRefObject<ClientCohortState>;
-  cohortPlaced: MutableRefObject<{ start_date: string | null } | null>;
+  onSaved: (opportunityId: Identifier) => void;
   children: ReactNode;
 }) => {
   const { save } = useSaveContext();
@@ -292,38 +298,46 @@ const CohortAwareForm = ({
   const notify = useNotify();
 
   const onSubmit = async (values: Record<string, unknown>) => {
-    cohortPlaced.current = null;
     const cohort = cohortState.current;
     const chosen = values.cohort_id;
     const chosenId =
       chosen === "" || chosen == null ? null : (chosen as Identifier);
-    if (
+    const roundChanged =
       cohort.isGroup &&
       cohort.opportunityId != null &&
-      String(chosenId ?? "") !== String(cohort.currentCohortId ?? "")
-    ) {
-      let result;
-      try {
-        result = await assignClientCohort(dataProvider, {
-          opportunityId: cohort.opportunityId,
-          cohortId: chosenId,
-        });
-      } catch {
-        notify("The round could not be saved. Nothing was changed.", {
-          type: "error",
-        });
-        return;
-      }
-      if (!cohortCommandSucceeded(result)) {
-        notify(cohortRefusalMessage(result), {
-          type: "warning",
-          autoHideDuration: 0,
-        });
-        return;
-      }
-      cohortPlaced.current = { start_date: result.start_date ?? null };
+      String(chosenId ?? "") !== String(cohort.currentCohortId ?? "");
+    if (!roundChanged) return save?.(values);
+
+    let result: SaveClientWithCohortResult;
+    try {
+      result = await saveClientWithCohort(dataProvider, {
+        enrollmentId,
+        opportunityId: cohort.opportunityId!,
+        cohortId: chosenId,
+        status: String(values.status ?? ""),
+        endDate: (values.end_date as string | null | undefined) || null,
+      });
+    } catch (error) {
+      notify(
+        `Nothing was saved: ${error instanceof Error ? error.message : "the save failed"}`,
+        { type: "error", autoHideDuration: 0 },
+      );
+      return;
     }
-    return save?.(values);
+    if (result.status !== "saved") {
+      notify(cohortRefusalMessage(result), {
+        type: "warning",
+        autoHideDuration: 0,
+      });
+      return;
+    }
+    notify(
+      result.start_date
+        ? `Client updated — their round starts ${result.start_date}, and that is now their start week.`
+        : "Client updated",
+      { type: "info" },
+    );
+    onSaved(cohort.opportunityId!);
   };
 
   return (

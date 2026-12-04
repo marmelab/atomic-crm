@@ -318,9 +318,10 @@ test.describe("the round a sale belongs to is derived, never guessed", () => {
     expect(await enrollmentsOf(dealId)).toHaveLength(0);
   });
 
-  test("R-A2. an Application naming a round that has closed does not place anybody in it", async () => {
-    // The round she applied for closed; another is open. The closed one is
-    // not resurrected, and the open one is used because it is the only one.
+  test("R-A2/C. an Application naming a round that has closed REFUSES -- the open one is not substituted", async () => {
+    // Her named round closed; another is open. Which round somebody joins is
+    // part of their history, so the named one is honoured or refused, never
+    // quietly swapped for whichever round happens to be open.
     await seedRound(97006, { start: "2027-03-01" });
     await db()
       .from("cohorts")
@@ -331,8 +332,52 @@ test.describe("the round a sale belongs to is derived, never guessed", () => {
     const { contactId, dealId } = await seedProspect(5, { surname: "Stale" });
     await seedApplication(dealId, contactId, { cohortId: 97006 });
 
-    ok("the sale", await win(dealId));
-    expect((await dealRow(dealId)).cohort_id).toBe(97007);
+    const { error } = await win(dealId);
+    expect(error?.message ?? "").toContain("intended-cohort-ineligible");
+    const deal = await dealRow(dealId);
+    expect(deal.stage).not.toBe("won");
+    expect(deal.cohort_id).toBeNull();
+    expect(await enrollmentsOf(dealId)).toHaveLength(0);
+  });
+
+  test("C. an Application naming another programme's round refuses", async () => {
+    await seedRound(97040, { start: "2027-03-01" });
+    // A round of The Living Example: the table allows one.
+    await db().from("cohorts").delete().eq("id", 97041);
+    roundsCreated.push(97041);
+    ok(
+      "a round of another programme",
+      await db().from("cohorts").insert({
+        id: 97041,
+        offer_id: LE,
+        name: "Round 97041",
+        status: "applications_open",
+        applications_open_at: "2026-01-01",
+        applications_close_at: "2027-12-31",
+        program_start_at: "2027-03-01",
+        program_end_at: "2027-12-31",
+      }),
+    );
+    const { contactId, dealId } = await seedProspect(40, {
+      surname: "Crossed",
+    });
+    // A Growing Yourself Up Application (an Application must share its
+    // Opportunity's programme) whose named round is The Living Example's.
+    await seedApplication(dealId, contactId, { cohortId: 97041 });
+    const { error } = await win(dealId);
+    expect(error?.message ?? "").toContain("intended-cohort-ineligible");
+    expect((await dealRow(dealId)).stage).not.toBe("won");
+  });
+
+  test("F. two approved Applications naming different rounds refuse", async () => {
+    await seedRound(97042, { start: "2027-03-01" });
+    await seedRound(97043, { start: "2027-09-01" });
+    const { contactId, dealId } = await seedProspect(42, { surname: "Torn" });
+    await seedApplication(dealId, contactId, { cohortId: 97042 });
+    await seedApplication(dealId, contactId, { cohortId: 97043 });
+    const { error } = await win(dealId);
+    expect(error?.message ?? "").toContain("conflicting-intended-cohorts");
+    expect((await dealRow(dealId)).stage).not.toBe("won");
   });
 });
 
@@ -669,6 +714,258 @@ test.describe("Client -> Edit -> Cohort: assign_client_cohort()", () => {
       deriveError,
       "a browser never reaches the derivation",
     ).not.toBeNull();
+  });
+});
+
+test.describe("Client Edit hardening: one transaction, explicit intent, money, history", () => {
+  const save = async (
+    enrollmentId: number,
+    cohortId: number | null,
+    status = "onboarding",
+    endDate: string | null = null,
+  ) =>
+    db().rpc("save_client_with_cohort", {
+      p_enrollment_id: enrollmentId,
+      p_cohort_id: cohortId,
+      p_status: status,
+      p_end_date: endDate,
+    });
+
+  const psqlRun = (sql: string) =>
+    execFileSync(
+      "docker",
+      [
+        "exec",
+        "-i",
+        "supabase_db_atomic-crm-e2e",
+        "psql",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-q",
+        "-t",
+        "-A",
+        "-U",
+        "postgres",
+        "-d",
+        "postgres",
+      ],
+      { encoding: "utf8", input: sql },
+    ).trim();
+
+  const seedCohortless = async (n: number, roundId: number) => {
+    const { contactId, dealId } = await seedProspect(n, {
+      surname: `Hard${n}`,
+    });
+    await seedApplication(dealId, contactId, { cohortId: roundId });
+    const enrollmentId = Number(
+      psqlRun(`
+        set app.migration_mode = 'true';
+        update deals set stage = 'won', owner_decision = 'would_work_with',
+               prospect_decision = 'yes' where id = ${dealId};
+        insert into enrollments (opportunity_id, status, onboarding_tracking)
+        values (${dealId}, 'onboarding', 'tracked') returning id;
+      `)
+        .split("\n")
+        .pop(),
+    );
+    psqlRun(`select public.seed_enrollment_onboarding(${enrollmentId});`);
+    return { contactId, dealId, enrollmentId };
+  };
+
+  const cohortEvents = async (dealId: number) =>
+    ((
+      await db()
+        .from("deal_cohort_events")
+        .select(
+          "from_cohort_id, to_cohort_id, from_start_date, to_start_date, source, occurred_at",
+        )
+        .eq("opportunity_id", dealId)
+        .order("id")
+    ).data ?? []) as Array<Record<string, unknown>>;
+
+  const enrollmentRow = async (id: number) =>
+    (
+      await db()
+        .from("enrollments")
+        .select("status, start_date, start_date_source, end_date")
+        .eq("id", id)
+        .single()
+    ).data!;
+
+  test("A. an explicitly chosen round wins over the one the Application named", async () => {
+    await seedRound(97050, { start: "2027-01-19" });
+    await seedRound(97051, { start: "2027-06-01" });
+    const s = await seedCohortless(50, 97050);
+    const { data, error } = await save(s.enrollmentId, 97051);
+    ok("save", { error });
+    expect((data as { status: string }).status).toBe("saved");
+    expect((await dealRow(s.dealId)).cohort_id).toBe(97051);
+  });
+
+  test("failure A: the round is valid but the Enrollment change is refused -- NOTHING is saved", async () => {
+    await seedRound(97052, { start: "2027-01-19" });
+    const s = await seedCohortless(52, 97052);
+    // Activating with onboarding unfinished is refused by the lifecycle
+    // trigger -- after the round would already have been placed.
+    const { error } = await save(s.enrollmentId, 97052, "active");
+    expect(error, "the save failed").not.toBeNull();
+    expect(
+      (await dealRow(s.dealId)).cohort_id,
+      "the round rolled back",
+    ).toBeNull();
+    expect(await enrollmentRow(s.enrollmentId)).toMatchObject({
+      status: "onboarding",
+      start_date: null,
+    });
+    expect(
+      await cohortEvents(s.dealId),
+      "no history for a save that did not happen",
+    ).toEqual([]);
+
+    // failure D: retrying with a valid change succeeds, once.
+    const retry = await save(s.enrollmentId, 97052, "onboarding");
+    ok("retry", retry);
+    expect((retry.data as { status: string }).status).toBe("saved");
+    expect(await cohortEvents(s.dealId)).toHaveLength(1);
+  });
+
+  test("failure B: a refused round saves none of the other fields", async () => {
+    await seedRound(97053, { start: "2027-01-19" });
+    const s = await seedCohortless(53, 97053);
+    const { data, error } = await save(
+      s.enrollmentId,
+      123456,
+      "onboarding",
+      "2027-05-01",
+    );
+    ok("the call", { error });
+    expect((data as { status: string }).status).toBe("cohort-invalid");
+    expect(await enrollmentRow(s.enrollmentId)).toMatchObject({
+      end_date: null,
+      start_date: null,
+    });
+  });
+
+  test("failure C: a lost response retried writes the round once and no second history row", async () => {
+    await seedRound(97054, { start: "2027-01-19" });
+    const s = await seedCohortless(54, 97054);
+    ok("first", await save(s.enrollmentId, 97054));
+    const second = await save(s.enrollmentId, 97054);
+    ok("retry", second);
+    expect(second.data).toMatchObject({
+      status: "saved",
+      cohort_status: "no-change",
+    });
+    const events = await cohortEvents(s.dealId);
+    expect(events).toHaveLength(1);
+    // 5. the history says what changed, from what, and when.
+    expect(events[0]).toMatchObject({
+      from_cohort_id: null,
+      to_cohort_id: 97054,
+      from_start_date: null,
+      to_start_date: "2027-01-19",
+      source: "client_edit",
+    });
+    expect(events[0].occurred_at).toBeTruthy();
+    // 6. and the recorded end date was not invented.
+    expect((await enrollmentRow(s.enrollmentId)).end_date).toBeNull();
+  });
+
+  test("Brea's production shape: paid $400 deposit, January Stripe schedule -- nothing about money moves", async () => {
+    await seedRound(97055, { start: "2027-01-19" });
+    const s = await seedCohortless(55, 97055);
+    // Her real terms and money (Opportunity 210, 2026-11-23).
+    psqlRun(`
+      set app.migration_mode = 'true';
+      update deals set selected_payment_total = 1400,
+             selected_installment_count = 2, selected_installment_amount = 700,
+             selected_payment_total_source = 'owner_confirmed',
+             stripe_subscription_schedule_id = 'sub_sched_brea_${s.dealId}'
+       where id = ${s.dealId};
+      insert into deal_payment_schedule_items
+        (deal_id, sequence, amount, status, paid_on, source, stripe_payment_intent_id)
+      values (${s.dealId}, 1, 400, 'paid', '2026-10-22', 'stripe', 'pi_brea_${s.dealId}');
+      insert into deal_stripe_plan_objects
+        (deal_id, object_type, stripe_object_id, status, is_current, link_source, started_at)
+      values (${s.dealId}, 'schedule', 'sub_sched_brea_${s.dealId}', 'not_started', true,
+              'reconciliation', '2027-01-01T00:00:00Z');
+    `);
+    const money = async () => ({
+      items: (
+        await db()
+          .from("deal_payment_schedule_items")
+          .select("*")
+          .eq("deal_id", s.dealId)
+          .order("id")
+      ).data,
+      plans: (
+        await db()
+          .from("deal_stripe_plan_objects")
+          .select("*")
+          .eq("deal_id", s.dealId)
+          .order("id")
+      ).data,
+      deal: (
+        await db()
+          .from("deals")
+          .select(
+            "selected_payment_total, selected_installment_count, selected_installment_amount, selected_deposit_amount, stripe_subscription_schedule_id, payment_review_code, payment_setup_confirmed_at",
+          )
+          .eq("id", s.dealId)
+          .single()
+      ).data,
+    });
+    const before = await money();
+
+    const { data, error } = await save(s.enrollmentId, 97055);
+    ok("save", { error });
+    expect((data as { status: string }).status, JSON.stringify(data)).toBe(
+      "saved",
+    );
+    expect((await enrollmentRow(s.enrollmentId)).start_date).toBe("2027-01-19");
+
+    // The executor's own decision for her, the one the dialog's follow-up
+    // asks the Edge Function for: not "ready", so Stripe is never called.
+    const plan = await db().rpc("plan_balance_schedule", {
+      p_opportunity_id: s.dealId,
+    });
+    ok("plan", plan);
+    expect((plan.data as { status: string }).status).toBe("no-deposit-plan");
+    // The hourly sweep would not pick her up...
+    const awaiting = await db().rpc("deals_awaiting_balance_schedule");
+    ok("sweep list", awaiting);
+    expect((awaiting.data as number[]).map(Number)).not.toContain(s.dealId);
+    // ...and payment health raises nothing about her.
+    ok(
+      "health",
+      await db().rpc("reconcile_payment_health_tasks", {
+        p_opportunity_id: s.dealId,
+      }),
+    );
+    const { count: tasks } = await db()
+      .from("tasks")
+      .select("id", { count: "exact", head: true })
+      .eq("opportunity_id", s.dealId)
+      .eq("type", "check_payment")
+      .is("done_date", null);
+    expect(tasks).toBe(0);
+
+    // Money, byte for byte, as it was.
+    expect(await money()).toEqual(before);
+  });
+
+  test("the historical-import exception cannot be switched on from a browser", async () => {
+    const anon = createClient(
+      SUPABASE_URL,
+      process.env.VITE_SB_PUBLISHABLE_KEY!,
+      {
+        auth: { autoRefreshToken: false, persistSession: false },
+      },
+    );
+    const { error } = await anon.rpc("set_historical_migration_mode", {
+      enable: true,
+    });
+    expect(error).not.toBeNull();
   });
 });
 
