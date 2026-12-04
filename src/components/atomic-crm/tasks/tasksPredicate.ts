@@ -12,9 +12,6 @@ type Task = {
   done_date: string | null;
 };
 
-// due_date is a timestamptz column: postponing must store a full timestamp.
-// A date-only string ("YYYY-MM-DD") is parsed as UTC midnight, which falls on
-// the previous local day for users west of UTC.
 export const getPostponedDueDate = (days: number) =>
   addDays(new Date(), days).toISOString();
 
