@@ -55,6 +55,9 @@ start: start-supabase start-app ## start the stack locally
 start-demo: ## start the app locally in demo mode
 	npm run dev:demo
 
+start-sheets: ## start the app locally in Google Sheets mode
+	npm run dev:sheets
+
 stop-supabase: ## stop local supabase
 	npx supabase stop
 
@@ -99,6 +102,9 @@ config-e2e: ## point the built app (dist/config.js) to the e2e supabase instance
 
 build-demo: ## build the app in demo mode
 	npm run build:demo
+
+build-sheets: ## build the app in Google Sheets mode
+	npm run build:sheets
 
 prod-start: build supabase-deploy
 	open http://127.0.0.1:3000 && npx serve -l tcp://127.0.0.1:3000 dist

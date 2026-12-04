@@ -143,6 +143,9 @@ jobs:
             - name: 🔨 Build (demo)
               run: npm run build:demo -- --outDir dist-demo
 
+            - name: 🔨 Build (Google Sheets)
+              run: npm run build:sheets -- --outDir dist-sheets
+
             - name: 🔨 Build
               run: npm run build
 
@@ -160,5 +163,13 @@ jobs:
               with:
                   name: demo-dist
                   path: dist-demo
+                  retention-days: 7
+                  if-no-files-found: error
+
+            - name: 📤 Upload Google Sheets build
+              uses: actions/upload-artifact@v7
+              with:
+                  name: sheets-dist
+                  path: dist-sheets
                   retention-days: 7
                   if-no-files-found: error

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { humanize, singularize } from "inflection";
 import type { UseDeleteOptions, RedirectionSideEffect } from "ra-core";
 import {
+  useCanAccess,
   useDeleteWithUndoController,
   useGetRecordRepresentation,
   useResourceTranslation,
@@ -90,6 +91,8 @@ export const DeleteButton = (props: DeleteButtonProps) => {
     },
     userText: labelProp,
   });
+  const { canAccess } = useCanAccess({ action: "delete", resource, record });
+  if (canAccess === false) return null;
 
   return (
     <Button

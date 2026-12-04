@@ -1,0 +1,156 @@
+import { I18nContextProvider } from "ra-core";
+import { render } from "vitest-browser-react";
+
+import type { GoogleClientConfig } from "@/components/atomic-crm/providers/googleSheets/clientConfig";
+import { consumeInvitation } from "@/components/atomic-crm/providers/googleSheets/clientConfig";
+import type { GoogleSession } from "@/components/atomic-crm/providers/googleSheets/googleSession";
+import {
+  getLastSpreadsheetId,
+  setLastSpreadsheetId,
+} from "@/components/atomic-crm/providers/googleSheets/lastSpreadsheet";
+import {
+  openCrm,
+  type OpenedCrm,
+} from "@/components/atomic-crm/providers/googleSheets/openCrm";
+import { GoogleApiError } from "@/components/atomic-crm/providers/googleSheets/sheetsClient";
+import { NotACrmSpreadsheetError } from "@/components/atomic-crm/providers/googleSheets/spreadsheet";
+import { testI18nProvider } from "@/components/atomic-crm/providers/commons/i18nProvider";
+import {
+  ANN,
+  stubGoogleIdentityServices,
+} from "@/test/fakeGoogleIdentityServices";
+import { CrmGate } from "./CrmGate";
+
+vi.mock("@/components/atomic-crm/providers/googleSheets/openCrm", () => ({
+  openCrm: vi.fn(),
+}));
+
+const client: GoogleClientConfig = {
+  clientId: "1-test.apps.googleusercontent.com",
+  apiKey: "AIzaTest",
+  projectNumber: "1",
+  source: "default",
+};
+
+const session = {
+  getToken: () => "token-1",
+  signOut: () => {},
+} as unknown as GoogleSession;
+
+const renderGate = () =>
+  render(
+    <I18nContextProvider value={testI18nProvider}>
+      <CrmGate session={session} client={client} onCrmChange={() => {}} />
+    </I18nContextProvider>,
+  );
+
+describe("CrmGate", () => {
+  beforeEach(() => {
+    stubGoogleIdentityServices();
+    // Only the calls of the current test
+    vi.mocked(openCrm).mockClear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("lets the user open the CRM of an invitation link with the Picker when they can't open it yet", async () => {
+    window.history.replaceState(null, "", "?sheet=shared-sheet");
+    consumeInvitation();
+    // With the drive.file scope, a CRM someone else created must be picked once
+    vi.mocked(openCrm).mockRejectedValue(new GoogleApiError("Not found", 404));
+
+    const screen = await renderGate();
+
+    await expect
+      .element(screen.getByRole("button", { name: "Open the shared CRM" }))
+      .toBeVisible();
+    // The link may also point to a CRM that is gone
+    await expect
+      .element(screen.getByRole("button", { name: "Open an existing CRM" }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText("This CRM can't be opened", { exact: false }))
+      .not.toBeInTheDocument();
+  });
+
+  it("drops an invitation link to a spreadsheet that isn't a CRM, so the next visit reopens the last CRM", async () => {
+    setLastSpreadsheetId(client.clientId, ANN.sub, "acme-sheet");
+    window.history.replaceState(null, "", "?sheet=budget-sheet");
+    consumeInvitation();
+    vi.mocked(openCrm).mockRejectedValue(new NotACrmSpreadsheetError());
+
+    const screen = await renderGate();
+    await expect
+      .element(
+        screen.getByText("This spreadsheet is not an Atomic CRM", {
+          exact: false,
+        }),
+      )
+      .toBeVisible();
+    await screen.unmount();
+    await renderGate();
+
+    await vi.waitFor(() =>
+      expect(openCrm).toHaveBeenLastCalledWith(
+        expect.objectContaining({ spreadsheetId: "acme-sheet" }),
+      ),
+    );
+  });
+
+  it("goes back to the CRM chooser when the last CRM can't be opened, and says why", async () => {
+    setLastSpreadsheetId(client.clientId, ANN.sub, "deleted-sheet");
+    vi.mocked(openCrm).mockRejectedValue(new GoogleApiError("Not found", 404));
+
+    const screen = await renderGate();
+
+    await expect
+      .element(screen.getByRole("heading", { name: "Choose your CRM" }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText("This CRM can't be opened", { exact: false }))
+      .toBeVisible();
+  });
+
+  it("explains that the picked spreadsheet is not a CRM", async () => {
+    setLastSpreadsheetId(client.clientId, ANN.sub, "budget-sheet");
+    vi.mocked(openCrm).mockRejectedValue(new NotACrmSpreadsheetError());
+
+    const screen = await renderGate();
+
+    await expect
+      .element(
+        screen.getByText("This spreadsheet is not an Atomic CRM", {
+          exact: false,
+        }),
+      )
+      .toBeVisible();
+  });
+
+  it("lets the user choose their CRM at the next sign-in after signing out", async () => {
+    setLastSpreadsheetId(client.clientId, ANN.sub, "acme-sheet");
+    // Stays open: the sign-out comes from the CRM's user menu
+    vi.mocked(openCrm).mockReturnValue(new Promise(() => {}));
+
+    await renderGate();
+    await vi.waitFor(() => expect(openCrm).toHaveBeenCalled());
+    vi.mocked(openCrm).mock.lastCall![0].signOut();
+
+    expect(getLastSpreadsheetId(client.clientId, ANN.sub)).toBeNull();
+  });
+
+  it("lets a disabled member choose another CRM after signing out", async () => {
+    setLastSpreadsheetId(client.clientId, ANN.sub, "acme-sheet");
+    vi.mocked(openCrm).mockResolvedValue({
+      spreadsheetId: "acme-sheet",
+      sale: { disabled: true },
+      dispose: () => {},
+    } as unknown as OpenedCrm);
+
+    const screen = await renderGate();
+    await screen.getByRole("button", { name: "Sign out" }).click();
+
+    expect(getLastSpreadsheetId(client.clientId, ANN.sub)).toBeNull();
+  });
+});

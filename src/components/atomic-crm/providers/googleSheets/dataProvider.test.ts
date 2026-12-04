@@ -1,0 +1,574 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createFakeSheetsClient } from "@/test/fakeSheetsClient";
+import {
+  createSheetsDataProvider,
+  type SheetsDataProvider,
+} from "./dataProvider";
+import { MAX_CELL_LENGTH } from "./serialization";
+import { GoogleApiError } from "./sheetsClient";
+import {
+  createSpreadsheet,
+  openSpreadsheet,
+  readSpreadsheet,
+  type Snapshot,
+} from "./spreadsheet";
+import { createWriteQueue } from "./writeQueue";
+
+const user = {
+  sub: "google-ann",
+  email: "ann@acme.com",
+  name: "Ann Smith",
+  given_name: "Ann",
+  family_name: "Smith",
+};
+
+const setup = async ({ canEdit = true } = {}) => {
+  const fake = createFakeSheetsClient();
+  const { spreadsheetId } = await createSpreadsheet(fake.client, "Acme", user);
+  let snapshot: Snapshot = await openSpreadsheet(fake.client, spreadsheetId, {
+    canEdit: true,
+  });
+  // eslint-disable-next-line prefer-const
+  let sheets: SheetsDataProvider;
+  const reload = async () => {
+    snapshot = await readSpreadsheet(
+      fake.client,
+      spreadsheetId,
+      snapshot.sheets,
+    );
+    sheets.replaceData(snapshot);
+  };
+  const queue = createWriteQueue({
+    client: fake.client,
+    spreadsheetId,
+    getTabs: () => sheets.getTabs(),
+    getMeta: () => snapshot.meta,
+    beforeFlush: async ({ force }) => {
+      if (force) await reload();
+    },
+    // Flushes are triggered by the tests
+    debounceMs: 60_000,
+    retryBaseMs: 1,
+  });
+  sheets = createSheetsDataProvider({
+    snapshot,
+    queue,
+    client: fake.client,
+    getIdentity: async () => ({ id: 1, fullName: "Ann Smith" }),
+    canEdit: () => canEdit,
+  });
+  fake.calls.length = 0;
+  const writeRequests = () =>
+    fake.countCalls("append") +
+    fake.countCalls("batchUpdateValues") +
+    fake.countCalls("batchUpdate");
+  return {
+    fake,
+    queue,
+    reload,
+    dataProvider: sheets.dataProvider,
+    writeRequests,
+  };
+};
+
+/** The rows of a tab as objects, keyed by header */
+const rowsOf = (rows: (string | number | boolean)[][]) => {
+  const [headers, ...data] = rows;
+  return data.map((row) =>
+    Object.fromEntries(headers.map((header, index) => [header, row[index]])),
+  );
+};
+
+/** A photo-like image: random pixels don't compress, so it weighs megabytes */
+const noiseImage = (size: number) => {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext("2d")!;
+  const pixels = context.createImageData(size, size);
+  for (let index = 0; index < pixels.data.length; index++) {
+    pixels.data[index] = index % 4 === 3 ? 255 : Math.random() * 256;
+  }
+  context.putImageData(pixels, 0, 0);
+  return canvas.toDataURL("image/png");
+};
+
+describe("Google Sheets dataProvider", () => {
+  beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  it("saves a new contact as a row of the contacts tab", async () => {
+    const { fake, queue, dataProvider } = await setup();
+
+    await dataProvider.create("contacts", {
+      data: { first_name: "Bob", last_name: "Doe", tags: [] },
+    });
+    await queue.flush();
+
+    const [contact] = rowsOf(fake.read("contacts"));
+    expect(contact).toMatchObject({ first_name: "Bob", last_name: "Doe" });
+    expect(contact.id).toBeGreaterThan(0);
+    // Computed fields are not stored
+    expect(fake.read("contacts")[0]).not.toContain("nb_tasks");
+  });
+
+  it("saves successive changes of a record in a single write", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    const { data: tag } = await dataProvider.create("tags", {
+      data: { name: "vip", color: "#000" },
+    });
+    await queue.flush();
+    fake.calls.length = 0;
+
+    for (const color of ["#111", "#222", "#333"]) {
+      await dataProvider.update("tags", {
+        id: tag.id,
+        data: { color },
+        previousData: tag,
+      });
+    }
+    await queue.flush();
+
+    // A read to locate the row, then a single write
+    expect(fake.calls).toEqual(["batchGet", "batchUpdateValues"]);
+    expect(rowsOf(fake.read("tags"))).toEqual([
+      { id: tag.id, name: "vip", color: "#333" },
+    ]);
+  });
+
+  it("deletes the rows of deleted records, and only them", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    const tags = [];
+    for (const name of ["a", "b", "c", "d"]) {
+      tags.push(
+        (await dataProvider.create("tags", { data: { name, color: "#000" } }))
+          .data,
+      );
+    }
+    await queue.flush();
+
+    await dataProvider.delete("tags", {
+      id: tags[0].id,
+      previousData: tags[0],
+    });
+    await dataProvider.delete("tags", {
+      id: tags[2].id,
+      previousData: tags[2],
+    });
+    await queue.flush();
+    await dataProvider.delete("tags", {
+      id: tags[3].id,
+      previousData: tags[3],
+    });
+    await queue.flush();
+
+    expect(rowsOf(fake.read("tags")).map((tag) => tag.name)).toEqual(["b"]);
+  });
+
+  it("imports 1,000 contacts in a handful of requests", async () => {
+    const { fake, queue, dataProvider, writeRequests } = await setup();
+
+    await Promise.all(
+      Array.from({ length: 1000 }, (_, index) =>
+        dataProvider.create("contacts", {
+          data: { first_name: `Contact ${index}`, tags: [] },
+        }),
+      ),
+    );
+    await queue.flush();
+
+    expect(rowsOf(fake.read("contacts"))).toHaveLength(1000);
+    expect(writeRequests()).toBeLessThanOrEqual(5);
+    expect(new Set(rowsOf(fake.read("contacts")).map((c) => c.id)).size).toBe(
+      1000,
+    );
+  });
+
+  it("doesn't rewrite a company when only its contact count changes", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    const { data: company } = await dataProvider.create("companies", {
+      data: { name: "Acme", logo: null },
+    });
+    await queue.flush();
+    fake.calls.length = 0;
+
+    await dataProvider.create("contacts", {
+      data: { first_name: "Bob", company_id: company.id, tags: [] },
+    });
+    await queue.flush();
+
+    // The contacts tab only: no write to the companies tab
+    expect(fake.calls).toEqual(["batchGet", "append"]);
+    const { data: companyAfter } = await dataProvider.getOne("companies", {
+      id: company.id,
+    });
+    expect(companyAfter.nb_contacts).toBe(1);
+  });
+
+  it("saves the merge of two contacts", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    const create = async (resource: string, data: object) =>
+      (await dataProvider.create(resource, { data })).data;
+    const winner = await create("contacts", {
+      first_name: "Ann",
+      last_seen: "2026-01-01",
+      tags: [],
+    });
+    const loser = await create("contacts", {
+      first_name: "Annie",
+      last_seen: "2026-01-01",
+      tags: [],
+    });
+    const deal = await create("deals", {
+      name: "Big deal",
+      contact_ids: [loser.id],
+      stage: "opportunity",
+    });
+    const task = await create("tasks", { contact_id: loser.id, text: "Call" });
+    await queue.flush();
+
+    await dataProvider.mergeContacts(loser.id, winner.id);
+    await queue.flush();
+
+    expect(rowsOf(fake.read("contacts")).map((c) => c.id)).toEqual([winner.id]);
+    expect(rowsOf(fake.read("deals"))[0]).toMatchObject({
+      id: deal.id,
+      contact_ids: JSON.stringify([winner.id]),
+    });
+    expect(rowsOf(fake.read("tasks"))[0]).toMatchObject({
+      id: task.id,
+      contact_id: winner.id,
+    });
+  });
+
+  it("keeps the changes and retries after a quota error", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    fake.failNext(new GoogleApiError("Quota exceeded", 429));
+
+    await dataProvider.create("tags", { data: { name: "vip", color: "#000" } });
+    await queue.flush();
+
+    await vi.waitFor(() =>
+      expect(rowsOf(fake.read("tags")).map((tag) => tag.name)).toEqual(["vip"]),
+    );
+    expect(queue.getStatus()).toBe("saved");
+  });
+
+  it("waits for a new sign-in when the token expired, without losing changes", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    fake.failNext(new GoogleApiError("Invalid credentials", 401));
+
+    await dataProvider.create("tags", { data: { name: "vip", color: "#000" } });
+    await queue.flush();
+
+    expect(queue.getStatus()).toBe("auth-needed");
+    expect(queue.hasPending()).toBe(true);
+    expect(fake.read("tags")).toHaveLength(1);
+
+    await queue.resume();
+
+    expect(rowsOf(fake.read("tags")).map((tag) => tag.name)).toEqual(["vip"]);
+    expect(queue.getStatus()).toBe("saved");
+  });
+
+  it("saves the changes before leaving the CRM, without asking", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    const confirmDiscard = vi.fn(() => false);
+
+    await dataProvider.create("tags", { data: { name: "vip", color: "#000" } });
+
+    expect(await queue.saveBeforeLeaving(confirmDiscard)).toBe(true);
+    expect(rowsOf(fake.read("tags")).map((tag) => tag.name)).toEqual(["vip"]);
+    expect(confirmDiscard).not.toHaveBeenCalled();
+  });
+
+  it("asks before leaving the CRM with changes that can't be saved, and keeps them unless the user agrees", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    await dataProvider.create("tags", { data: { name: "vip", color: "#000" } });
+
+    fake.failNext(new GoogleApiError("Invalid credentials", 401));
+    expect(await queue.saveBeforeLeaving(() => false)).toBe(false);
+    expect(queue.hasPending()).toBe(true);
+
+    fake.failNext(new GoogleApiError("Invalid credentials", 401));
+    expect(await queue.saveBeforeLeaving(() => true)).toBe(true);
+    expect(queue.hasPending()).toBe(false);
+    expect(queue.getStatus()).toBe("saved");
+    expect(fake.read("tags")).toHaveLength(1);
+  });
+
+  it("refuses any change when the user can only view the CRM", async () => {
+    const { dataProvider, writeRequests } = await setup({ canEdit: false });
+
+    await expect(
+      dataProvider.create("tags", { data: { name: "vip", color: "#000" } }),
+    ).rejects.toThrow("You can only view this CRM");
+    const { data: tags } = await dataProvider.getList("tags", {
+      pagination: { page: 1, perPage: 10 },
+      sort: { field: "id", order: "ASC" },
+      filter: {},
+    });
+    expect(tags).toEqual([]);
+    expect(writeRequests()).toBe(0);
+  });
+
+  it("keeps unsaved changes when the spreadsheet is read again", async () => {
+    const { fake, reload, dataProvider } = await setup();
+    fake.editByTeammate("tags", [
+      ["id", "name", "color"],
+      [1, "from a teammate", "#fff"],
+    ]);
+
+    await dataProvider.create("tags", {
+      data: { name: "mine", color: "#000" },
+    });
+    await reload();
+
+    const { data: tags } = await dataProvider.getList("tags", {
+      pagination: { page: 1, perPage: 10 },
+      sort: { field: "name", order: "ASC" },
+      filter: {},
+    });
+    expect(tags.map((tag) => tag.name)).toEqual(["from a teammate", "mine"]);
+  });
+
+  it("deletes the right row after new rows were inserted above it", async () => {
+    const { fake, queue, reload, dataProvider } = await setup();
+    // The id column moved, a blank row, then a tag without a name: Sheets
+    // inserts new rows above that tag, as it has nothing in column A
+    fake.editByTeammate("tags", [
+      ["name", "color", "id"],
+      ["vip", "#000", 1],
+      [],
+      ["", "#fff", 2],
+    ]);
+    await reload();
+    const { data: unnamed } = await dataProvider.getOne("tags", { id: 2 });
+
+    await dataProvider.create("tags", { data: { name: "new", color: "#111" } });
+    await dataProvider.delete("tags", { id: 2, previousData: unnamed });
+    await queue.flush();
+
+    expect(rowsOf(fake.read("tags")).map((tag) => tag.name)).toEqual([
+      "vip",
+      "new",
+    ]);
+  });
+
+  it("finds the right row when a teammate deleted rows since the last read", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    for (const name of ["a", "b"]) {
+      await dataProvider.create("tags", { data: { name, color: "#000" } });
+    }
+    await queue.flush();
+    const [header, , rowB] = fake.read("tags");
+    fake.editByTeammate("tags", [header, rowB]);
+    const { data: tagB } = await dataProvider.getOne("tags", { id: rowB[0] });
+
+    await dataProvider.update("tags", {
+      id: tagB.id,
+      data: { name: "b2" },
+      previousData: tagB,
+    });
+    await queue.flush();
+
+    expect(rowsOf(fake.read("tags")).map((tag) => tag.name)).toEqual(["b2"]);
+  });
+
+  it("leaves the columns added by users as they are when saving a record, e.g. formulas", async () => {
+    const { fake, queue, reload, dataProvider } = await setup();
+    const { data: tag } = await dataProvider.create("tags", {
+      data: { name: "vip", color: "#000" },
+    });
+    await queue.flush();
+    fake.editByTeammate("tags", [
+      ["id", "name", "color", "label"],
+      [tag.id, "vip", "#000", "VIP (1)"],
+    ]);
+    await reload();
+    // A formula result changes without the app reading it
+    fake.editByTeammate("tags", [
+      ["id", "name", "color", "label"],
+      [tag.id, "vip", "#000", "VIP (2)"],
+    ]);
+
+    await dataProvider.update("tags", {
+      id: tag.id,
+      data: { name: "gold" },
+      previousData: tag,
+    });
+    await queue.flush();
+
+    expect(fake.read("tags")).toEqual([
+      ["id", "name", "color", "label"],
+      [tag.id, "gold", "#000", "VIP (2)"],
+    ]);
+  });
+
+  it("saves again after a full read when a teammate moved the columns", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    const { data: tag } = await dataProvider.create("tags", {
+      data: { name: "vip", color: "#000" },
+    });
+    await queue.flush();
+    fake.editByTeammate("tags", [
+      ["color", "name", "id"],
+      ["#000", "vip", tag.id],
+    ]);
+
+    await dataProvider.update("tags", {
+      id: tag.id,
+      data: { name: "vip2" },
+      previousData: tag,
+    });
+    await queue.flush();
+
+    await vi.waitFor(() => expect(queue.getStatus()).toBe("saved"));
+    expect(fake.read("tags")).toEqual([
+      ["color", "name", "id"],
+      ["#000", "vip2", tag.id],
+    ]);
+  });
+
+  it("keeps saving the other tabs when the spreadsheet refuses one", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    const firstNames = () =>
+      rowsOf(fake.read("contacts")).map((contact) => contact.first_name);
+    fake.deleteTabByTeammate("tags");
+
+    await dataProvider.create("tags", { data: { name: "vip", color: "#000" } });
+    await dataProvider.create("contacts", {
+      data: { first_name: "Bob", tags: [] },
+    });
+    await queue.flush();
+
+    expect(firstNames()).toEqual(["Bob"]);
+    expect(queue.getStatus()).toBe("error");
+    expect(queue.hasPending()).toBe(true);
+
+    await dataProvider.create("contacts", {
+      data: { first_name: "Ann", tags: [] },
+    });
+    await queue.flush();
+
+    expect(firstNames()).toEqual(["Bob", "Ann"]);
+  });
+
+  it("saves the settings in the configuration tab", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    const { data: previousData } = await dataProvider.getOne("configuration", {
+      id: 1,
+    });
+
+    await dataProvider.update("configuration", {
+      id: 1,
+      data: { config: { ...previousData.config, title: "Acme Sales" } },
+      previousData,
+    });
+    await queue.flush();
+
+    expect(fake.read("configuration")).toContainEqual(["title", "Acme Sales"]);
+    expect(fake.read("configuration")).toContainEqual(["schema_version", 1]);
+  });
+
+  it("refuses a setting too large for a cell, and keeps saving the other changes", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    const { data: previousData } = await dataProvider.getOne("configuration", {
+      id: 1,
+    });
+
+    await expect(
+      dataProvider.update("configuration", {
+        id: 1,
+        data: {
+          config: {
+            ...previousData.config,
+            title: "x".repeat(MAX_CELL_LENGTH + 1),
+          },
+        },
+        previousData,
+      }),
+    ).rejects.toThrow("too large");
+    await dataProvider.create("tags", { data: { name: "vip", color: "#000" } });
+    await queue.flush();
+
+    expect(queue.getStatus()).toBe("saved");
+    expect(rowsOf(fake.read("tags")).map((tag) => tag.name)).toEqual(["vip"]);
+  });
+
+  it("downscales a logo too large for a spreadsheet cell", async () => {
+    const { fake, queue, dataProvider } = await setup();
+
+    await dataProvider.create("companies", {
+      data: { name: "Acme", logo: { src: noiseImage(800), title: "acme.png" } },
+    });
+    await queue.flush();
+
+    const [company] = rowsOf(fake.read("companies"));
+    expect(String(company.logo).length).toBeLessThanOrEqual(MAX_CELL_LENGTH);
+    const logo = JSON.parse(String(company.logo));
+    expect(logo.title).toBe("acme.png");
+    const image = new Image();
+    image.src = logo.src;
+    await image.decode();
+    expect(image.naturalWidth).toBeGreaterThan(0);
+  });
+
+  it("stores note attachments in the Attachments folder shared with the team", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    const rawFile = new File(["Total: $1,000"], "quote.pdf", {
+      type: "application/pdf",
+    });
+
+    await dataProvider.create("contact_notes", {
+      data: {
+        contact_id: 1,
+        text: "See the quote",
+        attachments: [{ rawFile, src: "blob:quote", title: "quote.pdf" }],
+      },
+    });
+    await queue.flush();
+
+    const [note] = rowsOf(fake.read("contact_notes"));
+    const [attachment] = JSON.parse(String(note.attachments));
+    expect(attachment).toEqual({
+      src: expect.stringMatching(/^https:\/\/drive\.google\.com\/file\/d\//),
+      title: "quote.pdf",
+      type: "application/pdf",
+    });
+    const fileId = /\/d\/([^/]+)/.exec(attachment.src)![1];
+    const { parents } = await fake.client.getFile(fileId, "parents");
+    const [, folderId] = fake
+      .read("configuration")
+      .find(([key]) => key === "attachments_folder_id")!;
+    expect(parents).toEqual([folderId]);
+    const content = await fake.readFile(fileId)?.text();
+    expect(content).toBe("Total: $1,000");
+  });
+
+  it("refuses an attachment larger than 5 MB, and saves nothing", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    const rawFile = new File(
+      [new Uint8Array(5 * 1024 * 1024 + 1)],
+      "demo.mp4",
+      {
+        type: "video/mp4",
+      },
+    );
+
+    await expect(
+      dataProvider.create("contact_notes", {
+        data: {
+          contact_id: 1,
+          text: "Demo",
+          attachments: [{ rawFile, src: "blob:demo", title: "demo.mp4" }],
+        },
+      }),
+    ).rejects.toThrow("demo.mp4 is larger than 5 MB");
+    await queue.flush();
+
+    expect(rowsOf(fake.read("contact_notes"))).toEqual([]);
+    expect(fake.countCalls("uploadFile")).toBe(0);
+  });
+});

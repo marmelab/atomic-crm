@@ -4,6 +4,7 @@ import { Pencil } from "lucide-react";
 import type { RaRecord } from "ra-core";
 import {
   LinkBase,
+  useCanAccess,
   useCreatePath,
   useGetRecordRepresentation,
   useGetResourceLabel,
@@ -66,6 +67,8 @@ export const EditButton = (props: EditButtonProps) => {
     },
     userText: labelProp,
   });
+  const { canAccess } = useCanAccess({ action: "edit", resource, record });
+  if (canAccess === false) return null;
   return (
     <LinkBase
       className={cn(buttonVariants({ variant: "outline" }))}
