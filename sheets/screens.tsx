@@ -1,3 +1,4 @@
+import { useTranslate } from "ra-core";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,32 +10,33 @@ import {
 } from "@/components/atomic-crm/root/defaultConfiguration";
 import type { GoogleClientConfig } from "@/components/atomic-crm/providers/googleSheets/clientConfig";
 
-// ponytail: these screens render before the CRM (and its i18n provider), so
-// their texts are English only. Translate them if the edition goes multilingual.
+// These screens render before the CRM, inside the I18nContextProvider of App.tsx
 
 /** Same split layout as the login page of the Supabase edition */
-export const GateLayout = ({ children }: { children: ReactNode }) => (
-  <div className="min-h-screen flex">
-    <div className="relative grid w-full lg:grid-cols-2">
-      <div className="relative hidden h-full flex-col bg-muted p-10 text-white dark:border-r lg:flex">
-        <div className="absolute inset-0 bg-zinc-900" />
-        <div className="relative z-20 flex items-center text-lg font-medium">
-          <img className="h-6 mr-2" src={defaultDarkModeLogo} alt="" />
-          {defaultTitle}
+export const GateLayout = ({ children }: { children: ReactNode }) => {
+  const translate = useTranslate();
+  return (
+    <div className="min-h-screen flex">
+      <div className="relative grid w-full lg:grid-cols-2">
+        <div className="relative hidden h-full flex-col bg-muted p-10 text-white dark:border-r lg:flex">
+          <div className="absolute inset-0 bg-zinc-900" />
+          <div className="relative z-20 flex items-center text-lg font-medium">
+            <img className="h-6 mr-2" src={defaultDarkModeLogo} alt="" />
+            {defaultTitle}
+          </div>
+          <p className="relative z-20 mt-auto text-sm text-zinc-400">
+            {translate("crm.google_sheets.tagline")}
+          </p>
         </div>
-        <p className="relative z-20 mt-auto text-sm text-zinc-400">
-          Your CRM lives in a Google spreadsheet of your own Drive. Your data
-          never goes through our servers.
-        </p>
-      </div>
-      <div className="flex flex-col justify-center w-full p-4 lg:p-8">
-        <div className="w-full space-y-6 lg:mx-auto lg:w-[380px]">
-          {children}
+        <div className="flex flex-col justify-center w-full p-4 lg:p-8">
+          <div className="w-full space-y-6 lg:mx-auto lg:w-[380px]">
+            {children}
+          </div>
         </div>
       </div>
     </div>
-  </div>
-);
+  );
+};
 
 export const LoadingScreen = ({ message }: { message: string }) => (
   <GateLayout>
@@ -58,22 +60,27 @@ const ClientInfo = ({
 }: {
   client: GoogleClientConfig;
   onChangeClient: () => void;
-}) => (
-  <p className="text-center text-sm text-muted-foreground">
-    {client.source === "custom" ? (
-      <>
-        Using your own Google project ({client.projectNumber}).{" "}
+}) => {
+  const translate = useTranslate();
+  return (
+    <p className="text-center text-sm text-muted-foreground">
+      {client.source === "custom" ? (
+        <>
+          {translate("crm.google_sheets.client.using_own_project", {
+            project_number: client.projectNumber,
+          })}{" "}
+          <button type="button" className="underline" onClick={onChangeClient}>
+            {translate("crm.google_sheets.client.change")}
+          </button>
+        </>
+      ) : (
         <button type="button" className="underline" onClick={onChangeClient}>
-          Change
+          {translate("crm.google_sheets.client.use_own_project")}
         </button>
-      </>
-    ) : (
-      <button type="button" className="underline" onClick={onChangeClient}>
-        Use your own Google project
-      </button>
-    )}
-  </p>
-);
+      )}
+    </p>
+  );
+};
 
 export const SignInScreen = ({
   client,
@@ -85,27 +92,32 @@ export const SignInScreen = ({
   onSignIn: () => void;
   onChangeClient: () => void;
   error?: string;
-}) => (
-  <GateLayout>
-    <div className="text-center space-y-2">
-      <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
-      <p className="text-sm text-muted-foreground">
-        Use your Google account. Atomic CRM only gets access to the files it
-        creates, or that you open with it.
-      </p>
-    </div>
-    <Button className="w-full" onClick={onSignIn}>
-      Sign in with Google
-    </Button>
-    <ErrorMessage>{error}</ErrorMessage>
-    <ClientInfo client={client} onChangeClient={onChangeClient} />
-  </GateLayout>
-);
+}) => {
+  const translate = useTranslate();
+  return (
+    <GateLayout>
+      <div className="text-center space-y-2">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {translate("crm.google_sheets.sign_in.title")}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          {translate("crm.google_sheets.sign_in.description")}
+        </p>
+      </div>
+      <Button className="w-full" onClick={onSignIn}>
+        {translate("crm.google_sheets.sign_in.button")}
+      </Button>
+      <ErrorMessage>{error}</ErrorMessage>
+      <ClientInfo client={client} onChangeClient={onChangeClient} />
+    </GateLayout>
+  );
+};
 
 const CLIENT_ID_PATTERN = /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/;
 const API_KEY_PATTERN = /^AIza[\w-]{35}$/;
 const PROJECT_NUMBER_PATTERN = /^\d+$/;
 
+/** Returns the message key of each invalid field */
 const validateClientConfig = (values: {
   clientId: string;
   apiKey: string;
@@ -113,13 +125,13 @@ const validateClientConfig = (values: {
 }) => ({
   clientId: CLIENT_ID_PATTERN.test(values.clientId)
     ? undefined
-    : "Expected something like 1234-abcd.apps.googleusercontent.com",
+    : "crm.google_sheets.client.invalid_client_id",
   apiKey: API_KEY_PATTERN.test(values.apiKey)
     ? undefined
-    : "Expected a key starting with AIza (39 characters)",
+    : "crm.google_sheets.client.invalid_api_key",
   projectNumber: PROJECT_NUMBER_PATTERN.test(values.projectNumber)
     ? undefined
-    : "Expected digits only (the project number, not the project id)",
+    : "crm.google_sheets.client.invalid_project_number",
 });
 
 /**
@@ -137,6 +149,7 @@ export const CustomClientForm = ({
   /** Undefined when there is no default client to go back to */
   onUseDefault?: () => void;
 }) => {
+  const translate = useTranslate();
   const [values, setValues] = useState({
     clientId: initialValues?.clientId ?? "",
     apiKey: initialValues?.apiKey ?? "",
@@ -145,9 +158,9 @@ export const CustomClientForm = ({
   const [submitted, setSubmitted] = useState(false);
   const errors = validateClientConfig(values);
   const fields = [
-    { name: "clientId", label: "OAuth client ID" },
-    { name: "apiKey", label: "API key" },
-    { name: "projectNumber", label: "Project number" },
+    { name: "clientId", label: "crm.google_sheets.client.client_id" },
+    { name: "apiKey", label: "crm.google_sheets.client.api_key" },
+    { name: "projectNumber", label: "crm.google_sheets.client.project_number" },
   ] as const;
 
   const handleSubmit = (event: FormEvent) => {
@@ -165,25 +178,24 @@ export const CustomClientForm = ({
     <GateLayout>
       <div className="text-center space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">
-          Use your own Google project
+          {translate("crm.google_sheets.client.use_own_project")}
         </h1>
         <p className="text-sm text-muted-foreground">
-          Your organization gets its own API quota, and can restrict sign-in to
-          its accounts.{" "}
+          {translate("crm.google_sheets.client.description")}{" "}
           <a
             className="underline"
             href="https://marmelab.com/atomic-crm/doc/developers/google-sheets-own-project/"
             target="_blank"
             rel="noreferrer"
           >
-            Setup guide
+            {translate("crm.google_sheets.client.setup_guide")}
           </a>
         </p>
       </div>
       <form className="space-y-4" onSubmit={handleSubmit} noValidate>
         {fields.map(({ name, label }) => (
           <div key={name} className="space-y-1">
-            <Label htmlFor={name}>{label}</Label>
+            <Label htmlFor={name}>{translate(label)}</Label>
             <Input
               id={name}
               value={values[name]}
@@ -192,15 +204,18 @@ export const CustomClientForm = ({
                 setValues({ ...values, [name]: event.target.value })
               }
             />
-            {submitted ? <ErrorMessage>{errors[name]}</ErrorMessage> : null}
+            {submitted && errors[name] ? (
+              <ErrorMessage>{translate(errors[name])}</ErrorMessage>
+            ) : null}
           </div>
         ))}
         <p className="text-xs text-muted-foreground">
-          The OAuth client must list {window.location.origin} in its authorized
-          JavaScript origins. These identifiers are public, not secrets.
+          {translate("crm.google_sheets.client.origin_hint", {
+            origin: window.location.origin,
+          })}
         </p>
         <Button type="submit" className="w-full">
-          Save and sign in
+          {translate("crm.google_sheets.client.save")}
         </Button>
         {onUseDefault ? (
           <Button
@@ -209,7 +224,7 @@ export const CustomClientForm = ({
             className="w-full"
             onClick={onUseDefault}
           >
-            Back to the default Google project
+            {translate("crm.google_sheets.client.use_default")}
           </Button>
         ) : null}
       </form>
@@ -230,37 +245,41 @@ export const InvitedClientScreen = ({
   client: Omit<GoogleClientConfig, "source">;
   onAccept: () => void;
   onDecline: () => void;
-}) => (
-  <GateLayout>
-    <div className="text-center space-y-2">
-      <h1 className="text-2xl font-semibold tracking-tight">
-        Use another Google project?
-      </h1>
-      <p className="text-sm text-muted-foreground">
-        This invitation link asks Atomic CRM to sign you in through the Google
-        project of the organization that sent it. That project gets access to
-        the CRM files you open with it. Only continue if you trust the person
-        who sent you the link.
-      </p>
-    </div>
-    <dl className="text-sm space-y-1">
-      <div>
-        <dt className="text-muted-foreground">Project number</dt>
-        <dd className="break-all">{client.projectNumber}</dd>
+}) => {
+  const translate = useTranslate();
+  return (
+    <GateLayout>
+      <div className="text-center space-y-2">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {translate("crm.google_sheets.invited_client.title")}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          {translate("crm.google_sheets.invited_client.description")}
+        </p>
       </div>
-      <div>
-        <dt className="text-muted-foreground">OAuth client ID</dt>
-        <dd className="break-all">{client.clientId}</dd>
-      </div>
-    </dl>
-    <Button className="w-full" onClick={onAccept}>
-      I trust the sender, use this project
-    </Button>
-    <Button variant="ghost" className="w-full" onClick={onDecline}>
-      Don't use it
-    </Button>
-  </GateLayout>
-);
+      <dl className="text-sm space-y-1">
+        <div>
+          <dt className="text-muted-foreground">
+            {translate("crm.google_sheets.client.project_number")}
+          </dt>
+          <dd className="break-all">{client.projectNumber}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">
+            {translate("crm.google_sheets.client.client_id")}
+          </dt>
+          <dd className="break-all">{client.clientId}</dd>
+        </div>
+      </dl>
+      <Button className="w-full" onClick={onAccept}>
+        {translate("crm.google_sheets.invited_client.accept")}
+      </Button>
+      <Button variant="ghost" className="w-full" onClick={onDecline}>
+        {translate("crm.google_sheets.invited_client.decline")}
+      </Button>
+    </GateLayout>
+  );
+};
 
 export const CrmChooser = ({
   invited,
@@ -278,20 +297,25 @@ export const CrmChooser = ({
   onOpen: () => void;
   onSignOut: () => void;
 }) => {
+  const translate = useTranslate();
   const [name, setName] = useState("Atomic CRM");
   return (
     <GateLayout>
       <div className="text-center space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">
-          {invited ? "Open the CRM shared with you" : "Choose your CRM"}
+          {translate(
+            invited
+              ? "crm.google_sheets.chooser.title_invited"
+              : "crm.google_sheets.chooser.title",
+          )}
         </h1>
         <p className="text-sm text-muted-foreground">
-          Each CRM is a spreadsheet in Google Drive.
+          {translate("crm.google_sheets.chooser.description")}
         </p>
       </div>
       {invited ? (
         <Button className="w-full" disabled={busy} onClick={onOpen}>
-          Open the shared CRM
+          {translate("crm.google_sheets.chooser.open_shared")}
         </Button>
       ) : null}
       <ErrorMessage>{error}</ErrorMessage>
@@ -303,7 +327,9 @@ export const CrmChooser = ({
           onCreate(name.trim() || "Atomic CRM");
         }}
       >
-        <Label htmlFor="crm-name">Create a new CRM</Label>
+        <Label htmlFor="crm-name">
+          {translate("crm.google_sheets.chooser.create_label")}
+        </Label>
         <div className="flex gap-2">
           <Input
             id="crm-name"
@@ -315,7 +341,7 @@ export const CrmChooser = ({
             variant={invited ? "outline" : "default"}
             disabled={busy}
           >
-            Create
+            {translate("crm.google_sheets.chooser.create")}
           </Button>
         </div>
       </form>
@@ -326,11 +352,11 @@ export const CrmChooser = ({
           disabled={busy}
           onClick={onOpen}
         >
-          Open an existing CRM
+          {translate("crm.google_sheets.chooser.open_existing")}
         </Button>
       )}
       <Button variant="ghost" className="w-full" onClick={onSignOut}>
-        Sign out
+        {translate("crm.google_sheets.sign_out")}
       </Button>
     </GateLayout>
   );
@@ -344,14 +370,17 @@ export const BlockedScreen = ({
   title: string;
   message: string;
   onSignOut: () => void;
-}) => (
-  <GateLayout>
-    <div className="text-center space-y-2">
-      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-      <p className="text-sm text-muted-foreground">{message}</p>
-    </div>
-    <Button variant="outline" className="w-full" onClick={onSignOut}>
-      Sign out
-    </Button>
-  </GateLayout>
-);
+}) => {
+  const translate = useTranslate();
+  return (
+    <GateLayout>
+      <div className="text-center space-y-2">
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <p className="text-sm text-muted-foreground">{message}</p>
+      </div>
+      <Button variant="outline" className="w-full" onClick={onSignOut}>
+        {translate("crm.google_sheets.sign_out")}
+      </Button>
+    </GateLayout>
+  );
+};

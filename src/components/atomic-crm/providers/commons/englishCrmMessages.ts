@@ -603,6 +603,77 @@ export const englishCrmMessages = {
       invalid_url: "Must be a valid URL",
       invalid_linkedin_url: "URL must be from linkedin.com",
     },
+    google_sheets: {
+      tagline:
+        "Your CRM lives in a Google spreadsheet of your own Drive. Your data never goes through our servers.",
+      sign_out: "Sign out",
+      loading: {
+        connecting: "Connecting to Google…",
+        signing_in: "Signing in…",
+        opening: "Opening your CRM…",
+      },
+      sign_in: {
+        title: "Sign in",
+        description:
+          "Use your Google account. Atomic CRM only gets access to the files it creates, or that you open with it.",
+        button: "Sign in with Google",
+        unreachable: "Could not reach Google: %{error}",
+        popup_closed:
+          'The Google window closed before you signed in. If it showed an error such as "origin_mismatch" or "invalid_client", check the OAuth client: %{origin} must be one of its authorized JavaScript origins.',
+        popup_failed_to_open:
+          "Your browser blocked the Google window. Allow pop-ups for this site, then try again.",
+        access_denied: "You declined to give access to Google Drive.",
+        missing_scopes:
+          "Atomic CRM needs access to its own files in your Google Drive. Sign in again and keep every permission ticked.",
+        profile_error: "Could not read your Google profile",
+      },
+      client: {
+        using_own_project: "Using your own Google project (%{project_number}).",
+        change: "Change",
+        use_own_project: "Use your own Google project",
+        description:
+          "Your organization gets its own API quota, and can restrict sign-in to its accounts.",
+        setup_guide: "Setup guide",
+        client_id: "OAuth client ID",
+        api_key: "API key",
+        project_number: "Project number",
+        invalid_client_id:
+          "Expected something like 1234-abcd.apps.googleusercontent.com",
+        invalid_api_key: "Expected a key starting with AIza (39 characters)",
+        invalid_project_number:
+          "Expected digits only (the project number, not the project id)",
+        origin_hint:
+          "The OAuth client must list %{origin} in its authorized JavaScript origins. These identifiers are public, not secrets.",
+        save: "Save and sign in",
+        use_default: "Back to the default Google project",
+      },
+      invited_client: {
+        title: "Use another Google project?",
+        description:
+          "This invitation link asks Atomic CRM to sign you in through the Google project of the organization that sent it. That project gets access to the CRM files you open with it. Only continue if you trust the person who sent you the link.",
+        accept: "I trust the sender, use this project",
+        decline: "Don't use it",
+      },
+      chooser: {
+        title: "Choose your CRM",
+        title_invited: "Open the CRM shared with you",
+        description: "Each CRM is a spreadsheet in Google Drive.",
+        open_shared: "Open the shared CRM",
+        create_label: "Create a new CRM",
+        create: "Create",
+        open_existing: "Open an existing CRM",
+        picker_title: "Open a CRM spreadsheet",
+        not_a_crm:
+          "This spreadsheet is not an Atomic CRM. Pick another one, or create a new CRM.",
+        no_access:
+          "This CRM can't be opened: it was deleted, or you no longer have access to it. Open it again.",
+      },
+      disabled: {
+        title: "Your account is disabled",
+        message:
+          "An administrator of this CRM disabled your account. Ask them to enable it again.",
+      },
+    },
   },
 } as const;
 

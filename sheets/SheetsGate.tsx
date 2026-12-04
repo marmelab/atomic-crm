@@ -1,4 +1,8 @@
-import { localStorageStore } from "ra-core";
+import {
+  localStorageStore,
+  useTranslate,
+  type TranslateFunction,
+} from "ra-core";
 import { ArrowLeftRight, Share2 } from "lucide-react";
 import {
   useEffect,
@@ -138,6 +142,7 @@ const SessionGate = ({
   client: GoogleClientConfig;
   onChangeClient: () => void;
 }) => {
+  const translate = useTranslate();
   const [session, setSession] = useState<GoogleSession>();
   const [error, setError] = useState<string>();
   const wasSignedIn = useRef(false);
@@ -169,10 +174,12 @@ const SessionGate = ({
         client={client}
         onSignIn={() => window.location.reload()}
         onChangeClient={onChangeClient}
-        error={`Could not reach Google: ${error}`}
+        error={translate("crm.google_sheets.sign_in.unreachable", { error })}
       />
     ) : (
-      <LoadingScreen message="Connecting to Google…" />
+      <LoadingScreen
+        message={translate("crm.google_sheets.loading.connecting")}
+      />
     );
   }
   if (state.accessToken) wasSignedIn.current = true;
@@ -187,7 +194,7 @@ const SessionGate = ({
         onSignIn={() =>
           session.signIn().then(
             () => setError(undefined),
-            (reason: Error) => setError(signInErrorMessage(reason)),
+            (reason: Error) => setError(signInErrorMessage(reason, translate)),
           )
         }
         onChangeClient={onChangeClient}
@@ -198,25 +205,29 @@ const SessionGate = ({
   return <CrmGate session={session} client={client} />;
 };
 
-const signInErrorMessage = (error: Error) => {
+const signInErrorMessage = (error: Error, translate: TranslateFunction) => {
   if (!(error instanceof GoogleSignInError)) return error.message;
   switch (error.type) {
     case "popup_closed":
-      return `The Google window closed before you signed in. If it showed an error such as "origin_mismatch" or "invalid_client", check the OAuth client: ${window.location.origin} must be one of its authorized JavaScript origins.`;
+      return translate("crm.google_sheets.sign_in.popup_closed", {
+        origin: window.location.origin,
+      });
     case "popup_failed_to_open":
-      return "Your browser blocked the Google window. Allow pop-ups for this site, then try again.";
     case "access_denied":
-      return "You declined to give access to Google Drive.";
     case "missing_scopes":
-      return `${error.message} Sign in again and keep every permission ticked.`;
+      return translate(`crm.google_sheets.sign_in.${error.type}`);
     default:
       return error.message;
   }
 };
 
-const openErrorMessage = (error: unknown, invited: boolean) => {
+const openErrorMessage = (
+  error: unknown,
+  invited: boolean,
+  translate: TranslateFunction,
+) => {
   if (error instanceof NotACrmSpreadsheetError) {
-    return "This spreadsheet is not an Atomic CRM. Pick another one, or create a new CRM.";
+    return translate("crm.google_sheets.chooser.not_a_crm");
   }
   if (
     error instanceof GoogleApiError &&
@@ -225,7 +236,7 @@ const openErrorMessage = (error: unknown, invited: boolean) => {
     // With the drive.file scope, a CRM shared by a teammate must be picked once
     return invited
       ? undefined
-      : "This CRM can't be opened: it was deleted, or you no longer have access to it. Open it again.";
+      : translate("crm.google_sheets.chooser.no_access");
   }
   return error instanceof Error ? error.message : String(error);
 };
@@ -237,6 +248,7 @@ const CrmGate = ({
   session: GoogleSession;
   client: GoogleClientConfig;
 }) => {
+  const translate = useTranslate();
   const [profile, setProfile] = useState<GoogleProfile>();
   // undefined: not known yet, null: none, the user chooses
   const [selection, setSelection] = useState<{ id: string } | null>();
@@ -297,7 +309,9 @@ const CrmGate = ({
       })
       .catch((reason) => {
         if (cancelled) return;
-        setError(openErrorMessage(reason, selection.id === invitedId));
+        setError(
+          openErrorMessage(reason, selection.id === invitedId, translate),
+        );
         forgetLastSpreadsheetId(client.clientId, profile.sub);
         setSelection(null);
       })
@@ -322,16 +336,20 @@ const CrmGate = ({
   if (!profile) {
     return error ? (
       <BlockedScreen
-        title="Could not read your Google profile"
+        title={translate("crm.google_sheets.sign_in.profile_error")}
         message={error}
         onSignOut={session.signOut}
       />
     ) : (
-      <LoadingScreen message="Signing in…" />
+      <LoadingScreen
+        message={translate("crm.google_sheets.loading.signing_in")}
+      />
     );
   }
   if (selection === undefined || (selection && !crm)) {
-    return <LoadingScreen message="Opening your CRM…" />;
+    return (
+      <LoadingScreen message={translate("crm.google_sheets.loading.opening")} />
+    );
   }
   if (!crm || !store) {
     return (
@@ -361,7 +379,7 @@ const CrmGate = ({
           const picked = await pickSpreadsheet({
             accessToken: session.getToken()!,
             client,
-            title: "Open a CRM spreadsheet",
+            title: translate("crm.google_sheets.chooser.picker_title"),
             fileId: invitedId,
           }).catch((reason: Error) => setError(reason.message));
           if (picked) setSelection({ id: picked.id });
@@ -372,8 +390,8 @@ const CrmGate = ({
   if (crm.sale?.disabled) {
     return (
       <BlockedScreen
-        title="Your account is disabled"
-        message="An administrator of this CRM disabled your account. Ask them to enable it again."
+        title={translate("crm.google_sheets.disabled.title")}
+        message={translate("crm.google_sheets.disabled.message")}
         onSignOut={session.signOut}
       />
     );
