@@ -56,6 +56,27 @@ describe("fakerest dataProvider", () => {
     expect(deals.map((deal) => deal.contact_ids)).toEqual([[1], [1]]);
   });
 
+  it("creates and deletes a deal without a company, leaving the companies' deal counts as they were", async () => {
+    const dataProvider = createDataProvider({
+      db: {
+        companies: [{ id: 1, name: "Acme", nb_deals: 1 }],
+        deals: [{ id: 1, name: "Acme deal", company_id: 1, contact_ids: [] }],
+      } as unknown as Db,
+      latency: 0,
+      silent: true,
+    });
+
+    const { data: deal } = await dataProvider.create("deals", {
+      data: { name: "Solo deal", company_id: null, contact_ids: [] },
+    });
+    await dataProvider.delete("deals", { id: deal.id, previousData: deal });
+
+    const { data: company } = await dataProvider.getOne("companies", {
+      id: 1,
+    });
+    expect(company.nb_deals).toBe(1);
+  });
+
   it("ignores unknown ids when getting many tags", async () => {
     const dataProvider = createDataProvider({
       db: { tags: [{ id: 2, name: "lead", color: "#000" }] } as unknown as Db,
