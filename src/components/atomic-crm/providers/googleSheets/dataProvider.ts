@@ -28,11 +28,14 @@ export const READ_ONLY_MESSAGE =
 // IDs are numbers so that the app behaves as with the Supabase backend.
 // max(id) + 1 alone would give the same id to records created at the same
 // time by two teammates (or two tabs), so new ids are based on the time, plus
-// a random part. They stay below 15 digits, the precision of a spreadsheet.
+// a random part. An import takes a run of consecutive ids from there: the
+// random part is large so that a teammate's id rarely falls in that run.
+// Ids stay below 15 digits, the precision of a spreadsheet, until 2057.
 const ID_EPOCH_SECONDS = Date.UTC(2026, 0, 1) / 1000;
+const ID_RANDOM_RANGE = 1_000_000;
 const timeBasedId = () =>
-  (Math.floor(Date.now() / 1000) - ID_EPOCH_SECONDS) * 1000 +
-  Math.floor(Math.random() * 1000);
+  (Math.floor(Date.now() / 1000) - ID_EPOCH_SECONDS) * ID_RANDOM_RANGE +
+  Math.floor(Math.random() * ID_RANDOM_RANGE);
 
 type Data = Snapshot["data"];
 
