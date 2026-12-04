@@ -47,6 +47,8 @@ const renderGate = () =>
 describe("CrmGate", () => {
   beforeEach(() => {
     stubGoogleIdentityServices();
+    // Only the calls of the current test
+    vi.mocked(openCrm).mockClear();
   });
 
   afterEach(() => {
@@ -64,21 +66,22 @@ describe("CrmGate", () => {
     await expect
       .element(screen.getByRole("button", { name: "Open the shared CRM" }))
       .toBeVisible();
+    // The link may also point to a CRM that is gone
+    await expect
+      .element(screen.getByRole("button", { name: "Open an existing CRM" }))
+      .toBeVisible();
     await expect
       .element(screen.getByText("This CRM can't be opened", { exact: false }))
       .not.toBeInTheDocument();
   });
 
-  it("still lets the user open another CRM when the CRM of an invitation link isn't one", async () => {
+  it("drops an invitation link to a spreadsheet that isn't a CRM, so the next visit reopens the last CRM", async () => {
+    setLastSpreadsheetId(client.clientId, ANN.sub, "acme-sheet");
     window.history.replaceState(null, "", "?sheet=budget-sheet");
     consumeInvitation();
     vi.mocked(openCrm).mockRejectedValue(new NotACrmSpreadsheetError());
 
     const screen = await renderGate();
-
-    await expect
-      .element(screen.getByRole("button", { name: "Open an existing CRM" }))
-      .toBeVisible();
     await expect
       .element(
         screen.getByText("This spreadsheet is not an Atomic CRM", {
@@ -86,6 +89,14 @@ describe("CrmGate", () => {
         }),
       )
       .toBeVisible();
+    await screen.unmount();
+    await renderGate();
+
+    await vi.waitFor(() =>
+      expect(openCrm).toHaveBeenLastCalledWith(
+        expect.objectContaining({ spreadsheetId: "acme-sheet" }),
+      ),
+    );
   });
 
   it("goes back to the CRM chooser when the last CRM can't be opened, and says why", async () => {
@@ -124,7 +135,7 @@ describe("CrmGate", () => {
 
     await renderGate();
     await vi.waitFor(() => expect(openCrm).toHaveBeenCalled());
-    vi.mocked(openCrm).mock.calls[0][0].signOut();
+    vi.mocked(openCrm).mock.lastCall![0].signOut();
 
     expect(getLastSpreadsheetId(client.clientId, ANN.sub)).toBeNull();
   });

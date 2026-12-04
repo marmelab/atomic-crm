@@ -105,6 +105,9 @@ export const CrmGate = ({
         );
         if (selection.id !== invitedId) {
           forgetLastSpreadsheetId(client.clientId, profile.sub);
+        } else if (reason instanceof NotACrmSpreadsheetError) {
+          // The Picker can't fix it: the next visit reopens the last CRM
+          clearInvitedSpreadsheetId();
         }
         setSelection(null);
       })
