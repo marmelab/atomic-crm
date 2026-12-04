@@ -195,21 +195,6 @@ export const createFakeSheetsClient = ({
       });
       return { id, webViewLink: `https://drive.google.com/file/d/${id}/view` };
     },
-    updateFileContent: async (fileId, content) => {
-      log("updateFileContent");
-      files.set(fileId, { ...files.get(fileId)!, content });
-      return { id: fileId };
-    },
-    downloadFile: async (fileId) => {
-      log("downloadFile");
-      const file = files.get(fileId);
-      if (!file?.content) throw new GoogleApiError("File not found", 404);
-      return file.content;
-    },
-    findAppDataFile: async (name) => {
-      log("findAppDataFile");
-      return [...files].find(([, file]) => file.name === name)?.[0];
-    },
   };
 
   return {
@@ -217,6 +202,8 @@ export const createFakeSheetsClient = ({
     calls,
     /** The rows of a tab, as the Sheets API would return them */
     read: (title: string) => trimmed(getTab(title).rows),
+    /** The content of an uploaded file */
+    readFile: (fileId: string) => files.get(fileId)?.content,
     /** Simulates an edit by a teammate, or directly in the spreadsheet */
     editByTeammate: (title: string, rows: CellValue[][]) => {
       getTab(title).rows = rows.map((row) => [...row]);

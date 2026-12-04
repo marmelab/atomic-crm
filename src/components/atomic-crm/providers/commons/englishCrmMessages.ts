@@ -675,9 +675,6 @@ export const englishCrmMessages = {
         message:
           "An administrator of this CRM disabled your account. Ask them to enable it again.",
       },
-      switch_crm: "Switch CRM",
-      switch_with_unsaved_changes:
-        "Some changes are not saved yet. Switch anyway?",
       sign_out_with_unsaved_changes:
         "Some changes are not saved yet, and signing out drops them. Sign out anyway?",
       share: {

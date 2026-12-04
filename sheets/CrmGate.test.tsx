@@ -4,25 +4,26 @@ import { render } from "vitest-browser-react";
 import type { GoogleClientConfig } from "@/components/atomic-crm/providers/googleSheets/clientConfig";
 import { consumeInvitation } from "@/components/atomic-crm/providers/googleSheets/clientConfig";
 import type { GoogleSession } from "@/components/atomic-crm/providers/googleSheets/googleSession";
-import { getLastSpreadsheetId } from "@/components/atomic-crm/providers/googleSheets/lastSpreadsheet";
-import { openCrm } from "@/components/atomic-crm/providers/googleSheets/openCrm";
+import {
+  getLastSpreadsheetId,
+  setLastSpreadsheetId,
+} from "@/components/atomic-crm/providers/googleSheets/lastSpreadsheet";
+import {
+  openCrm,
+  type OpenedCrm,
+} from "@/components/atomic-crm/providers/googleSheets/openCrm";
 import { GoogleApiError } from "@/components/atomic-crm/providers/googleSheets/sheetsClient";
 import { NotACrmSpreadsheetError } from "@/components/atomic-crm/providers/googleSheets/spreadsheet";
 import { testI18nProvider } from "@/components/atomic-crm/providers/commons/i18nProvider";
-import { stubGoogleIdentityServices } from "@/test/fakeGoogleIdentityServices";
+import {
+  ANN,
+  stubGoogleIdentityServices,
+} from "@/test/fakeGoogleIdentityServices";
 import { CrmGate } from "./CrmGate";
 
 vi.mock("@/components/atomic-crm/providers/googleSheets/openCrm", () => ({
   openCrm: vi.fn(),
 }));
-vi.mock(
-  "@/components/atomic-crm/providers/googleSheets/lastSpreadsheet",
-  () => ({
-    getLastSpreadsheetId: vi.fn(),
-    setLastSpreadsheetId: vi.fn(),
-    forgetLastSpreadsheetId: vi.fn(),
-  }),
-);
 
 const client: GoogleClientConfig = {
   clientId: "1-test.apps.googleusercontent.com",
@@ -46,7 +47,6 @@ const renderGate = () =>
 describe("CrmGate", () => {
   beforeEach(() => {
     stubGoogleIdentityServices();
-    vi.mocked(getLastSpreadsheetId).mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -89,7 +89,7 @@ describe("CrmGate", () => {
   });
 
   it("goes back to the CRM chooser when the last CRM can't be opened, and says why", async () => {
-    vi.mocked(getLastSpreadsheetId).mockResolvedValue("deleted-sheet");
+    setLastSpreadsheetId(client.clientId, ANN.sub, "deleted-sheet");
     vi.mocked(openCrm).mockRejectedValue(new GoogleApiError("Not found", 404));
 
     const screen = await renderGate();
@@ -103,7 +103,7 @@ describe("CrmGate", () => {
   });
 
   it("explains that the picked spreadsheet is not a CRM", async () => {
-    vi.mocked(getLastSpreadsheetId).mockResolvedValue("budget-sheet");
+    setLastSpreadsheetId(client.clientId, ANN.sub, "budget-sheet");
     vi.mocked(openCrm).mockRejectedValue(new NotACrmSpreadsheetError());
 
     const screen = await renderGate();
@@ -115,5 +115,31 @@ describe("CrmGate", () => {
         }),
       )
       .toBeVisible();
+  });
+
+  it("lets the user choose their CRM at the next sign-in after signing out", async () => {
+    setLastSpreadsheetId(client.clientId, ANN.sub, "acme-sheet");
+    // Stays open: the sign-out comes from the CRM's user menu
+    vi.mocked(openCrm).mockReturnValue(new Promise(() => {}));
+
+    await renderGate();
+    await vi.waitFor(() => expect(openCrm).toHaveBeenCalled());
+    vi.mocked(openCrm).mock.calls[0][0].signOut();
+
+    expect(getLastSpreadsheetId(client.clientId, ANN.sub)).toBeNull();
+  });
+
+  it("lets a disabled member choose another CRM after signing out", async () => {
+    setLastSpreadsheetId(client.clientId, ANN.sub, "acme-sheet");
+    vi.mocked(openCrm).mockResolvedValue({
+      spreadsheetId: "acme-sheet",
+      sale: { disabled: true },
+      dispose: () => {},
+    } as unknown as OpenedCrm);
+
+    const screen = await renderGate();
+    await screen.getByRole("button", { name: "Sign out" }).click();
+
+    expect(getLastSpreadsheetId(client.clientId, ANN.sub)).toBeNull();
   });
 });

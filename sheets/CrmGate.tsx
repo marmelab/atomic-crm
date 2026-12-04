@@ -67,15 +67,9 @@ export const CrmGate = ({
   // Which CRM: the one of an invitation, else the last one used
   useEffect(() => {
     if (!profile || selection !== undefined) return;
-    if (invitedId) {
-      setSelection({ id: invitedId });
-      return;
-    }
-    getLastSpreadsheetId(sheetsClient, client.clientId, profile.sub).then(
-      (id) => setSelection(id ? { id } : null),
-      () => setSelection(null),
-    );
-  }, [profile, selection, invitedId, sheetsClient, client.clientId]);
+    const id = invitedId ?? getLastSpreadsheetId(client.clientId, profile.sub);
+    setSelection(id ? { id } : null);
+  }, [profile, selection, invitedId, client.clientId]);
 
   useEffect(() => {
     if (!profile || !selection) return;
@@ -86,7 +80,11 @@ export const CrmGate = ({
       session,
       profile,
       spreadsheetId: selection.id,
-      signOut: session.signOut,
+      // An explicit sign-out lets the user choose their CRM at the next sign-in
+      signOut: () => {
+        forgetLastSpreadsheetId(client.clientId, profile.sub);
+        session.signOut();
+      },
       confirmSignOut: () =>
         window.confirm(
           translate("crm.google_sheets.sign_out_with_unsaved_changes"),
@@ -98,14 +96,7 @@ export const CrmGate = ({
         setCrm(result);
         setError(undefined);
         clearInvitedSpreadsheetId();
-        setLastSpreadsheetId(
-          sheetsClient,
-          client.clientId,
-          profile.sub,
-          selection.id,
-        ).catch((reason) =>
-          console.warn("[Google Sheets] Could not save the last CRM", reason),
-        );
+        setLastSpreadsheetId(client.clientId, profile.sub, selection.id);
       })
       .catch((reason) => {
         if (cancelled) return;
@@ -192,7 +183,10 @@ export const CrmGate = ({
       <BlockedScreen
         title={translate("crm.google_sheets.disabled.title")}
         message={translate("crm.google_sheets.disabled.message")}
-        onSignOut={session.signOut}
+        onSignOut={() => {
+          forgetLastSpreadsheetId(client.clientId, profile.sub);
+          session.signOut();
+        }}
       />
     );
   }
@@ -203,10 +197,6 @@ export const CrmGate = ({
       session={session}
       client={client}
       profile={profile}
-      onSwitch={() => {
-        forgetLastSpreadsheetId(client.clientId, profile.sub);
-        setSelection(null);
-      }}
     />
   );
 };

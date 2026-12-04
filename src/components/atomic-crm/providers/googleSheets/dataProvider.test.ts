@@ -543,7 +543,7 @@ describe("Google Sheets dataProvider", () => {
       .read("configuration")
       .find(([key]) => key === "attachments_folder_id")!;
     expect(parents).toEqual([folderId]);
-    const content = await (await fake.client.downloadFile(fileId)).text();
+    const content = await fake.readFile(fileId)?.text();
     expect(content).toBe("Total: $1,000");
   });
 

@@ -220,24 +220,6 @@ export const createSheetsClient = (getToken: () => string | undefined) => {
         `${DRIVE_UPLOAD}?uploadType=multipart&fields=id,webViewLink`,
         { method: "POST", body: multipart(metadata, content) },
       ),
-
-    updateFileContent: (fileId: string, content: Blob) =>
-      json<DriveFileMetadata>(
-        `${DRIVE_UPLOAD}/${fileId}?uploadType=media&fields=id`,
-        { method: "PATCH", body: content },
-      ),
-
-    downloadFile: async (fileId: string): Promise<Blob> =>
-      (await request(`${DRIVE}/${fileId}?alt=media`)).blob(),
-
-    /** Files of the hidden app data folder, which only this app can read */
-    findAppDataFile: async (name: string): Promise<string | undefined> => {
-      const q = encodeURIComponent(`name = '${name}'`);
-      const { files = [] } = await json<{ files?: { id: string }[] }>(
-        `${DRIVE}?spaces=appDataFolder&q=${q}&fields=files(id)`,
-      );
-      return files[0]?.id;
-    },
   };
 };
 

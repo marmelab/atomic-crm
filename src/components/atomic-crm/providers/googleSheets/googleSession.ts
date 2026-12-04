@@ -4,17 +4,9 @@ import type { GoogleClientConfig } from "./clientConfig";
 const GIS_URL = "https://accounts.google.com/gsi/client";
 
 export const DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file";
-export const DRIVE_APPDATA_SCOPE =
-  "https://www.googleapis.com/auth/drive.appdata";
 // Non-sensitive scopes only: access to the files this app created or the user
-// opened with it, plus the app's hidden settings folder. Never the whole Drive.
-const SCOPES = [
-  DRIVE_FILE_SCOPE,
-  DRIVE_APPDATA_SCOPE,
-  "openid",
-  "email",
-  "profile",
-].join(" ");
+// opened with it. Never the whole Drive.
+const SCOPES = [DRIVE_FILE_SCOPE, "openid", "email", "profile"].join(" ");
 
 /** How long before expiry the user is asked to stay signed in */
 export const EXPIRY_WARNING_MS = 5 * 60 * 1000;
@@ -211,11 +203,7 @@ export const createGoogleSession = async (client: GoogleClientConfig) => {
         return;
       }
       if (
-        !google.accounts.oauth2.hasGrantedAllScopes(
-          response,
-          DRIVE_FILE_SCOPE,
-          DRIVE_APPDATA_SCOPE,
-        )
+        !google.accounts.oauth2.hasGrantedAllScopes(response, DRIVE_FILE_SCOPE)
       ) {
         request?.reject(new GoogleSignInError("missing_scopes"));
         return;

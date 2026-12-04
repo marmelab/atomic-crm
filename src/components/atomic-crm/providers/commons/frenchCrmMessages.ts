@@ -687,9 +687,6 @@ export const frenchCrmMessages = {
         message:
           "Un administrateur de ce CRM a désactivé votre compte. Demandez-lui de le réactiver.",
       },
-      switch_crm: "Changer de CRM",
-      switch_with_unsaved_changes:
-        "Certaines modifications ne sont pas encore enregistrées. Changer quand même ?",
       sign_out_with_unsaved_changes:
         "Certaines modifications ne sont pas encore enregistrées, et la déconnexion les supprime. Se déconnecter quand même ?",
       share: {
