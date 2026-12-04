@@ -29,7 +29,10 @@ describe("serialization", () => {
     const allHeaders = [...headers, "company_id", "email_jsonb", "avatar"];
 
     const row = serializeRow("contacts", allHeaders, contact);
-    const { records } = parseTab("contacts", [allHeaders, row]);
+    const { records } = parseTab("contacts", [
+      allHeaders,
+      row.map((cell) => cell ?? ""),
+    ]);
 
     expect(records[0]).toMatchObject(contact);
   });
@@ -43,13 +46,16 @@ describe("serialization", () => {
     expect(records).toEqual([{ id: 7, name: "vip", color: "#fff" }]);
   });
 
-  it("keeps a column added by a user when writing a row back", () => {
-    const headers = ["id", "name", "My notes", "color"];
-    const { records } = parseTab("tags", [headers, [7, "vip", "keep me", ""]]);
+  it("leaves the columns added by users out of the rows it writes", () => {
+    const headers = ["id", "name", "My notes", "", "color"];
+    const { records } = parseTab("tags", [
+      headers,
+      [7, "vip", "keep me", "me too", ""],
+    ]);
 
     const row = serializeRow("tags", headers, { ...records[0], name: "VIP" });
 
-    expect(row).toEqual([7, "VIP", "keep me", ""]);
+    expect(row).toEqual([7, "VIP", null, null, ""]);
   });
 
   it("reads a cell broken by a manual edit as empty, without failing", () => {

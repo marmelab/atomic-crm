@@ -56,10 +56,12 @@ export const isPermissionError = (error: unknown): boolean =>
 
 export type CellValue = string | number | boolean;
 export type Row = CellValue[];
+/** A row to write: the API leaves the null cells as they are */
+export type RowUpdate = (CellValue | null)[];
 
-export interface ValueRange {
+export interface ValueRange<R = Row> {
   range: string;
-  values?: Row[];
+  values?: R[];
 }
 
 export interface DriveFileMetadata {
@@ -160,7 +162,7 @@ export const createSheetsClient = (getToken: () => string | undefined) => {
      * Writes cells as they are: RAW, so a value like "=IMPORTXML(...)" stays a
      * string and is never evaluated as a formula.
      */
-    batchUpdateValues: (spreadsheetId: string, data: ValueRange[]) =>
+    batchUpdateValues: (spreadsheetId: string, data: ValueRange<RowUpdate>[]) =>
       post(`${SHEETS}/${spreadsheetId}/values:batchUpdate`, {
         valueInputOption: "RAW",
         data,
@@ -174,7 +176,7 @@ export const createSheetsClient = (getToken: () => string | undefined) => {
     append: async (
       spreadsheetId: string,
       tab: string,
-      values: Row[],
+      values: RowUpdate[],
     ): Promise<string> => {
       const range = encodeURIComponent(`'${tab}'!A:A`);
       const { updates } = await post<{ updates: { updatedRange: string } }>(

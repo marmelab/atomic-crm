@@ -9,7 +9,7 @@ import {
   type FieldType,
   type TabName,
 } from "./schema";
-import type { CellValue, Row } from "./sheetsClient";
+import type { CellValue, Row, RowUpdate } from "./sheetsClient";
 
 /** Google Sheets refuses cells longer than this */
 export const MAX_CELL_LENGTH = 50_000;
@@ -72,11 +72,7 @@ export const parseCell = (
   }
 };
 
-/** Writes a cell. An unknown column (added by a user) is written back as it was read. */
-export const serializeCell = (
-  value: unknown,
-  type: FieldType | undefined,
-): CellValue => {
+export const serializeCell = (value: unknown, type: FieldType): CellValue => {
   if (value === null || value === undefined) return "";
   let cell: CellValue;
   if (type === "json" || type === "array") {
@@ -138,15 +134,20 @@ export const parseTab = (tab: TabName, rows: Row[] = []): ParsedTab => {
   return { headers, records, rowById };
 };
 
+/**
+ * Writes a row. The columns the app doesn't know (added by users, maybe holding
+ * formulas) are null, so the spreadsheet keeps what they hold.
+ */
 export const serializeRow = (
   tab: TabName,
   headers: string[],
   record: Record<string, unknown>,
-): Row => {
+): RowUpdate => {
   const fields: Record<string, FieldType | undefined> = TABS[tab];
-  return headers.map((header) =>
-    header ? serializeCell(record[header], fields[header]) : "",
-  );
+  return headers.map((header) => {
+    const type = fields[header];
+    return type ? serializeCell(record[header], type) : null;
+  });
 };
 
 export interface SpreadsheetMeta {

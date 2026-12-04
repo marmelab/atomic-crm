@@ -17,7 +17,7 @@ import {
   serializeRow,
   type SpreadsheetMeta,
 } from "./serialization";
-import type { Row, SheetProperties, SheetsClient } from "./sheetsClient";
+import type { RowUpdate, SheetProperties, SheetsClient } from "./sheetsClient";
 
 export class NotACrmSpreadsheetError extends Error {
   constructor() {
@@ -181,7 +181,7 @@ const headerRow = (fields: string[]) => ({
   values: fields.map((field) => ({ userEnteredValue: { stringValue: field } })),
 });
 
-const toRowData = (rows: Row[]) =>
+const toRowData = (rows: RowUpdate[]) =>
   rows.map((row) => ({
     values: row.map((cell) => ({
       userEnteredValue:
@@ -189,7 +189,7 @@ const toRowData = (rows: Row[]) =>
           ? { numberValue: cell }
           : typeof cell === "boolean"
             ? { boolValue: cell }
-            : { stringValue: cell },
+            : { stringValue: cell ?? "" },
     })),
   }));
 

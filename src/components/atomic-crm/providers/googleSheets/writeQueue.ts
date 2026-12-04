@@ -13,7 +13,7 @@ import {
   isAuthError,
   isPermissionError,
   isRetryable,
-  type Row,
+  type RowUpdate,
   type SheetsClient,
   type ValueRange,
 } from "./sheetsClient";
@@ -290,8 +290,11 @@ export const createWriteQueue = ({
         changes.flatMap((change) => ("tab" in change ? [change.tab] : [])),
       ),
     ]);
-    const updates: ValueRange[] = [];
-    const creates = new Map<TabName, { ids: Identifier[]; rows: Row[] }>();
+    const updates: ValueRange<RowUpdate>[] = [];
+    const creates = new Map<
+      TabName,
+      { ids: Identifier[]; rows: RowUpdate[] }
+    >();
     const deletedIds: { tab: TabName; id: Identifier }[] = [];
 
     changes.forEach((change) => {
@@ -454,7 +457,10 @@ const groupByTab = (changes: Change[]): Change[][] => {
 };
 
 /** Splits a list so that each request stays under the size advised by Google */
-const chunkBySize = <T>(items: T[], getRows: (item: T) => Row[]): T[][] => {
+const chunkBySize = <T>(
+  items: T[],
+  getRows: (item: T) => RowUpdate[],
+): T[][] => {
   const chunks: T[][] = [];
   let chunk: T[] = [];
   let size = 0;

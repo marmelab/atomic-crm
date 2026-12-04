@@ -376,6 +376,36 @@ describe("Google Sheets dataProvider", () => {
     expect(rowsOf(fake.read("tags")).map((tag) => tag.name)).toEqual(["b2"]);
   });
 
+  it("leaves the columns added by users as they are when saving a record, e.g. formulas", async () => {
+    const { fake, queue, reload, dataProvider } = await setup();
+    const { data: tag } = await dataProvider.create("tags", {
+      data: { name: "vip", color: "#000" },
+    });
+    await queue.flush();
+    fake.editByTeammate("tags", [
+      ["id", "name", "color", "label"],
+      [tag.id, "vip", "#000", "VIP (1)"],
+    ]);
+    await reload();
+    // A formula result changes without the app reading it
+    fake.editByTeammate("tags", [
+      ["id", "name", "color", "label"],
+      [tag.id, "vip", "#000", "VIP (2)"],
+    ]);
+
+    await dataProvider.update("tags", {
+      id: tag.id,
+      data: { name: "gold" },
+      previousData: tag,
+    });
+    await queue.flush();
+
+    expect(fake.read("tags")).toEqual([
+      ["id", "name", "color", "label"],
+      [tag.id, "gold", "#000", "VIP (2)"],
+    ]);
+  });
+
   it("saves again after a full read when a teammate moved the columns", async () => {
     const { fake, queue, dataProvider } = await setup();
     const { data: tag } = await dataProvider.create("tags", {

@@ -2,13 +2,15 @@ import {
   GoogleApiError,
   type CellValue,
   type Row,
+  type RowUpdate,
   type SheetsClient,
 } from "@/components/atomic-crm/providers/googleSheets/sheetsClient";
 
 /**
  * In-memory fake of the Google Sheets and Drive APIs used by the Google Sheets
  * edition, for tests. It mimics what the code relies on: trailing empty cells
- * and rows are omitted on read, append inserts rows after the last block of
+ * and rows are omitted on read, null cells are left as they are on write,
+ * append inserts rows after the last block of
  * rows with a value in column A (as Sheets does for the range A:A), the Drive
  * version increases on every change, and every call is logged in `calls`.
  */
@@ -69,13 +71,13 @@ export const createFakeSheetsClient = ({
     title: string,
     startRow: number,
     startColumn: number,
-    values: Row[],
+    values: RowUpdate[],
   ) => {
     const { rows } = getTab(title);
     values.forEach((row, rowOffset) => {
       const target = (rows[startRow + rowOffset] ??= []);
       row.forEach((cell, columnOffset) => {
-        target[startColumn + columnOffset] = cell;
+        if (cell !== null) target[startColumn + columnOffset] = cell;
       });
     });
     for (let index = 0; index < rows.length; index++) rows[index] ??= [];
@@ -113,7 +115,11 @@ export const createFakeSheetsClient = ({
         if (touchesColumnA) start = index + 1;
       });
       // INSERT_ROWS: the rows below move down
-      rows.splice(start, 0, ...values.map((row) => [...row]));
+      rows.splice(
+        start,
+        0,
+        ...values.map((row) => row.map((cell) => cell ?? "")),
+      );
       changed();
       const width = Math.max(1, ...values.map((row) => row.length));
       return `${title}!A${start + 1}:${columnName(width)}${start + values.length}`;
