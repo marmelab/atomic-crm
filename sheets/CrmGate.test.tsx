@@ -69,6 +69,25 @@ describe("CrmGate", () => {
       .not.toBeInTheDocument();
   });
 
+  it("still lets the user open another CRM when the CRM of an invitation link isn't one", async () => {
+    window.history.replaceState(null, "", "?sheet=budget-sheet");
+    consumeInvitation();
+    vi.mocked(openCrm).mockRejectedValue(new NotACrmSpreadsheetError());
+
+    const screen = await renderGate();
+
+    await expect
+      .element(screen.getByRole("button", { name: "Open an existing CRM" }))
+      .toBeVisible();
+    await expect
+      .element(
+        screen.getByText("This spreadsheet is not an Atomic CRM", {
+          exact: false,
+        }),
+      )
+      .toBeVisible();
+  });
+
   it("goes back to the CRM chooser when the last CRM can't be opened, and says why", async () => {
     vi.mocked(getLastSpreadsheetId).mockResolvedValue("deleted-sheet");
     vi.mocked(openCrm).mockRejectedValue(new GoogleApiError("Not found", 404));

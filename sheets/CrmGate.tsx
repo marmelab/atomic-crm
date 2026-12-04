@@ -112,7 +112,9 @@ export const CrmGate = ({
         setError(
           openErrorMessage(reason, selection.id === invitedId, translate),
         );
-        forgetLastSpreadsheetId(client.clientId, profile.sub);
+        if (selection.id !== invitedId) {
+          forgetLastSpreadsheetId(client.clientId, profile.sub);
+        }
         setSelection(null);
       })
       .finally(() => setBusy(false));
@@ -149,9 +151,18 @@ export const CrmGate = ({
     );
   }
   if (!crm) {
+    const pick = async (fileId?: string) => {
+      setError(undefined);
+      const picked = await pickSpreadsheet({
+        accessToken: session.getToken()!,
+        client,
+        title: translate("crm.google_sheets.chooser.picker_title"),
+        fileId,
+      }).catch((reason: Error) => setError(reason.message));
+      if (picked) setSelection({ id: picked.id });
+    };
     return (
       <CrmChooser
-        invited={!!invitedId}
         error={error}
         busy={busy}
         onSignOut={session.signOut}
@@ -171,16 +182,8 @@ export const CrmGate = ({
             setBusy(false);
           }
         }}
-        onOpen={async () => {
-          setError(undefined);
-          const picked = await pickSpreadsheet({
-            accessToken: session.getToken()!,
-            client,
-            title: translate("crm.google_sheets.chooser.picker_title"),
-            fileId: invitedId,
-          }).catch((reason: Error) => setError(reason.message));
-          if (picked) setSelection({ id: picked.id });
-        }}
+        onOpen={() => pick()}
+        onOpenShared={invitedId ? () => pick(invitedId) : undefined}
       />
     );
   }

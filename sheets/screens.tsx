@@ -263,19 +263,19 @@ export const InvitedClientScreen = ({
 };
 
 export const CrmChooser = ({
-  invited,
   error,
   busy,
   onCreate,
   onOpen,
+  onOpenShared,
   onSignOut,
 }: {
-  /** True when an invitation link pre-selects a shared CRM */
-  invited: boolean;
   error?: string;
   busy: boolean;
   onCreate: (name: string) => void;
   onOpen: () => void;
+  /** Set when an invitation link pre-selects a shared CRM */
+  onOpenShared?: () => void;
   onSignOut: () => void;
 }) => {
   const translate = useTranslate();
@@ -285,7 +285,7 @@ export const CrmChooser = ({
       <div className="text-center space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">
           {translate(
-            invited
+            onOpenShared
               ? "crm.google_sheets.chooser.title_invited"
               : "crm.google_sheets.chooser.title",
           )}
@@ -294,8 +294,8 @@ export const CrmChooser = ({
           {translate("crm.google_sheets.chooser.description")}
         </p>
       </div>
-      {invited ? (
-        <Button className="w-full" disabled={busy} onClick={onOpen}>
+      {onOpenShared ? (
+        <Button className="w-full" disabled={busy} onClick={onOpenShared}>
           {translate("crm.google_sheets.chooser.open_shared")}
         </Button>
       ) : null}
@@ -319,23 +319,22 @@ export const CrmChooser = ({
           />
           <Button
             type="submit"
-            variant={invited ? "outline" : "default"}
+            variant={onOpenShared ? "outline" : "default"}
             disabled={busy}
           >
             {translate("crm.google_sheets.chooser.create")}
           </Button>
         </div>
       </form>
-      {invited ? null : (
-        <Button
-          variant="outline"
-          className="w-full"
-          disabled={busy}
-          onClick={onOpen}
-        >
-          {translate("crm.google_sheets.chooser.open_existing")}
-        </Button>
-      )}
+      {/* Also with an invitation: its CRM may be gone, or not shared with this account */}
+      <Button
+        variant="outline"
+        className="w-full"
+        disabled={busy}
+        onClick={onOpen}
+      >
+        {translate("crm.google_sheets.chooser.open_existing")}
+      </Button>
       <Button variant="ghost" className="w-full" onClick={onSignOut}>
         {translate("crm.google_sheets.sign_out")}
       </Button>
