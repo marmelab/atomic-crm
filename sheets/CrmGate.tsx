@@ -38,9 +38,12 @@ import { SheetsCrm } from "./SheetsCrm";
 export const CrmGate = ({
   session,
   client,
+  onCrmChange,
 }: {
   session: GoogleSession;
   client: GoogleClientConfig;
+  /** Tells which CRM is open, if any */
+  onCrmChange: (crm: OpenedCrm | undefined) => void;
 }) => {
   const translate = useTranslate();
   const [profile, setProfile] = useState<GoogleProfile>();
@@ -84,6 +87,10 @@ export const CrmGate = ({
       profile,
       spreadsheetId: selection.id,
       signOut: session.signOut,
+      confirmSignOut: () =>
+        window.confirm(
+          translate("crm.google_sheets.sign_out_with_unsaved_changes"),
+        ),
     })
       .then((result) => {
         if (cancelled) return result.dispose();
@@ -117,6 +124,11 @@ export const CrmGate = ({
     // invitedId is read from storage on each render: only a new selection reopens
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, selection, session, sheetsClient, client.clientId]);
+
+  useEffect(() => {
+    onCrmChange(crm);
+    return () => onCrmChange(undefined);
+  }, [crm, onCrmChange]);
 
   if (!profile) {
     return error ? (
@@ -187,7 +199,7 @@ export const CrmGate = ({
       crm={crm}
       session={session}
       client={client}
-      email={profile.email}
+      profile={profile}
       onSwitch={() => {
         forgetLastSpreadsheetId(client.clientId, profile.sub);
         setSelection(null);

@@ -131,6 +131,9 @@ export const createWriteQueue = ({
     ]);
   };
 
+  const hasPending = () =>
+    pending.size > 0 || refused.size > 0 || sending !== undefined;
+
   const flush = async (): Promise<void> => {
     if (flushing) {
       await flushing;
@@ -391,8 +394,22 @@ export const createWriteQueue = ({
     },
     flush,
     /** True while some changes are not saved, including refused ones */
-    hasPending: () =>
-      pending.size > 0 || refused.size > 0 || sending !== undefined,
+    hasPending,
+    /**
+     * Saves the changes before leaving the CRM (signing out, switching CRM).
+     * When some can't be saved (expired token, network, refused changes),
+     * drops them only if `confirmDiscard` agrees. Resolves to false otherwise:
+     * the user stays, and the changes are kept.
+     */
+    saveBeforeLeaving: async (confirmDiscard: () => boolean) => {
+      await flush().catch(noop);
+      if (hasPending() && !confirmDiscard()) return false;
+      clearTimeout(timer);
+      pending = new Map();
+      refused.clear();
+      setStatus("saved");
+      return true;
+    },
     /** Resolves once no save is in progress, e.g. to read the spreadsheet again */
     idle: () => sending?.then(noop, noop) ?? Promise.resolve(),
     /** Retries now, including the refused changes, e.g. after the user signed in again */

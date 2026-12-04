@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import {
+  ANN,
+  BOB,
+  stubGoogleIdentityServices,
+} from "@/test/fakeGoogleIdentityServices";
 import type { GoogleClientConfig } from "./clientConfig";
 import {
   clearStoredTokens,
@@ -14,30 +19,13 @@ const client: GoogleClientConfig = {
   source: "default",
 };
 
-// Stub of Google Identity Services: the popup answers with `nextResponse`
-let nextResponse: Partial<google.accounts.oauth2.TokenResponse>;
-let grantedAllScopes: boolean;
-
-const stubGoogleIdentityServices = () => {
-  vi.stubGlobal("google", {
-    accounts: {
-      oauth2: {
-        initTokenClient: (
-          config: google.accounts.oauth2.TokenClientConfig,
-        ) => ({
-          requestAccessToken: () =>
-            config.callback(
-              nextResponse as google.accounts.oauth2.TokenResponse,
-            ),
-        }),
-        hasGrantedAllScopes: () => grantedAllScopes,
-      },
-    },
-  });
-};
+/** Lets a message between tabs arrive, to check that it changed nothing */
+const waitForOtherTabs = () =>
+  new Promise((resolve) => setTimeout(resolve, 100));
 
 describe("googleSession", () => {
   const sessions: GoogleSession[] = [];
+  let popup: ReturnType<typeof stubGoogleIdentityServices>;
   const openTab = async () => {
     const session = await createGoogleSession(client);
     sessions.push(session);
@@ -46,9 +34,7 @@ describe("googleSession", () => {
 
   beforeEach(() => {
     sessionStorage.clear();
-    stubGoogleIdentityServices();
-    nextResponse = { access_token: "token-1", expires_in: 3600, scope: "" };
-    grantedAllScopes = true;
+    popup = stubGoogleIdentityServices();
   });
 
   afterEach(() => {
@@ -95,10 +81,22 @@ describe("googleSession", () => {
     await firstTab.signIn();
     const secondTab = await openTab();
 
-    nextResponse = { access_token: "token-2", expires_in: 3600, scope: "" };
-    await firstTab.signIn();
+    popup.response = { access_token: "token-2", expires_in: 3600, scope: "" };
+    await firstTab.signIn({ account: ANN });
 
     await vi.waitFor(() => expect(secondTab.getToken()).toBe("token-2"));
+  });
+
+  it("keeps its token when another tab shares one that expires sooner", async () => {
+    const firstTab = await openTab();
+    await firstTab.signIn();
+    const secondTab = await openTab();
+
+    popup.response = { access_token: "token-2", expires_in: 600, scope: "" };
+    await secondTab.signIn({ account: ANN });
+    await waitForOtherTabs();
+
+    expect(firstTab.getToken()).toBe("token-1");
   });
 
   it("signs every tab out when one tab signs out", async () => {
@@ -114,8 +112,52 @@ describe("googleSession", () => {
     expect(secondTab.getToken()).toBeUndefined();
   });
 
+  it("refuses to renew the token with another Google account than the CRM's", async () => {
+    const tab = await openTab();
+    await tab.signIn();
+
+    popup.account = BOB;
+    popup.response = { access_token: "token-2", expires_in: 3600, scope: "" };
+
+    await expect(tab.signIn({ account: ANN })).rejects.toMatchObject({
+      type: "wrong_account",
+    });
+    expect(tab.getToken()).toBe("token-1");
+  });
+
+  it("never takes the token of another Google account signed in from another tab", async () => {
+    // The first tab's token expired: a new tab gets none, and signs in anew
+    popup.response = { access_token: "token-1", expires_in: 0.1, scope: "" };
+    const firstTab = await openTab();
+    await firstTab.signIn();
+    await vi.waitFor(() => expect(firstTab.getState().status).toBe("expired"));
+    sessionStorage.clear();
+    const secondTab = await openTab();
+
+    popup.account = BOB;
+    popup.response = { access_token: "token-2", expires_in: 3600, scope: "" };
+    await secondTab.signIn();
+    await waitForOtherTabs();
+
+    expect(secondTab.getToken()).toBe("token-2");
+    expect(firstTab.getState().status).toBe("expired");
+    expect(firstTab.getToken()).toBeUndefined();
+  });
+
+  it("lets the user sign in with another account after signing out", async () => {
+    const tab = await openTab();
+    await tab.signIn();
+    tab.signOut();
+
+    popup.account = BOB;
+    popup.response = { access_token: "token-2", expires_in: 3600, scope: "" };
+    await tab.signIn();
+
+    expect(tab.getToken()).toBe("token-2");
+  });
+
   it("refuses a sign-in where the user unticked the Drive permissions", async () => {
-    grantedAllScopes = false;
+    popup.grantedAllScopes = false;
     const tab = await openTab();
 
     await expect(tab.signIn()).rejects.toMatchObject({
@@ -125,19 +167,40 @@ describe("googleSession", () => {
   });
 
   it("reports a Google error, e.g. when the user denies access", async () => {
-    nextResponse = { error: "access_denied" };
+    popup.response = { error: "access_denied" };
     const tab = await openTab();
 
     await expect(tab.signIn()).rejects.toMatchObject({ type: "access_denied" });
   });
 
+  it("explains a popup closed before the user signed in", async () => {
+    popup.error = "popup_closed";
+    const tab = await openTab();
+
+    await expect(tab.signIn()).rejects.toMatchObject({
+      type: "popup_closed",
+      message: expect.stringContaining(window.location.origin),
+    });
+    expect(tab.getState().status).toBe("signed-out");
+  });
+
   it("warns when the token expires in less than 5 minutes", async () => {
-    nextResponse = { access_token: "token-1", expires_in: 240, scope: "" };
+    popup.response = { access_token: "token-1", expires_in: 240, scope: "" };
     const tab = await openTab();
 
     await tab.signIn();
 
     expect(tab.getState().status).toBe("expiring");
     expect(tab.getToken()).toBe("token-1");
+  });
+
+  it("stops giving the token once it expired", async () => {
+    popup.response = { access_token: "token-1", expires_in: 0.1, scope: "" };
+    const tab = await openTab();
+
+    await tab.signIn();
+
+    await vi.waitFor(() => expect(tab.getState().status).toBe("expired"));
+    expect(tab.getToken()).toBeUndefined();
   });
 });

@@ -55,11 +55,14 @@ export const openCrm = async ({
   profile,
   spreadsheetId,
   signOut,
+  confirmSignOut,
 }: {
   session: GoogleSession;
   profile: GoogleProfile;
   spreadsheetId: string;
   signOut: () => void;
+  /** Asked when signing out while some changes can't be saved, which drops them */
+  confirmSignOut: () => boolean;
 }): Promise<OpenedCrm> => {
   const client = createSheetsClient(session.getToken);
   const file = await client.getFile(
@@ -132,11 +135,11 @@ export const openCrm = async ({
     saleId: sale?.id,
     canEdit: () => canEdit,
     // Saves the pending changes first, while the token is still valid
-    signOut: () =>
-      void queue
-        .flush()
-        .catch(() => {})
-        .finally(signOut),
+    signOut: async () => {
+      if (!(await queue.saveBeforeLeaving(confirmSignOut))) return false;
+      signOut();
+      return true;
+    },
   });
 
   const folderId = file.parents?.[0];

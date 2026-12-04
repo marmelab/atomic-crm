@@ -1,10 +1,11 @@
 import { useTranslate } from "ra-core";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { GoogleClientConfig } from "@/components/atomic-crm/providers/googleSheets/clientConfig";
 import {
   createGoogleSession,
   type GoogleSession,
 } from "@/components/atomic-crm/providers/googleSheets/googleSession";
+import type { OpenedCrm } from "@/components/atomic-crm/providers/googleSheets/openCrm";
 import { CrmGate } from "./CrmGate";
 import { LoadingScreen, SignInScreen } from "./screens";
 
@@ -21,7 +22,7 @@ export const SessionGate = ({
   const translate = useTranslate();
   const [session, setSession] = useState<GoogleSession>();
   const [error, setError] = useState<string>();
-  const wasSignedIn = useRef(false);
+  const [crm, setCrm] = useState<OpenedCrm>();
 
   useEffect(() => {
     let created: GoogleSession | undefined;
@@ -58,11 +59,12 @@ export const SessionGate = ({
       />
     );
   }
-  if (state.accessToken) wasSignedIn.current = true;
-  // Once the CRM is open, an expired token only shows a banner (see SheetsLayout)
+  // Once a CRM is open, an expired token only shows a banner (see SheetsLayout).
+  // So does a sign-out from another tab while this one has unsaved changes:
+  // signing out here asks before dropping them.
   if (
-    state.status === "signed-out" ||
-    (state.status === "expired" && !wasSignedIn.current)
+    (state.status === "signed-out" && !crm?.queue.hasPending()) ||
+    (state.status === "expired" && !crm)
   ) {
     return (
       <SignInScreen
@@ -78,5 +80,5 @@ export const SessionGate = ({
       />
     );
   }
-  return <CrmGate session={session} client={client} />;
+  return <CrmGate session={session} client={client} onCrmChange={setCrm} />;
 };

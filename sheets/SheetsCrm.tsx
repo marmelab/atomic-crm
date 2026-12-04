@@ -3,7 +3,10 @@ import { ArrowLeftRight, Share2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { CRMBase } from "@/components/atomic-crm/root/CRMBase";
 import type { GoogleClientConfig } from "@/components/atomic-crm/providers/googleSheets/clientConfig";
-import type { GoogleSession } from "@/components/atomic-crm/providers/googleSheets/googleSession";
+import type {
+  GoogleProfile,
+  GoogleSession,
+} from "@/components/atomic-crm/providers/googleSheets/googleSession";
 import type { OpenedCrm } from "@/components/atomic-crm/providers/googleSheets/openCrm";
 import { SheetsCrmContext } from "./SheetsCrmContext";
 import { SheetsLayout } from "./SheetsLayout";
@@ -17,13 +20,14 @@ export const SheetsCrm = ({
   crm,
   session,
   client,
-  email,
+  profile,
   onSwitch,
 }: {
   crm: OpenedCrm;
   session: GoogleSession;
   client: GoogleClientConfig;
-  email: string;
+  /** The Google account the CRM is open with */
+  profile: GoogleProfile;
   /** Goes back to the CRM chooser */
   onSwitch: () => void;
 }) => {
@@ -35,20 +39,15 @@ export const SheetsCrm = ({
   );
 
   const switchCrm = async () => {
-    await crm.queue.flush().catch(() => {});
-    if (
-      crm.queue.hasPending() &&
-      !window.confirm(
+    const confirmDiscard = () =>
+      window.confirm(
         translate("crm.google_sheets.switch_with_unsaved_changes"),
-      )
-    ) {
-      return;
-    }
-    onSwitch();
+      );
+    if (await crm.queue.saveBeforeLeaving(confirmDiscard)) onSwitch();
   };
 
   return (
-    <SheetsCrmContext.Provider value={{ crm, session, email }}>
+    <SheetsCrmContext.Provider value={{ crm, session, profile }}>
       <CRMBase
         dataProvider={crm.dataProvider}
         authProvider={crm.authProvider}

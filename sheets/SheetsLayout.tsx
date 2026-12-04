@@ -34,7 +34,7 @@ export const SheetsLayout = ({ children }: { children: ReactNode }) => {
 };
 
 const SyncStatus = () => {
-  const { crm, session, email } = useSheetsCrm();
+  const { crm, session, profile } = useSheetsCrm();
   const queryClient = useQueryClient();
   const queueStatus = useSyncExternalStore(
     crm.queue.subscribe,
@@ -65,7 +65,7 @@ const SyncStatus = () => {
 
   const staySignedIn = () =>
     session
-      .signIn({ loginHint: email })
+      .signIn({ account: profile })
       .then(() => {
         setSignInError(undefined);
         return crm.queue.resume();
@@ -73,11 +73,7 @@ const SyncStatus = () => {
       .catch((error: Error) => setSignInError(error.message));
 
   const banners: ReactNode[] = [];
-  if (
-    sessionState.status === "expiring" ||
-    sessionState.status === "expired" ||
-    queueStatus === "auth-needed"
-  ) {
+  if (sessionState.status !== "signed-in" || queueStatus === "auth-needed") {
     banners.push(
       <Alert key="session">
         <LogIn />

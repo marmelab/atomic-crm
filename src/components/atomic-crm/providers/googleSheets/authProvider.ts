@@ -74,7 +74,8 @@ export const createSheetsAuthProvider = ({
   /** Undefined for a viewer who is not a team member */
   saleId: Identifier | undefined;
   canEdit: () => boolean;
-  signOut: () => void;
+  /** Resolves to false when the user chose to stay, to keep unsaved changes */
+  signOut: () => Promise<boolean>;
 }): AuthProvider => {
   const getSale = async () =>
     saleId === undefined
@@ -84,7 +85,11 @@ export const createSheetsAuthProvider = ({
   return {
     login: async () => {},
     logout: async () => {
-      signOut();
+      if (!(await signOut())) {
+        // The user stays: never settle, as react-admin resets its store and
+        // clears its cache once logout resolves, even to false
+        return new Promise<never>(() => {});
+      }
       // The gate shows the sign-in screen: no redirection
       return false;
     },

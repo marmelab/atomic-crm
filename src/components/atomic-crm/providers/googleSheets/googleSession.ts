@@ -60,12 +60,14 @@ const EXPLAINED_SIGN_IN_ERRORS = [
   "popup_failed_to_open",
   "access_denied",
   "missing_scopes",
+  "wrong_account",
 ];
 
 export class GoogleSignInError extends Error {
   /**
    * @param type a GIS error (e.g. "access_denied") or popup error ("popup_closed",
-   * "popup_failed_to_open"), or "missing_scopes" when the user unticked a permission
+   * "popup_failed_to_open"), "missing_scopes" when the user unticked a permission,
+   * or "wrong_account" when they chose another account than the open CRM's
    * @param googleMessage the message of Google, shown for the other errors
    */
   constructor(
@@ -86,6 +88,8 @@ export class GoogleSignInError extends Error {
 interface StoredToken {
   accessToken: string;
   expiresAt: number;
+  /** The Google account of the token */
+  sub: string;
 }
 
 export interface GoogleSessionState {
@@ -124,7 +128,9 @@ const computeState = (token: StoredToken | undefined): GoogleSessionState => {
  * - tabs share it over a BroadcastChannel: a new tab asks the others, and a
  *   renewal or sign-out in one tab applies to all of them;
  * - state becomes "expiring" 5 minutes before expiry, for the UI to ask the
- *   user to stay signed in.
+ *   user to stay signed in;
+ * - a tab only takes the tokens of its own Google account, so that a CRM
+ *   never runs with the token of another account.
  */
 export const createGoogleSession = async (client: GoogleClientConfig) => {
   if (typeof google === "undefined" || !google.accounts?.oauth2) {
@@ -138,8 +144,17 @@ export const createGoogleSession = async (client: GoogleClientConfig) => {
   const timers: ReturnType<typeof setTimeout>[] = [];
   let token = readToken(storageKey);
   let state = computeState(token);
+  // The account of the last token, kept after a sign-out from another tab, as
+  // a CRM with unsaved changes stays open (see SessionGate)
+  let account = token?.sub;
   let pending:
-    { resolve: () => void; reject: (error: Error) => void } | undefined;
+    | {
+        resolve: () => void;
+        reject: (error: Error) => void;
+        /** The account the token must be for, if any */
+        account?: string;
+      }
+    | undefined;
 
   const notify = () => {
     state = computeState(token);
@@ -149,6 +164,7 @@ export const createGoogleSession = async (client: GoogleClientConfig) => {
   const setToken = (next: StoredToken | undefined, broadcast: boolean) => {
     token = next;
     if (next) {
+      account = next.sub;
       sessionStorage.setItem(storageKey, JSON.stringify(next));
     } else {
       sessionStorage.removeItem(storageKey);
@@ -173,7 +189,8 @@ export const createGoogleSession = async (client: GoogleClientConfig) => {
     } else if (
       data.type === "token" &&
       data.token.accessToken !== token?.accessToken &&
-      data.token.expiresAt >= (token?.expiresAt ?? 0)
+      data.token.expiresAt >= (token?.expiresAt ?? 0) &&
+      (account === undefined || data.token.sub === account)
     ) {
       setToken(data.token, false);
     } else if (data.type === "sign-out") {
@@ -185,29 +202,38 @@ export const createGoogleSession = async (client: GoogleClientConfig) => {
     client_id: client.clientId,
     scope: SCOPES,
     callback: (response) => {
+      const request = pending;
+      pending = undefined;
       if (response.error) {
-        pending?.reject(
+        request?.reject(
           new GoogleSignInError(response.error, response.error_description),
         );
-      } else if (
+        return;
+      }
+      if (
         !google.accounts.oauth2.hasGrantedAllScopes(
           response,
           DRIVE_FILE_SCOPE,
           DRIVE_APPDATA_SCOPE,
         )
       ) {
-        pending?.reject(new GoogleSignInError("missing_scopes"));
-      } else {
-        setToken(
-          {
-            accessToken: response.access_token,
-            expiresAt: Date.now() + Number(response.expires_in) * 1000,
-          },
-          true,
-        );
-        pending?.resolve();
+        request?.reject(new GoogleSignInError("missing_scopes"));
+        return;
       }
-      pending = undefined;
+      const expiresAt = Date.now() + Number(response.expires_in) * 1000;
+      // The token response doesn't tell the account: ask Google
+      fetchGoogleProfile(response.access_token)
+        .then(({ sub }) => {
+          if (request?.account !== undefined && sub !== request.account) {
+            throw new GoogleSignInError("wrong_account");
+          }
+          setToken(
+            { accessToken: response.access_token, expiresAt, sub },
+            true,
+          );
+          request?.resolve();
+        })
+        .catch((error: Error) => request?.reject(error));
     },
     error_callback: (error) => {
       pending?.reject(new GoogleSignInError(error.type, error.message));
@@ -230,17 +256,24 @@ export const createGoogleSession = async (client: GoogleClientConfig) => {
     getToken: () => state.accessToken,
     /**
      * Opens Google's popup. Must be called from a click: browsers block popups otherwise.
-     * With prompt "" and a login hint, an already-consented user just sees the popup close.
+     * With an account (the one of the open CRM), an already-consented user just
+     * sees the popup close, and a sign-in with another account is refused.
      */
     signIn: ({
-      loginHint,
+      account,
       prompt = "",
-    }: { loginHint?: string; prompt?: string } = {}) =>
+    }: {
+      account?: Pick<GoogleProfile, "sub" | "email">;
+      prompt?: string;
+    } = {}) =>
       new Promise<void>((resolve, reject) => {
-        pending = { resolve, reject };
-        tokenClient.requestAccessToken({ prompt, login_hint: loginHint });
+        pending = { resolve, reject, account: account?.sub };
+        tokenClient.requestAccessToken({ prompt, login_hint: account?.email });
       }),
-    signOut: () => setToken(undefined, true),
+    signOut: () => {
+      account = undefined;
+      setToken(undefined, true);
+    },
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => {
@@ -259,7 +292,11 @@ export type GoogleSession = Awaited<ReturnType<typeof createGoogleSession>>;
 const readToken = (storageKey: string): StoredToken | undefined => {
   try {
     const value = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
-    if (typeof value?.accessToken === "string" && value.expiresAt > 0) {
+    if (
+      typeof value?.accessToken === "string" &&
+      value.expiresAt > 0 &&
+      typeof value.sub === "string"
+    ) {
       return value;
     }
   } catch {

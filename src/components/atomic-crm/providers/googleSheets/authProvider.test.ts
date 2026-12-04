@@ -121,7 +121,7 @@ describe("Google Sheets authProvider", () => {
   });
 
   it("signs out without redirecting: the sign-in screen replaces the CRM", async () => {
-    const signOut = vi.fn();
+    const signOut = vi.fn().mockResolvedValue(true);
     const authProvider = createSheetsAuthProvider({
       dataProvider: setup([admin]),
       profile,
@@ -132,5 +132,22 @@ describe("Google Sheets authProvider", () => {
 
     expect(await authProvider.logout({})).toBe(false);
     expect(signOut).toHaveBeenCalled();
+  });
+
+  it("never completes the logout when the user stays to keep unsaved changes", async () => {
+    const authProvider = createSheetsAuthProvider({
+      dataProvider: setup([admin]),
+      profile,
+      saleId: 1,
+      canEdit: () => true,
+      signOut: async () => false,
+    });
+
+    // Once logout settles, react-admin resets its store and clears its cache
+    const outcome = await Promise.race([
+      authProvider.logout({}).then(() => "settled"),
+      new Promise((resolve) => setTimeout(() => resolve("pending"), 50)),
+    ]);
+    expect(outcome).toBe("pending");
   });
 });

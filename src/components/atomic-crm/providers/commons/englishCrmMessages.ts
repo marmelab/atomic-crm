@@ -625,6 +625,8 @@ export const englishCrmMessages = {
         access_denied: "You declined to give access to Google Drive.",
         missing_scopes:
           "Atomic CRM needs access to its own files in your Google Drive. Sign in again and keep every permission ticked.",
+        wrong_account:
+          "This CRM is open with another Google account. Sign in with that account, or sign out first to change accounts.",
         profile_error: "Could not read your Google profile",
       },
       client: {
@@ -676,6 +678,8 @@ export const englishCrmMessages = {
       switch_crm: "Switch CRM",
       switch_with_unsaved_changes:
         "Some changes are not saved yet. Switch anyway?",
+      sign_out_with_unsaved_changes:
+        "Some changes are not saved yet, and signing out drops them. Sign out anyway?",
       share: {
         title: "Share with my team",
         description:

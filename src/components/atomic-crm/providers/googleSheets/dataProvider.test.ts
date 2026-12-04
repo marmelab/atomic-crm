@@ -272,6 +272,32 @@ describe("Google Sheets dataProvider", () => {
     expect(queue.getStatus()).toBe("saved");
   });
 
+  it("saves the changes before leaving the CRM, without asking", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    const confirmDiscard = vi.fn(() => false);
+
+    await dataProvider.create("tags", { data: { name: "vip", color: "#000" } });
+
+    expect(await queue.saveBeforeLeaving(confirmDiscard)).toBe(true);
+    expect(rowsOf(fake.read("tags")).map((tag) => tag.name)).toEqual(["vip"]);
+    expect(confirmDiscard).not.toHaveBeenCalled();
+  });
+
+  it("asks before leaving the CRM with changes that can't be saved, and keeps them unless the user agrees", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    await dataProvider.create("tags", { data: { name: "vip", color: "#000" } });
+
+    fake.failNext(new GoogleApiError("Invalid credentials", 401));
+    expect(await queue.saveBeforeLeaving(() => false)).toBe(false);
+    expect(queue.hasPending()).toBe(true);
+
+    fake.failNext(new GoogleApiError("Invalid credentials", 401));
+    expect(await queue.saveBeforeLeaving(() => true)).toBe(true);
+    expect(queue.hasPending()).toBe(false);
+    expect(queue.getStatus()).toBe("saved");
+    expect(fake.read("tags")).toHaveLength(1);
+  });
+
   it("refuses any change when the user can only view the CRM", async () => {
     const { dataProvider, writeRequests } = await setup({ canEdit: false });
 

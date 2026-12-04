@@ -635,6 +635,8 @@ export const frenchCrmMessages = {
         access_denied: "Vous avez refusé l'accès à Google Drive.",
         missing_scopes:
           "Atomic CRM a besoin d'accéder à ses propres fichiers dans votre Google Drive. Reconnectez-vous en gardant toutes les autorisations cochées.",
+        wrong_account:
+          "Ce CRM est ouvert avec un autre compte Google. Connectez-vous avec ce compte, ou déconnectez-vous d'abord pour changer de compte.",
         profile_error: "Impossible de lire votre profil Google",
       },
       client: {
@@ -688,6 +690,8 @@ export const frenchCrmMessages = {
       switch_crm: "Changer de CRM",
       switch_with_unsaved_changes:
         "Certaines modifications ne sont pas encore enregistrées. Changer quand même ?",
+      sign_out_with_unsaved_changes:
+        "Certaines modifications ne sont pas encore enregistrées, et la déconnexion les supprime. Se déconnecter quand même ?",
       share: {
         title: "Partager avec mon équipe",
         description:
