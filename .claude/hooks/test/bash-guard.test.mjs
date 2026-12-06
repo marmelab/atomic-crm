@@ -1,4 +1,4 @@
-// Tests for bash-guard.mjs — browser rules (any caller) and validation-command rules (gated agents only). Blocks are decision JSON on stdout with exit 0; allowed commands produce no decision.
+// Tests for bash-guard.mjs — browser and force-push rules (any caller), guard-state rules (orchestrator), and validation-command rules (gated agents only). Blocks are decision JSON on stdout with exit 0; allowed commands produce no decision.
 
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -348,6 +348,74 @@ describe("bash-guard hook", () => {
         `cd ${SD}/reviews && touch TASK-002-quality-reviewer`,
       );
       expect(isBlocked(r)).toBe(true);
+    });
+  });
+
+  describe("force-push rules — any caller", () => {
+    // Regression cases from issue #389: git global options and quoted verbs
+    // before `push --force`, plus standard force-push spellings.
+    const blockedCommands = [
+      "git -C . push --force paveo-test-probe main",
+      "git -c color.ui=never push --force paveo-test-probe main",
+      "git --no-pager push --force paveo-test-probe main",
+      "git 'push' --force paveo-test-probe main",
+      'git "push" "--force" paveo-test-probe main',
+      "git \\push -f paveo-test-probe main",
+      "git p'u'sh --force paveo-test-probe main",
+      "git push --force paveo-test-probe main",
+      "git push -f paveo-test-probe main",
+      "git push paveo-test-probe main --force",
+      "git push -uf paveo-test-probe main",
+      "git push --force-with-lease paveo-test-probe main",
+      "git push --force-with-lease=main:abc123 paveo-test-probe main",
+      "git push --force-if-includes paveo-test-probe main",
+      "git push paveo-test-probe +main",
+      "git push paveo-test-probe +HEAD:main",
+      "git -C . -c advice.forcePush=false --no-pager --git-dir=/tmp/.git push --force paveo-test-probe main",
+      "git --git-dir /tmp/.git --work-tree /tmp push -f paveo-test-probe main",
+      "/usr/bin/git push --force paveo-test-probe main",
+      "env GIT_TRACE=1 command git -C . push --force paveo-test-probe main",
+      "cd /tmp && git -C . push --force paveo-test-probe main",
+      'bash -c "git -C . push --force paveo-test-probe main"',
+      "echo $(git -C . push -f paveo-test-probe main)",
+    ];
+
+    test.each(blockedCommands)("main session running '%s' → blocked", (cmd) => {
+      const r = runHook("", cmd);
+      expect(r.status).toBe(0);
+      expect(isBlocked(r)).toBe(true);
+      expect(r.stdout).toContain("Force push is forbidden");
+    });
+
+    test.each(["developer", "orchestrator", "merger"])(
+      "%s running `git -C . push --force` → blocked",
+      (agent) => {
+        const r = runHook(agent, "git -C . push --force paveo-test-probe main");
+        expect(r.status).toBe(0);
+        expect(isBlocked(r)).toBe(true);
+      },
+    );
+
+    const allowedCommands = [
+      "git push origin main",
+      "git -C . push origin main",
+      "git push -u origin feat/new-branch",
+      "git push --delete origin feat/old-branch",
+      "git push origin :feat/old-branch",
+      "git push -o force origin main",
+      "git push -oforce origin main",
+      "git push --no-force-with-lease origin main",
+      'git commit -m "fix: block git push --force in bash-guard"',
+      'git log --grep="git -C . push --force"',
+      "git worktree remove --force /tmp/wt",
+      'echo "git push --force"',
+      "git commit -m \"$(cat <<'EOF'\ngit push --force\nEOF\n)\"",
+    ];
+
+    test.each(allowedCommands)("benign command '%s' → allowed", (cmd) => {
+      const r = runHook("", cmd);
+      expect(r.status).toBe(0);
+      expect(isBlocked(r)).toBe(false);
     });
   });
 });

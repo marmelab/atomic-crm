@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// PreToolUse(Bash) — single guard for Bash commands. Blocks commands that open browser windows (headed Playwright, Vite --open) for every caller, blocks the orchestrator from mutating the review/dispatch guard state under <sessionDir>/{reviews,breaker}, and blocks gated subagents from running validation commands (validate-on-stop.mjs runs them automatically on SubagentStop).
+// PreToolUse(Bash) — single guard for Bash commands. Blocks commands that open browser windows (headed Playwright, Vite --open) and force pushes (`git push --force`, `-f`, `--force-with-lease`, `--force-if-includes`, `+refspec`) for every caller, blocks the orchestrator from mutating the review/dispatch guard state under <sessionDir>/{reviews,breaker}, and blocks gated subagents from running validation commands (validate-on-stop.mjs runs them automatically on SubagentStop).
 
 import { readFileSync } from "node:fs";
 import { createHookContext } from "./lib/context.mjs";
+import { isGitForcePush } from "./lib/git-command.mjs";
 import {
   isDeveloper,
   isOrchestrator,
@@ -47,6 +48,16 @@ if (browserViolation) {
   ctx.block({
     reason: browserViolation[1],
     log: `browser cmd=${cmd.slice(0, 120)}`,
+  });
+}
+
+// Force-push rule — any caller: never rewrite shared remote history.
+if (isGitForcePush(cmd)) {
+  ctx.block({
+    reason:
+      "Force push is forbidden (`git push --force`, `-f`, `--force-with-lease`, `--force-if-includes`, or `+refspec`). " +
+      "Never rewrite shared remote history. See .claude/rules/git-policy.md.",
+    log: `force-push cmd=${cmd.slice(0, 120)}`,
   });
 }
 

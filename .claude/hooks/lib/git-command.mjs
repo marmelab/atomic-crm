@@ -1,0 +1,573 @@
+// Shell-aware command parser and git force-push detector.
+// Splits compound bash commands into unquoted argv arrays (handling quotes,
+// backslash escapes, command substitutions, shell `-c` wrappers, and git's
+// global options before the subcommand) so `bash-guard.mjs` catches every
+// spelling of `git push --force` without false-positiving on commit messages
+// or benign commands.
+
+const SHELL_BINS = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
+
+const ENV_ARG_FLAGS = new Set([
+  "-u",
+  "--unset",
+  "-C",
+  "--chdir",
+  "-S",
+  "--split-string",
+  "--default-signal",
+  "--ignore-signal",
+  "--block-signal",
+  "--argv0",
+]);
+
+const SUDO_ARG_FLAGS = new Set([
+  "-u",
+  "-g",
+  "-C",
+  "-D",
+  "-h",
+  "-p",
+  "-r",
+  "-t",
+  "-T",
+  "-U",
+  "--user",
+  "--group",
+  "--close-from",
+  "--chdir",
+  "--host",
+  "--prompt",
+  "--role",
+  "--type",
+  "--command-timeout",
+  "--other-user",
+]);
+
+const TIMEOUT_ARG_FLAGS = new Set(["-k", "--kill-after", "-s", "--signal"]);
+
+const XARGS_ARG_FLAGS = new Set([
+  "-n",
+  "-P",
+  "-I",
+  "-L",
+  "-d",
+  "-E",
+  "-s",
+  "-a",
+]);
+
+// Global `git` options (before the subcommand) that consume the following token.
+const GIT_GLOBAL_ARG_FLAGS = new Set([
+  "-C",
+  "-c",
+  "--git-dir",
+  "--work-tree",
+  "--namespace",
+  "--config-env",
+  "--super-prefix",
+  "--attr-source",
+]);
+
+// `git push` options that consume the following token.
+const PUSH_ARG_FLAGS = new Set([
+  "--repo",
+  "--receive-pack",
+  "--exec",
+  "--push-option",
+  "-o",
+  "--recurse-submodules",
+]);
+
+const basename = (token) => {
+  const idx = token.lastIndexOf("/");
+  return idx === -1 ? token : token.slice(idx + 1);
+};
+
+const extractBalancedParen = (str, openIdx) => {
+  let depth = 1;
+  let j = openIdx + 1;
+  let quote = null;
+  while (j < str.length && depth > 0) {
+    const ch = str[j];
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+    } else if (quote === '"') {
+      if (ch === "\\") j++;
+      else if (ch === '"') quote = null;
+    } else {
+      if (ch === "\\") j++;
+      else if (ch === "'" || ch === '"') quote = ch;
+      else if (ch === "(") depth++;
+      else if (ch === ")") depth--;
+    }
+    j++;
+  }
+  const end = depth === 0 ? j - 1 : str.length;
+  return {
+    inner: str.slice(openIdx + 1, end),
+    nextIdx: depth === 0 ? j - 1 : str.length - 1,
+  };
+};
+
+const extractBacktick = (str, openIdx) => {
+  let j = openIdx + 1;
+  while (j < str.length) {
+    if (str[j] === "\\") {
+      j += 2;
+      continue;
+    }
+    if (str[j] === "`") break;
+    j++;
+  }
+  return {
+    inner: str.slice(openIdx + 1, j),
+    nextIdx: j < str.length ? j : str.length - 1,
+  };
+};
+
+// Parse one shell script string into unquoted simple-command argv lists,
+// returning both those commands and any nested scripts found in `$(...)` or `` `...` ``.
+function tokenizeScript(script) {
+  const commands = [];
+  const nestedScripts = [];
+  let words = [];
+  let word = "";
+  let hasWord = false;
+  let quote = null;
+  let skipNextWord = false;
+  let pendingHeredoc = null;
+  let activeHeredoc = null;
+
+  const flushWord = () => {
+    if (!hasWord) return;
+    if (pendingHeredoc && pendingHeredoc.delim === null) {
+      pendingHeredoc.delim = word;
+    } else if (skipNextWord) {
+      skipNextWord = false;
+    } else {
+      words.push(word);
+    }
+    word = "";
+    hasWord = false;
+  };
+
+  const flushCommand = () => {
+    flushWord();
+    skipNextWord = false;
+    if (words.length > 0) {
+      commands.push(words);
+      words = [];
+    }
+  };
+
+  for (let i = 0; i < script.length; i++) {
+    if (activeHeredoc) {
+      const nl = script.indexOf("\n", i);
+      const end = nl === -1 ? script.length : nl;
+      const line = script.slice(i, end);
+      const cmp = activeHeredoc.stripTabs ? line.replace(/^\t+/, "") : line;
+      if (cmp === activeHeredoc.delim) {
+        if (activeHeredoc.isShell && activeHeredoc.lines.length > 0) {
+          nestedScripts.push(activeHeredoc.lines.join("\n"));
+        }
+        activeHeredoc = null;
+      } else {
+        activeHeredoc.lines.push(line);
+      }
+      i = nl === -1 ? script.length - 1 : nl;
+      continue;
+    }
+
+    const ch = script[i];
+
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      else word += ch;
+      hasWord = true;
+      continue;
+    }
+
+    if (quote === '"') {
+      if (ch === '"') {
+        quote = null;
+      } else if (ch === "\\" && i + 1 < script.length) {
+        const next = script[i + 1];
+        if (next === "\n") {
+          i++;
+        } else if ('"\\$`'.includes(next)) {
+          word += next;
+          i++;
+        } else {
+          word += ch + next;
+          i++;
+        }
+      } else if (ch === "$" && script[i + 1] === "(") {
+        const { inner, nextIdx } = extractBalancedParen(script, i + 1);
+        nestedScripts.push(inner);
+        i = nextIdx;
+      } else if (ch === "`") {
+        const { inner, nextIdx } = extractBacktick(script, i);
+        nestedScripts.push(inner);
+        i = nextIdx;
+      } else {
+        word += ch;
+      }
+      hasWord = true;
+      continue;
+    }
+
+    // Unquoted mode
+    if (ch === "#" && !hasWord) {
+      const nl = script.indexOf("\n", i);
+      if (nl === -1) break;
+      i = nl - 1;
+      continue;
+    }
+
+    if (ch === " " || ch === "\t" || ch === "\r") {
+      flushWord();
+      continue;
+    }
+
+    if (ch === "\n") {
+      flushCommand();
+      if (pendingHeredoc && pendingHeredoc.delim !== null) {
+        activeHeredoc = { ...pendingHeredoc, lines: [] };
+        pendingHeredoc = null;
+      }
+      continue;
+    }
+
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      hasWord = true;
+      continue;
+    }
+
+    if (ch === "\\" && i + 1 < script.length) {
+      const next = script[i + 1];
+      if (next !== "\n") {
+        word += next;
+        hasWord = true;
+      }
+      i++;
+      continue;
+    }
+
+    if (ch === "$" && script[i + 1] === "(") {
+      const { inner, nextIdx } = extractBalancedParen(script, i + 1);
+      nestedScripts.push(inner);
+      hasWord = true;
+      i = nextIdx;
+      continue;
+    }
+
+    if (ch === "`") {
+      const { inner, nextIdx } = extractBacktick(script, i);
+      nestedScripts.push(inner);
+      hasWord = true;
+      i = nextIdx;
+      continue;
+    }
+
+    if (ch === ";" || ch === "|" || ch === "&" || ch === "(" || ch === ")") {
+      flushCommand();
+      const two = script.slice(i, i + 2);
+      if (two === "&&" || two === "||" || two === "|&" || two === ";;") {
+        i++;
+      }
+      continue;
+    }
+
+    if (ch === ">" || ch === "<") {
+      // Drop leading fd digit like `2>` or `1>&2` without turning it into an arg.
+      if (hasWord && /^\d+$/.test(word)) {
+        word = "";
+        hasWord = false;
+      } else {
+        flushWord();
+      }
+      const three = script.slice(i, i + 3);
+      const two = script.slice(i, i + 2);
+      if (three === "<<<") {
+        skipNextWord = true;
+        i += 2;
+      } else if (two === "<<") {
+        const stripTabs = script[i + 2] === "-";
+        const firstBin = unwrapCommandPrefixes(words)[0] || "";
+        pendingHeredoc = {
+          delim: null,
+          stripTabs,
+          isShell: SHELL_BINS.has(basename(firstBin)),
+        };
+        if (stripTabs) i += 2;
+        else i += 1;
+      } else if (two === ">>" || two === ">&" || two === "<&" || two === "<>") {
+        skipNextWord = true;
+        i += 1;
+      } else {
+        skipNextWord = true;
+      }
+      continue;
+    }
+
+    word += ch;
+    hasWord = true;
+  }
+
+  flushCommand();
+  return { commands, nestedScripts };
+}
+
+function unwrapCommandPrefixes(words) {
+  let i = 0;
+  // Strip standalone grouping brace `{` at command start.
+  while (i < words.length && (words[i] === "{" || words[i] === "}")) i++;
+
+  while (i < words.length) {
+    const tok = words[i];
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tok)) {
+      i++;
+      continue;
+    }
+    const bin = basename(tok);
+    if (bin === "command") {
+      i++;
+      while (i < words.length && words[i].startsWith("-")) {
+        if (words[i] === "-v" || words[i] === "-V") return [];
+        const endOpts = words[i] === "--";
+        i++;
+        if (endOpts) break;
+      }
+      continue;
+    }
+    if (bin === "builtin" || bin === "nohup") {
+      i++;
+      continue;
+    }
+    if (bin === "time") {
+      i++;
+      while (
+        i < words.length &&
+        (words[i] === "-p" || words[i] === "--portability")
+      ) {
+        i++;
+      }
+      continue;
+    }
+    if (bin === "exec") {
+      i++;
+      while (i < words.length && words[i].startsWith("-")) {
+        const opt = words[i];
+        i++;
+        if (opt === "--") break;
+        if (opt === "-a" && i < words.length) i++;
+      }
+      continue;
+    }
+    if (bin === "env") {
+      i++;
+      while (i < words.length) {
+        const arg = words[i];
+        if (arg === "--") {
+          i++;
+          break;
+        }
+        if (arg.startsWith("-")) {
+          i++;
+          if (ENV_ARG_FLAGS.has(arg) && i < words.length) i++;
+          continue;
+        }
+        if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(arg)) {
+          i++;
+          continue;
+        }
+        break;
+      }
+      continue;
+    }
+    if (bin === "nice") {
+      i++;
+      while (i < words.length && words[i].startsWith("-")) {
+        const opt = words[i];
+        i++;
+        if (opt === "--") break;
+        if ((opt === "-n" || opt === "--adjustment") && i < words.length) i++;
+      }
+      continue;
+    }
+    if (bin === "timeout") {
+      i++;
+      while (i < words.length && words[i].startsWith("-")) {
+        const opt = words[i];
+        i++;
+        if (opt === "--") break;
+        if (TIMEOUT_ARG_FLAGS.has(opt) && i < words.length) i++;
+      }
+      // Consume the duration positional argument.
+      if (i < words.length) i++;
+      continue;
+    }
+    if (bin === "sudo") {
+      i++;
+      while (i < words.length) {
+        const arg = words[i];
+        if (arg === "--") {
+          i++;
+          break;
+        }
+        if (arg.startsWith("-")) {
+          i++;
+          if (SUDO_ARG_FLAGS.has(arg) && i < words.length) i++;
+          continue;
+        }
+        if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(arg)) {
+          i++;
+          continue;
+        }
+        break;
+      }
+      continue;
+    }
+    if (bin === "xargs") {
+      i++;
+      while (i < words.length && words[i].startsWith("-")) {
+        const opt = words[i];
+        i++;
+        if (opt === "--") break;
+        if (XARGS_ARG_FLAGS.has(opt) && i < words.length) i++;
+      }
+      continue;
+    }
+    break;
+  }
+  return words.slice(i);
+}
+
+function extractInlineShellScripts(args) {
+  if (args.length === 0) return [];
+  const bin = basename(args[0]);
+  if (bin === "eval" && args.length > 1) {
+    return [args.slice(1).join(" ")];
+  }
+  if (!SHELL_BINS.has(bin)) return [];
+  let hasC = false;
+  let idx = 1;
+  while (idx < args.length) {
+    const tok = args[idx];
+    if (tok === "--") {
+      idx++;
+      break;
+    }
+    if (tok.startsWith("-") && tok.length > 1) {
+      if (!tok.startsWith("--") && tok.includes("c")) hasC = true;
+      idx++;
+      continue;
+    }
+    break;
+  }
+  if (hasC && idx < args.length) return [args[idx]];
+  return [];
+}
+
+function isGitForcePushArgs(args) {
+  if (args.length === 0 || basename(args[0]) !== "git") return false;
+
+  // Skip git's own global options before the subcommand.
+  let idx = 1;
+  let subcommand = "";
+  while (idx < args.length) {
+    const tok = args[idx];
+    if (tok === "--") {
+      idx++;
+      break;
+    }
+    if (tok.startsWith("-")) {
+      const takesNextArg =
+        GIT_GLOBAL_ARG_FLAGS.has(tok) ||
+        (!tok.startsWith("--") && /^-[a-zA-Z]*[Cc]$/.test(tok));
+      idx += takesNextArg ? 2 : 1;
+      continue;
+    }
+    subcommand = tok;
+    idx++;
+    break;
+  }
+
+  if (subcommand !== "push") return false;
+
+  let afterDoubleDash = false;
+  while (idx < args.length) {
+    const tok = args[idx];
+    if (!afterDoubleDash && tok === "--") {
+      afterDoubleDash = true;
+      idx++;
+      continue;
+    }
+    if (!afterDoubleDash && tok.startsWith("-")) {
+      if (
+        tok === "--force" ||
+        tok === "--force-with-lease" ||
+        tok.startsWith("--force-with-lease=") ||
+        tok === "--force-if-includes"
+      ) {
+        return true;
+      }
+      if (PUSH_ARG_FLAGS.has(tok)) {
+        idx += 2;
+        continue;
+      }
+      if (tok.startsWith("--")) {
+        idx++;
+        continue;
+      }
+      // Short flag bundle (e.g. `-f`, `-uf`, `-fu`, `-ofoo`).
+      let consumedNext = false;
+      for (let k = 1; k < tok.length; k++) {
+        const flag = tok[k];
+        if (flag === "f") return true;
+        if (flag === "o") {
+          if (k === tok.length - 1) consumedNext = true;
+          break;
+        }
+      }
+      idx += consumedNext ? 2 : 1;
+      continue;
+    }
+    // Forced refspec: `+<src>:<dst>` or `+<ref>`.
+    if (tok.startsWith("+") && tok.length > 1) return true;
+    idx++;
+  }
+
+  return false;
+}
+
+/**
+ * Return true if `command` invokes `git push` with a force flag (`--force`,
+ * `-f`, `--force-with-lease`, `--force-if-includes`, or a `+refspec`), even
+ * when git global options (`-C`, `-c`, `--no-pager`, etc.), quoting, escapes,
+ * command wrappers, or nested subshells precede `push`.
+ *
+ * @param {string} command
+ * @returns {boolean}
+ */
+export function isGitForcePush(command) {
+  if (!command || typeof command !== "string") return false;
+  const queue = [{ script: command, depth: 0 }];
+  while (queue.length > 0) {
+    const { script, depth } = queue.shift();
+    if (depth > 5) continue;
+    const { commands, nestedScripts } = tokenizeScript(script);
+    for (const nested of nestedScripts) {
+      queue.push({ script: nested, depth: depth + 1 });
+    }
+    for (const rawWords of commands) {
+      const args = unwrapCommandPrefixes(rawWords);
+      if (isGitForcePushArgs(args)) return true;
+      for (const inline of extractInlineShellScripts(args)) {
+        queue.push({ script: inline, depth: depth + 1 });
+      }
+    }
+  }
+  return false;
+}
