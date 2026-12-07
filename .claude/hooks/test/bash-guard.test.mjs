@@ -1,4 +1,4 @@
-// Tests for bash-guard.mjs — browser and force-push rules (any caller), guard-state rules (orchestrator), and validation-command rules (gated agents only). Blocks are decision JSON on stdout with exit 0; allowed commands produce no decision.
+// Tests for bash-guard.mjs — browser rules (any caller), force-push rules (agents only), guard-state rules (orchestrator), and validation-command rules (gated agents only). Blocks are decision JSON on stdout with exit 0; allowed commands produce no decision.
 
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -351,9 +351,10 @@ describe("bash-guard hook", () => {
     });
   });
 
-  describe("force-push rules — any caller", () => {
-    // Regression cases from issue #389: git global options and quoted verbs
-    // before `push --force`, plus standard force-push spellings.
+  describe("force-push rules — agents only", () => {
+    // Regression cases from issue #389 and PR review: git global options,
+    // quoted/escaped verbs, shell control prefixes (`!`, `if`, `for`, `while`),
+    // `--mirror`, and abbreviated flags (`--mi`, `--mirr`, `--force-w`, etc.).
     const blockedCommands = [
       "git -C . push --force paveo-test-probe main",
       "git -c color.ui=never push --force paveo-test-probe main",
@@ -368,7 +369,15 @@ describe("bash-guard hook", () => {
       "git push -uf paveo-test-probe main",
       "git push --force-with-lease paveo-test-probe main",
       "git push --force-with-lease=main:abc123 paveo-test-probe main",
+      "git push --force-w paveo-test-probe main",
+      "git push --force-w=main:abc123 paveo-test-probe main",
       "git push --force-if-includes paveo-test-probe main",
+      "git push --force-i paveo-test-probe main",
+      "git push --force-if paveo-test-probe main",
+      "git push --mirror paveo-test-probe",
+      "git push --m paveo-test-probe",
+      "git push --mi paveo-test-probe",
+      "git push --mirr paveo-test-probe",
       "git push paveo-test-probe +main",
       "git push paveo-test-probe +HEAD:main",
       "git -C . -c advice.forcePush=false --no-pager --git-dir=/tmp/.git push --force paveo-test-probe main",
@@ -378,21 +387,84 @@ describe("bash-guard hook", () => {
       "cd /tmp && git -C . push --force paveo-test-probe main",
       'bash -c "git -C . push --force paveo-test-probe main"',
       "echo $(git -C . push -f paveo-test-probe main)",
+      "if ! git push --force-with-lease origin HEAD; then exit 1; fi",
+      "for b in a b; do git push -f origin $b; done",
+      "! git push -f origin main",
+      "if false; then echo ok; else git push -f origin main; fi",
+      "if false; then echo ok; elif ! git push --mirr origin; then exit 1; fi",
+      "while git push -f origin main; do break; done",
+      "until ! git push -f origin main; do sleep 1; done",
+      "! time git push -f origin main",
+      "function f { git push -f origin main; }",
     ];
 
-    test.each(blockedCommands)("main session running '%s' → blocked", (cmd) => {
-      const r = runHook("", cmd);
+    test.each(blockedCommands)("agent running '%s' → blocked", (cmd) => {
+      const r = runHook("developer", cmd);
       expect(r.status).toBe(0);
       expect(isBlocked(r)).toBe(true);
       expect(r.stdout).toContain("Force push is forbidden");
     });
 
-    test.each(["developer", "orchestrator", "merger"])(
-      "%s running `git -C . push --force` → blocked",
-      (agent) => {
-        const r = runHook(agent, "git -C . push --force paveo-test-probe main");
+    test.each([
+      "developer",
+      "orchestrator",
+      "merger",
+      "quality-reviewer",
+      "planner",
+      "simple-developer",
+      "test-writer",
+      "general-purpose",
+    ])("%s running `git -C . push --force` → blocked", (agent) => {
+      const r = runHook(agent, "git -C . push --force paveo-test-probe main");
+      expect(r.status).toBe(0);
+      expect(isBlocked(r)).toBe(true);
+    });
+
+    test("agent identified only via CLAUDE_AGENT_NAME or agent_id → blocked", () => {
+      const env = {
+        ...process.env,
+        HARNESS_TMP_ROOT: tmpRoot,
+        CLAUDE_AGENT_NAME: "developer-TASK-001",
+      };
+      const rEnv = spawnSync("node", [HOOK], {
+        input: JSON.stringify({
+          tool_name: "Bash",
+          agent_type: "",
+          session_id: "test-1234",
+          tool_input: { command: "git push --force origin main" },
+        }),
+        env,
+        encoding: "utf8",
+      });
+      expect(isBlocked(rEnv)).toBe(true);
+
+      const envNoName = { ...process.env, HARNESS_TMP_ROOT: tmpRoot };
+      delete envNoName.CLAUDE_AGENT_NAME;
+      const rId = spawnSync("node", [HOOK], {
+        input: JSON.stringify({
+          tool_name: "Bash",
+          agent_type: "",
+          agent_id: "subagent-42",
+          session_id: "test-1234",
+          tool_input: { command: "git push -f origin main" },
+        }),
+        env: envNoName,
+        encoding: "utf8",
+      });
+      expect(isBlocked(rId)).toBe(true);
+    });
+
+    test.each([
+      "git push --force-with-lease origin feat/my-pr",
+      "git push --force origin feat/my-pr",
+      "git -C . push -f origin feat/my-pr",
+      "git push --mirror origin",
+    ])(
+      "main session contributor running '%s' → allowed (rebase/PR push)",
+      (cmd) => {
+        const r = runHook("", cmd);
         expect(r.status).toBe(0);
-        expect(isBlocked(r)).toBe(true);
+        expect(isBlocked(r)).toBe(false);
       },
     );
 
@@ -404,7 +476,9 @@ describe("bash-guard hook", () => {
       "git push origin :feat/old-branch",
       "git push -o force origin main",
       "git push -oforce origin main",
+      "git push --no-force origin main",
       "git push --no-force-with-lease origin main",
+      "git push --no-mirror origin main",
       'git commit -m "fix: block git push --force in bash-guard"',
       'git log --grep="git -C . push --force"',
       "git worktree remove --force /tmp/wt",
@@ -413,7 +487,7 @@ describe("bash-guard hook", () => {
     ];
 
     test.each(allowedCommands)("benign command '%s' → allowed", (cmd) => {
-      const r = runHook("", cmd);
+      const r = runHook("developer", cmd);
       expect(r.status).toBe(0);
       expect(isBlocked(r)).toBe(false);
     });

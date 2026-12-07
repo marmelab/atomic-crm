@@ -1,11 +1,27 @@
 // Shell-aware command parser and git force-push detector.
 // Splits compound bash commands into unquoted argv arrays (handling quotes,
-// backslash escapes, command substitutions, shell `-c` wrappers, and git's
-// global options before the subcommand) so `bash-guard.mjs` catches every
-// spelling of `git push --force` without false-positiving on commit messages
-// or benign commands.
+// backslash escapes, command substitutions, shell `-c` wrappers, shell control
+// keywords, and git's global options before the subcommand) so `bash-guard.mjs`
+// catches every spelling of `git push --force` / `--mirror` without
+// false-positiving on commit messages or benign commands.
 
 const SHELL_BINS = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
+
+// Shell control / pipeline keywords that can directly precede a simple command
+// without a separator token (`;`, `&`, `|`).
+const SHELL_PREFIX_KEYWORDS = new Set([
+  "!",
+  "{",
+  "}",
+  "if",
+  "then",
+  "else",
+  "elif",
+  "while",
+  "until",
+  "do",
+  "coproc",
+]);
 
 const ENV_ARG_FLAGS = new Set([
   "-u",
@@ -321,11 +337,17 @@ function tokenizeScript(script) {
 
 function unwrapCommandPrefixes(words) {
   let i = 0;
-  // Strip standalone grouping brace `{` at command start.
-  while (i < words.length && (words[i] === "{" || words[i] === "}")) i++;
 
   while (i < words.length) {
     const tok = words[i];
+    if (SHELL_PREFIX_KEYWORDS.has(tok)) {
+      i++;
+      continue;
+    }
+    if (tok === "function" && i + 1 < words.length) {
+      i += 2;
+      continue;
+    }
     if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tok)) {
       i++;
       continue;
@@ -470,6 +492,24 @@ function extractInlineShellScripts(args) {
   return [];
 }
 
+const matchesAbbrevLongFlag = (name, full, minLen) =>
+  name.length >= minLen && name.length <= full.length && full.startsWith(name);
+
+const isForcePushLongFlag = (tok) => {
+  const eqIdx = tok.indexOf("=");
+  const name = (eqIdx === -1 ? tok : tok.slice(0, eqIdx)).slice(2);
+  const hasValue = eqIdx !== -1;
+  if (name === "force" && !hasValue) return true;
+  // `--mirror` is the only `--m*` option on `git push`, so git accepts `--m`, `--mi`, `--mirr`, etc.
+  if (matchesAbbrevLongFlag(name, "mirror", 1) && !hasValue) return true;
+  // `--force-w*` and `--force-i*` are the unambiguous prefixes of `--force-with-lease` and `--force-if-includes`.
+  if (matchesAbbrevLongFlag(name, "force-with-lease", 7)) return true;
+  if (matchesAbbrevLongFlag(name, "force-if-includes", 7) && !hasValue) {
+    return true;
+  }
+  return false;
+};
+
 function isGitForcePushArgs(args) {
   if (args.length === 0 || basename(args[0]) !== "git") return false;
 
@@ -505,12 +545,7 @@ function isGitForcePushArgs(args) {
       continue;
     }
     if (!afterDoubleDash && tok.startsWith("-")) {
-      if (
-        tok === "--force" ||
-        tok === "--force-with-lease" ||
-        tok.startsWith("--force-with-lease=") ||
-        tok === "--force-if-includes"
-      ) {
+      if (tok.startsWith("--") && isForcePushLongFlag(tok)) {
         return true;
       }
       if (PUSH_ARG_FLAGS.has(tok)) {
@@ -543,10 +578,11 @@ function isGitForcePushArgs(args) {
 }
 
 /**
- * Return true if `command` invokes `git push` with a force flag (`--force`,
- * `-f`, `--force-with-lease`, `--force-if-includes`, or a `+refspec`), even
- * when git global options (`-C`, `-c`, `--no-pager`, etc.), quoting, escapes,
- * command wrappers, or nested subshells precede `push`.
+ * Return true if `command` invokes `git push` with a force or mirror flag
+ * (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`, `--mirror`,
+ * valid abbreviated forms such as `--mi`/`--mirr`, or a `+refspec`), even when
+ * git global options (`-C`, `-c`, `--no-pager`, etc.), quoting, escapes,
+ * command wrappers, shell control keywords, or nested subshells precede `push`.
  *
  * @param {string} command
  * @returns {boolean}
