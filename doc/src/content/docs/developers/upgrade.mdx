@@ -5,6 +5,17 @@ description: Breaking changes between Atomic CRM major versions, and the manual 
 
 Most upstream changes reach your project through the registry and the three-way merge of upstream releases (see [Getting Updates](../getting-updates)). Some releases also change files neither of them updates (`components.json`, `vite.config.ts`, `index.html`...). This page lists the manual steps for those releases. Apply them **before** updating your project.
 
+## Upgrading to vX.Y
+
+### Using The Secret API Key In Edge Functions
+
+The edge functions now authenticate their admin operations with the project's secret key (`sb_secret_...`) instead of the legacy `service_role` key, which Supabase is phasing out. Before deploying this release, check your Supabase project in the dashboard, otherwise the `users`, `update_password`, `delete_note_attachments` and `postmark` functions fail on startup with "SUPABASE_SECRET_KEYS has no 'default' secret key":
+
+1. In [**Project Settings** > **API Keys**](https://supabase.com/dashboard/project/_/settings/api-keys/), the project must have a secret key named `default`. If it is missing, click **Create new API keys**.
+2. In [**Project Settings** > **JWT Keys**](https://supabase.com/dashboard/project/_/settings/jwt), the current signing key must be an asymmetric key (ES256). The edge functions already required it to verify user tokens. If the project still signs tokens with the legacy JWT secret, click **Migrate JWT secret**, then **Rotate keys**.
+
+The code change itself comes with the release ([Getting Updates](../getting-updates)), and local development needs no setup: the Supabase CLI provides the secret key to the functions.
+
 ## Upgrading to v2.0
 
 ### Switching Your Fork to Base UI

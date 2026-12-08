@@ -99,7 +99,7 @@ Atomic CRM contains GitHub actions for continuous integration and delivery. On e
 
 The deploy action skips the deployment until Supabase is configured. To enable it:
 
-1. Create a project on [supabase.com](https://supabase.com/dashboard), or run `make supabase-remote-init` (see [Supabase Configuration](../supabase-configuration)).
+1. Create a project on [supabase.com](https://supabase.com/dashboard), or run `make supabase-remote-init` (see [Supabase Configuration](../supabase-configuration)). If you reuse an existing project, check its API keys and JWT signing keys first (see [Using An Existing Supabase Instance](../supabase-configuration#alternative-using-an-existing-supabase-instance)).
 
 2. In your GitHub repository, go to **Settings** > **Secrets and variables** > **Actions**, and create the following secrets (`VITE_INBOUND_EMAIL` and `VITE_ATTACHMENTS_BUCKET` go in the **Variables** tab):
 
