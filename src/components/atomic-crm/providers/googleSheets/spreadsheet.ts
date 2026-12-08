@@ -17,7 +17,7 @@ import {
   serializeRow,
   type SpreadsheetMeta,
 } from "./serialization";
-import type { RowUpdate, SheetProperties, SheetsClient } from "./sheetsClient";
+import type { RowUpdate, SheetsClient } from "./sheetsClient";
 
 export class NotACrmSpreadsheetError extends Error {
   constructor() {
@@ -40,8 +40,6 @@ export interface Snapshot {
   tabs: Record<TabName, TabState>;
   config: Partial<ConfigurationContextValue>;
   meta: SpreadsheetMeta;
-  /** The tab ids, kept to read the spreadsheet again without asking for them */
-  sheets: SheetProperties[];
 }
 
 export const quoteTab = (tab: string) => `'${tab}'`;
@@ -55,12 +53,15 @@ export const columnLetter = (column: number): string => {
   return letters;
 };
 
-/** Reads every tab in a single request */
+/**
+ * Reads the list of tabs, then every tab in a single request. The list is read
+ * each time, as a teammate may add, delete or recreate a tab.
+ */
 export const readSpreadsheet = async (
   client: SheetsClient,
   spreadsheetId: string,
-  sheets: SheetProperties[],
 ): Promise<Snapshot> => {
+  const sheets = await client.getSheets(spreadsheetId);
   const titles = new Set(sheets.map((sheet) => sheet.title));
   if (!titles.has(CONFIGURATION_TAB)) throw new NotACrmSpreadsheetError();
   const tabs = TAB_NAMES.filter((tab) => titles.has(tab));
@@ -107,7 +108,6 @@ export const readSpreadsheet = async (
     ) as Record<TabName, TabState>,
     config,
     meta,
-    sheets,
   };
 };
 
@@ -120,13 +120,10 @@ export const openSpreadsheet = async (
   spreadsheetId: string,
   { canEdit }: { canEdit: boolean },
 ): Promise<Snapshot> => {
-  let sheets = await client.getSheets(spreadsheetId);
-  let snapshot = await readSpreadsheet(client, spreadsheetId, sheets);
-  if (canEdit && needsUpgrade(snapshot)) {
-    sheets = await upgradeSpreadsheet(client, spreadsheetId, snapshot);
-    snapshot = await readSpreadsheet(client, spreadsheetId, sheets);
-  }
-  return snapshot;
+  const snapshot = await readSpreadsheet(client, spreadsheetId);
+  if (!canEdit || !needsUpgrade(snapshot)) return snapshot;
+  await upgradeSpreadsheet(client, spreadsheetId, snapshot);
+  return readSpreadsheet(client, spreadsheetId);
 };
 
 const missingHeaders = (tab: TabName, headers: string[]) =>
@@ -143,7 +140,7 @@ const upgradeSpreadsheet = async (
   client: SheetsClient,
   spreadsheetId: string,
   snapshot: Snapshot,
-): Promise<SheetProperties[]> => {
+): Promise<void> => {
   const missingTabs = TAB_NAMES.filter(
     (tab) => snapshot.tabs[tab].sheetId === -1,
   );
@@ -166,15 +163,20 @@ const upgradeSpreadsheet = async (
             },
           ];
     }),
-    {
-      range: quoteTab(CONFIGURATION_TAB),
-      values: serializeConfigurationTab(snapshot.config, {
-        ...snapshot.meta,
-        schemaVersion: SCHEMA_VERSION,
-      }),
-    },
+    // Only for a new layout: rewriting the settings would also replace the
+    // ones a user broke by hand, which read as empty
+    ...((snapshot.meta.schemaVersion ?? 0) < SCHEMA_VERSION
+      ? [
+          {
+            range: quoteTab(CONFIGURATION_TAB),
+            values: serializeConfigurationTab(snapshot.config, {
+              ...snapshot.meta,
+              schemaVersion: SCHEMA_VERSION,
+            }),
+          },
+        ]
+      : []),
   ]);
-  return client.getSheets(spreadsheetId);
 };
 
 const headerRow = (fields: string[]) => ({

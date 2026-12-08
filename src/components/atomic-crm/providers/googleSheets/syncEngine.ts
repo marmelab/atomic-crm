@@ -82,9 +82,16 @@ export const createSyncEngine = ({
 
   /**
    * Reads the spreadsheet again if it changed since the last read, or always
-   * with `force`. Concurrent calls share the same check.
+   * with `force`. Concurrent calls share the same check, except a forced one,
+   * which runs after it: the check in progress may not read the spreadsheet.
    */
-  const check = ({ force = false }: { force?: boolean } = {}) => {
+  const check = ({
+    force = false,
+  }: { force?: boolean } = {}): Promise<void> => {
+    if (checking && force) {
+      const forced = () => check({ force });
+      return checking.then(forced, forced);
+    }
     if (checking) return checking;
     checking = (async () => {
       const file = await client.getFile(spreadsheetId, FILE_FIELDS);

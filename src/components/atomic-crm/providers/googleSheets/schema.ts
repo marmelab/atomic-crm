@@ -126,7 +126,7 @@ export type TabName = keyof typeof TABS;
 export const TAB_NAMES = Object.keys(TABS) as TabName[];
 
 export const isTabName = (resource: string): resource is TabName =>
-  resource in TABS;
+  Object.hasOwn(TABS, resource);
 
 /**
  * The configuration tab holds key/value rows: one row per setting of the

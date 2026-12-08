@@ -13,6 +13,9 @@ export const EXPIRY_WARNING_MS = 5 * 60 * 1000;
 
 const TOKEN_KEY_PREFIX = "atomic-crm-sheets.token.";
 
+/** The localStorage keys of the offline cache of each CRM, cleared on sign-out */
+export const CACHE_KEY_PREFIX = "atomic-crm-sheets.cache.";
+
 /** Forgets the tokens of every Google client, so none is reused after a client change */
 export const clearStoredTokens = () =>
   Object.keys(sessionStorage)
@@ -261,6 +264,10 @@ export const createGoogleSession = async (client: GoogleClientConfig) => {
     signOut: () => {
       account = undefined;
       setToken(undefined, true);
+      // On a shared computer, the CRM data must not outlive the session
+      Object.keys(localStorage)
+        .filter((key) => key.startsWith(CACHE_KEY_PREFIX))
+        .forEach((key) => localStorage.removeItem(key));
     },
     subscribe: (listener: () => void) => {
       listeners.add(listener);

@@ -705,6 +705,8 @@ export const englishCrmMessages = {
           "You can only view this CRM. Ask its owner to share the spreadsheet with you as an editor.",
         attachment_too_large:
           "%{title} is larger than 5 MB, the maximum for an attachment",
+        attachments_folder_outside:
+          "Attachments can't be saved: the folder set in the configuration tab of the spreadsheet (attachments_folder_id) is not in the folder of this CRM.",
         cell_too_large:
           "A value is too large to be saved in a spreadsheet cell (%{length} characters, %{max} max)",
         no_id_column: "The %{tab} tab has no id column",
