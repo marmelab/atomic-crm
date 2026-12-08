@@ -17,6 +17,9 @@ describe("renderRuntimeConfig", () => {
         VITE_INBOUND_EMAIL: "crm@inbound.acme.com",
         VITE_ATTACHMENTS_BUCKET: "files",
         VITE_GOOGLE_WORKPLACE_DOMAIN: "acme.com",
+        VITE_GOOGLE_CLIENT_ID: "123-abc.apps.googleusercontent.com",
+        VITE_GOOGLE_API_KEY: "AIzaAcme",
+        VITE_GOOGLE_PROJECT_NUMBER: "123",
       }),
     ).toEqual({
       supabaseUrl: "https://acme.supabase.co",
@@ -24,6 +27,9 @@ describe("renderRuntimeConfig", () => {
       inboundEmail: "crm@inbound.acme.com",
       attachmentsBucket: "files",
       googleWorkplaceDomain: "acme.com",
+      googleClientId: "123-abc.apps.googleusercontent.com",
+      googleApiKey: "AIzaAcme",
+      googleProjectNumber: "123",
     });
   });
 

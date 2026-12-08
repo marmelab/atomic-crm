@@ -21,6 +21,10 @@ const ENV_KEYS = {
   googleWorkplaceDomain: "VITE_GOOGLE_WORKPLACE_DOMAIN",
   disableEmailPasswordAuthentication:
     "VITE_DISABLE_EMAIL_PASSWORD_AUTHENTICATION",
+  // Google Sheets edition: the default Google client (public identifiers)
+  googleClientId: "VITE_GOOGLE_CLIENT_ID",
+  googleApiKey: "VITE_GOOGLE_API_KEY",
+  googleProjectNumber: "VITE_GOOGLE_PROJECT_NUMBER",
 };
 
 const BOOLEAN_KEYS = ["isDemo", "disableEmailPasswordAuthentication"];
