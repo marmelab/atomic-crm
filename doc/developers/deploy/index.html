@@ -142,7 +142,7 @@
 <p>The deploy action skips the deployment until Supabase is configured. To enable it:</p>
 <ol>
 <li>
-<p>Create a project on <a href="https://supabase.com/dashboard">supabase.com</a>, or run <code dir="auto">make supabase-remote-init</code> (see <a href="../supabase-configuration">Supabase Configuration</a>).</p>
+<p>Create a project on <a href="https://supabase.com/dashboard">supabase.com</a>, or run <code dir="auto">make supabase-remote-init</code> (see <a href="../supabase-configuration">Supabase Configuration</a>). If you reuse an existing project, check its API keys and JWT signing keys first (see <a href="../supabase-configuration#alternative-using-an-existing-supabase-instance">Using An Existing Supabase Instance</a>).</p>
 </li>
 <li>
 <p>In your GitHub repository, go to <strong>Settings</strong> &gt; <strong>Secrets and variables</strong> &gt; <strong>Actions</strong>, and create the following secrets (<code dir="auto">VITE_INBOUND_EMAIL</code> and <code dir="auto">VITE_ATTACHMENTS_BUCKET</code> go in the <strong>Variables</strong> tab):</p>
