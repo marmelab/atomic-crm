@@ -24,6 +24,8 @@ export const getOrCreateCompanyFromDomain = async ({
       .from("companies")
       .select("*")
       .or(`website.eq.${website},name.eq.${companyName},name.eq.${domain}`)
+      .order("id", { ascending: true })
+      .limit(1)
       .maybeSingle();
   if (fetchCompanyError) {
     throw new Error(
@@ -70,6 +72,8 @@ export const getOrCreateContactFromEmailInfo = async ({
       .from("contacts")
       .select("*")
       .contains("email_jsonb", JSON.stringify([{ email }]))
+      .order("id", { ascending: true })
+      .limit(1)
       .maybeSingle();
   if (fetchContactError) {
     throw new Error(

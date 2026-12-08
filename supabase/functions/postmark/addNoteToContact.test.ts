@@ -36,6 +36,34 @@ const primaryLookupMiss = {
   }),
 };
 
+// A lookup that matches at most one row, with or without order().limit().
+const firstMatch = (single: { maybeSingle: () => unknown }) => ({
+  ...single,
+  order: () => ({ limit: () => single }),
+});
+
+// Behaves like PostgREST: maybeSingle() fails on duplicates unless the query
+// was narrowed to one row first.
+const duplicateRows = (rows: unknown[]) => ({
+  maybeSingle: () =>
+    Promise.resolve({
+      data: null,
+      error: { message: "JSON object requested, multiple rows returned" },
+    }),
+  order: (column: string, { ascending }: { ascending: boolean }) => ({
+    limit: (count: number) => ({
+      maybeSingle: () => {
+        const sorted = [...(rows as { id: number }[])].sort((a, b) =>
+          ascending ? a.id - b.id : b.id - a.id,
+        );
+        expect(column).toBe("id");
+        expect(count).toBe(1);
+        return Promise.resolve({ data: sorted[0], error: null });
+      },
+    }),
+  }),
+});
+
 describe("addNoteToContact", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -53,10 +81,11 @@ describe("addNoteToContact", () => {
       };
       mockFrom.mockReturnValue({
         select: () => ({
-          or: () => ({
-            maybeSingle: () =>
-              Promise.resolve({ data: existingCompany, error: null }),
-          }),
+          or: () =>
+            firstMatch({
+              maybeSingle: () =>
+                Promise.resolve({ data: existingCompany, error: null }),
+            }),
         }),
       });
 
@@ -71,13 +100,32 @@ describe("addNoteToContact", () => {
       expect(mockFrom).toHaveBeenCalledWith("companies");
     });
 
+    it("returns the oldest company when several match", async () => {
+      mockFrom.mockReturnValue({
+        select: () => ({
+          or: () => duplicateRows([{ id: 8 }, { id: 3 }]),
+        }),
+      });
+
+      const result = await getOrCreateCompanyFromDomain({
+        domain: "acme.com",
+        salesId: 42,
+        companyName: "Acme",
+        website: "https://acme.com",
+      });
+
+      expect(result).toEqual({ id: 3 });
+      expect(mockFrom).toHaveBeenCalledTimes(1);
+    });
+
     it("throws when fetching the company fails", async () => {
       mockFrom.mockReturnValue({
         select: () => ({
-          or: () => ({
-            maybeSingle: () =>
-              Promise.resolve({ data: null, error: { message: "DB error" } }),
-          }),
+          or: () =>
+            firstMatch({
+              maybeSingle: () =>
+                Promise.resolve({ data: null, error: { message: "DB error" } }),
+            }),
         }),
       });
 
@@ -117,9 +165,10 @@ describe("addNoteToContact", () => {
         .mockReturnValueOnce({
           // first call: fetch
           select: () => ({
-            or: () => ({
-              maybeSingle: () => Promise.resolve({ data: null, error: null }),
-            }),
+            or: () =>
+              firstMatch({
+                maybeSingle: () => Promise.resolve({ data: null, error: null }),
+              }),
           }),
         })
         .mockReturnValueOnce({
@@ -145,9 +194,10 @@ describe("addNoteToContact", () => {
       mockFrom
         .mockReturnValueOnce({
           select: () => ({
-            or: () => ({
-              maybeSingle: () => Promise.resolve({ data: null, error: null }),
-            }),
+            or: () =>
+              firstMatch({
+                maybeSingle: () => Promise.resolve({ data: null, error: null }),
+              }),
           }),
         })
         .mockReturnValueOnce({
@@ -192,10 +242,11 @@ describe("addNoteToContact", () => {
       };
       mockFrom.mockReturnValue({
         select: () => ({
-          contains: () => ({
-            maybeSingle: () =>
-              Promise.resolve({ data: existingContact, error: null }),
-          }),
+          contains: () =>
+            firstMatch({
+              maybeSingle: () =>
+                Promise.resolve({ data: existingContact, error: null }),
+            }),
         }),
       });
 
@@ -205,13 +256,27 @@ describe("addNoteToContact", () => {
       expect(mockFrom).toHaveBeenCalledWith("contacts");
     });
 
+    it("returns the oldest contact when several share the email", async () => {
+      mockFrom.mockReturnValue({
+        select: () => ({
+          contains: () => duplicateRows([{ id: 21 }, { id: 10 }]),
+        }),
+      });
+
+      const result = await getOrCreateContactFromEmailInfo(contactParams);
+
+      expect(result).toEqual({ id: 10 });
+      expect(mockFrom).toHaveBeenCalledTimes(1);
+    });
+
     it("throws when fetching the contact fails", async () => {
       mockFrom.mockReturnValue({
         select: () => ({
-          contains: () => ({
-            maybeSingle: () =>
-              Promise.resolve({ data: null, error: { message: "DB error" } }),
-          }),
+          contains: () =>
+            firstMatch({
+              maybeSingle: () =>
+                Promise.resolve({ data: null, error: { message: "DB error" } }),
+            }),
         }),
       });
 
@@ -240,18 +305,20 @@ describe("addNoteToContact", () => {
         .mockReturnValueOnce({
           // 1st call: fetch contact → not found
           select: () => ({
-            contains: () => ({
-              maybeSingle: () => Promise.resolve({ data: null, error: null }),
-            }),
+            contains: () =>
+              firstMatch({
+                maybeSingle: () => Promise.resolve({ data: null, error: null }),
+              }),
           }),
         })
         .mockReturnValueOnce({
           // 2nd call: fetch company → found
           select: () => ({
-            or: () => ({
-              maybeSingle: () =>
-                Promise.resolve({ data: existingCompany, error: null }),
-            }),
+            or: () =>
+              firstMatch({
+                maybeSingle: () =>
+                  Promise.resolve({ data: existingCompany, error: null }),
+              }),
           }),
         })
         .mockReturnValueOnce({
@@ -279,9 +346,10 @@ describe("addNoteToContact", () => {
         .mockReturnValueOnce({
           // 1st call: fetch contact → not found
           select: () => ({
-            contains: () => ({
-              maybeSingle: () => Promise.resolve({ data: null, error: null }),
-            }),
+            contains: () =>
+              firstMatch({
+                maybeSingle: () => Promise.resolve({ data: null, error: null }),
+              }),
           }),
         })
         .mockReturnValueOnce({
@@ -315,17 +383,19 @@ describe("addNoteToContact", () => {
       mockFrom
         .mockReturnValueOnce({
           select: () => ({
-            contains: () => ({
-              maybeSingle: () => Promise.resolve({ data: null, error: null }),
-            }),
+            contains: () =>
+              firstMatch({
+                maybeSingle: () => Promise.resolve({ data: null, error: null }),
+              }),
           }),
         })
         .mockReturnValueOnce({
           select: () => ({
-            or: () => ({
-              maybeSingle: () =>
-                Promise.resolve({ data: existingCompany, error: null }),
-            }),
+            or: () =>
+              firstMatch({
+                maybeSingle: () =>
+                  Promise.resolve({ data: existingCompany, error: null }),
+              }),
           }),
         })
         .mockReturnValueOnce({
@@ -544,9 +614,10 @@ describe("addNoteToContact", () => {
 
     const contactFound = (contact: unknown) => ({
       select: () => ({
-        contains: () => ({
-          maybeSingle: () => Promise.resolve({ data: contact, error: null }),
-        }),
+        contains: () =>
+          firstMatch({
+            maybeSingle: () => Promise.resolve({ data: contact, error: null }),
+          }),
       }),
     });
 
@@ -625,10 +696,11 @@ describe("addNoteToContact", () => {
 
       mockFrom.mockReturnValueOnce({
         select: () => ({
-          contains: () => ({
-            maybeSingle: () =>
-              Promise.resolve({ data: null, error: { message: "DB error" } }),
-          }),
+          contains: () =>
+            firstMatch({
+              maybeSingle: () =>
+                Promise.resolve({ data: null, error: { message: "DB error" } }),
+            }),
         }),
       });
 
