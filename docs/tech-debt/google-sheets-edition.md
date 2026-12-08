@@ -21,9 +21,12 @@ Leads to explore, from cheapest to most expensive:
 
 - **Make the screens honest:** next to the Disabled toggle and on the disabled screen, say that access is revoked in Google Drive.
 - **Make the Drive owner always an administrator** (`ownedByMe`).
-- **Protect the `sales` and `configuration` tabs** with Sheets protected ranges limited to the admins, and read the role from Google (`requestingUserCanEdit`) instead of the cell.
-  - Cost: non-admins can no longer write their own `sales` row, at first sign-in or from the profile page.
-  - To check: who may remove a protection.
+- **Split the `sales` tab to protect the admin fields,** with Sheets protected ranges limited to the admins:
+  - a protected tab with `id`, `email`, `administrator` and `disabled`, plus the protected `configuration` tab;
+  - an open `profiles` tab with the fields members edit themselves (name, avatar, secondary emails).
+
+  Members are then added by admins and recognized by their Google email, as with Supabase invitations. Matching on the protected email, never on an id members can edit, keeps anyone from passing as another member. The rights then match Supabase's, except for disabling (see the next lead).
+  - To check: that an editor not listed in a protection can't remove it or add themselves to it.
 - **Turn team management into Drive sharing,** so disabling a member removes their access to the folder.
 
 ## 2. No conflict resolution between teammates
