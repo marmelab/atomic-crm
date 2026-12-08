@@ -13,6 +13,10 @@ export interface RuntimeConfig {
   attachmentsBucket?: string;
   googleWorkplaceDomain?: string;
   disableEmailPasswordAuthentication?: boolean;
+  /** Google Sheets edition: the default OAuth client, API key and Cloud project number */
+  googleClientId?: string;
+  googleApiKey?: string;
+  googleProjectNumber?: string;
 }
 
 declare global {

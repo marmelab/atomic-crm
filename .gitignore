@@ -21,6 +21,7 @@ __screenshots__
 .env.production
 .env.development.local
 .env.test.local
+.env.sheets.local
 .env.production.local
 .eslintcache
 
@@ -30,6 +31,7 @@ yarn-error.log*
 supabase/.branches
 supabase/.temp
 .supabase-e2e/
+/test-data/google-sheets-fixtures.xlsx
 
 dist/
 dist-demo/
