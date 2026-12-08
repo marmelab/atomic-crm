@@ -1,4 +1,5 @@
 import { Paperclip } from "lucide-react";
+import { useState } from "react";
 
 import type { AttachmentNote, ContactNote, DealNote } from "../types";
 
@@ -27,43 +28,62 @@ export const NoteAttachments = ({ note }: { note: ContactNote | DealNote }) => {
       {imageAttachments.length > 0 && (
         <div className="grid grid-cols-4 gap-8">
           {imageAttachments.map((attachment: AttachmentNote, index: number) => (
-            <div key={index}>
-              <a
-                href={attachment.src}
-                title={attachment.title}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <img
-                  src={attachment.src}
-                  alt={attachment.title}
-                  className="w-[200px] h-[100px] object-cover cursor-pointer object-left border border-border"
-                />
-              </a>
-            </div>
+            <ImageAttachment key={index} attachment={attachment} />
           ))}
         </div>
       )}
       {otherAttachments.length > 0 &&
         otherAttachments.map((attachment: AttachmentNote, index: number) => (
-          <div key={index} className="flex items-center gap-2">
-            <Paperclip className="w-4 h-4" />
-            <a
-              href={attachment.src}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline hover:no-underline"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {attachment.title}
-            </a>
-          </div>
+          <FileAttachment key={index} attachment={attachment} />
         ))}
     </div>
   );
 };
+
+/**
+ * An image preview linking to the file. An image the browser can't display,
+ * e.g. a Google Drive file of the Google Sheets edition, shows as a file link.
+ */
+const ImageAttachment = ({ attachment }: { attachment: AttachmentNote }) => {
+  const [failedSrc, setFailedSrc] = useState<string>();
+  if (failedSrc === attachment.src) {
+    return <FileAttachment attachment={attachment} />;
+  }
+  return (
+    <div>
+      <a
+        href={attachment.src}
+        title={attachment.title}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="block"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <img
+          src={attachment.src}
+          alt={attachment.title}
+          onError={() => setFailedSrc(attachment.src)}
+          className="w-[200px] h-[100px] object-cover cursor-pointer object-left border border-border"
+        />
+      </a>
+    </div>
+  );
+};
+
+const FileAttachment = ({ attachment }: { attachment: AttachmentNote }) => (
+  <div className="flex items-center gap-2">
+    <Paperclip className="w-4 h-4" />
+    <a
+      href={attachment.src}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="underline hover:no-underline"
+      onClick={(e) => e.stopPropagation()}
+    >
+      {attachment.title}
+    </a>
+  </div>
+);
 
 /**
  * Checks whether a mime type corresponds to an image.
