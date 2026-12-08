@@ -8,6 +8,8 @@ import { useConfigurationContext } from "../root/ConfigurationContext";
 import type { Company, Contact } from "../types";
 import { CompanyAvatar } from "./CompanyAvatar";
 
+export const MAX_AVATARS = 3;
+
 export const CompanyCard = (props: {
   record?: Company;
   /** The contacts of the company, undefined while they load */
@@ -73,7 +75,6 @@ const AvatarGroup = ({
   contacts: Contact[];
   total: number;
 }) => {
-  const MAX_AVATARS = 3;
   return (
     <div className="*:data-[slot=avatar]:ring-background flex -space-x-0.5 *:data-[slot=avatar]:ring-2 *:data-[slot=avatar]:grayscale-50">
       {contacts.slice(0, MAX_AVATARS).map((record) => (
