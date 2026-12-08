@@ -42,13 +42,14 @@ Validates the names, deletes each resource's folder, and prints the **merged, de
 
 A resource is rarely just a folder. The later shapes are invisible to a `\b<resource>\b` grep:
 
-- **Standalone** — imports, JSX, routes, menu/nav, dashboard widgets, the `<Resource>` entry in `root/CRM.tsx`. Wrapper components *outside* the folder that only render the resource: delete outright, then clean importers.
+- **Standalone** — imports, JSX, routes, menu/nav, dashboard widgets, the `<Resource>` entries in `root/CRMBase.tsx` (desktop **and** mobile admin). Wrapper components *outside* the folder that only render the resource: delete outright, then clean importers.
 - **Field/column on another record** — fans out far wider: the `types.ts` type, `providers/commons/mergeContacts.ts`, CSV/JSON import, i18n, stories/tests, `StoryWrapper` builders, and the sample CSVs (header **and** every row). For a *link* column, decide per-link: orphaned shell (typed, defaulted) or drop — remove the UI either way.
 - **Aggregated `nb_<resource>`** (from the `_summary` views) lands on a record type, read across shows/lists/filters/generators. **Invisible to a `\b<resource>\b` grep** (the `_` is a word char) — grep `nb_<resource>` and the denormalized `company_name` separately.
 - **Shared subsystems** — notes (`reference: "contacts" | "deals"`) and the activity log (`"company" | "contact" | "deal" | "all"` union). Narrow the union, delete the per-type render components (`ActivityLog*Created.tsx`) + dead branches, prune the `providers/commons/activity.ts` fetcher + `consts.ts`/`types.ts` members. Surviving `=== "<other>"` checks stay valid — only the deleted member's branches go.
-- **Config props** (`taskTypes`, `dealStages`, `companySectors`) live in `root/defaultConfiguration.ts`, `ConfigurationContext.tsx`, `CRM.tsx` (default + jsdoc + store seed), `App.tsx`, and `SettingsPage.tsx` (the `<Card>` **and** the section-list entry). **Not always named after the resource** — grep the settings `<Card>` for other keys (Deals owned `currency`) and flag borderline-general ones rather than dropping them silently.
+- **Config props** (`taskTypes`, `dealStages`, `companySectors`) live in `root/defaultConfiguration.ts`, `ConfigurationContext.tsx`, `CRMBase.tsx` (default + jsdoc + store seed), `CRM.tsx` (jsdoc), `App.tsx`, and `SettingsPage.tsx` (the `<Card>` **and** the section-list entry). **Not always named after the resource** — grep the settings `<Card>` for other keys (Deals owned `currency`) and flag borderline-general ones rather than dropping them silently.
 - **Custom dataProvider methods** live in **both** providers; `CrmDataProvider` derives from the supabase one, so removing them there drops them from the type. Also clean the lifecycle-callback blocks in both providers, the `sales` `beforeDelete` reassignment, the supabase `<resource> -> <resource>_summary` `getList` routing, and the FakeRest generators (which *drive* record creation).
 - **JSON importer** (`misc/useImportFromJson.ts`) treats `contacts`/`companies`/`notes`/`tasks` as top-level types (`import<X>` fn, `$.<x>.*` path, a `TYPES` arm + switch, guards, `stats`/`failedImports`/`idsMaps` keys). Mirror in `ImportPage.tsx` + `import-sample.json`; the CSV importer (`useContactImport.tsx`) has parallel mappings.
+- **Google Sheets edition** — `providers/googleSheets/schema.ts` has one `TABS` entry per resource (plus `contact_notes`/`deal_notes`) and the link columns (`company_id`, `contact_id`, `contact_ids`, `tags`) on other tabs; `serialization.ts`'s `computeDerivedFields` recomputes `nb_contacts`/`nb_deals`/`nb_tasks`/`company_name` in place of the `_summary` views. The googleSheets tests use resource tabs as samples — swap them for a surviving tab.
 - Check `useCallback`/`useMemo` deps — a stale `getTags`/`getCompanies` there is invisible until `tsc`.
 
 ## Backend (the script only touches frontend)
@@ -92,6 +93,7 @@ Resolve whatever `tsc` surfaces (the dependent-file list is a guide, not a guara
 - [ ] `make typecheck && make lint` is clean.
 - [ ] `\b<resource>\b`, `nb_<resource>`, `company_name`, and config-prop greps return only benign matches.
 - [ ] i18n keys removed from both catalogs, or neither.
+- [ ] Google Sheets: the resource's tab and link columns dropped from `providers/googleSheets/schema.ts`, its derived fields from `computeDerivedFields` in `serialization.ts`.
 - [ ] Backend: table/view/policies/grants/sequences and any function references handled in `supabase/schemas/` (not `migrations/`).
 - [ ] If Supabase is running, `npx supabase db reset --local` replays cleanly.
 - [ ] Any lost edge-function capability flagged to the user.

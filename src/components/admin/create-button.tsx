@@ -3,6 +3,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import {
   LinkBase,
+  useCanAccess,
   useCreatePath,
   useGetResourceLabel,
   useResourceContext,
@@ -55,6 +56,8 @@ export const CreateButton = (props: CreateButtonProps) => {
     },
     userText: labelProp,
   });
+  const { canAccess } = useCanAccess({ action: "create", resource });
+  if (canAccess === false) return null;
   return (
     <LinkBase
       className={cn(buttonVariants({ variant: "outline" }))}

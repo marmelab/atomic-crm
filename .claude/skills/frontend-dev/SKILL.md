@@ -34,7 +34,7 @@ Each resource follows this file structure (e.g. `contacts/`):
 - `ContactInputs.tsx` — shared form fields reused between create and edit
 - `index.tsx` — exports `{ list, show, edit, create, recordRepresentation }`
 
-Resources are registered in `root/CRM.tsx` via `<Resource name="contacts" {...contacts} />`.
+Resources are registered in `root/CRMBase.tsx` via `<Resource name="contacts" {...contacts} />`.
 
 ## Data fetching
 
@@ -64,7 +64,7 @@ Resources are registered in `root/CRM.tsx` via `<Resource name="contacts" {...co
 
 - Importing `TextInput`/`SelectInput`/etc. directly from `@/components/ui/` instead of `@/components/admin/`.
 - Hardcoding deal stages, note statuses, task types, or sectors instead of reading `useConfigurationContext()`.
-- A new resource folder missing one of the standard files, or not registered in `root/CRM.tsx`.
+- A new resource folder missing one of the standard files, or not registered in `root/CRMBase.tsx`.
 - A bespoke fetch/axios call where a ra-core hook or a dataProvider method belongs.
 - A new top-level page with only a desktop layout and no `useIsMobile()` branch.
 - A form field component growing past the typical size instead of being split into semantic sub-components.
@@ -73,7 +73,7 @@ Resources are registered in `root/CRM.tsx` via `<Resource name="contacts" {...co
 
 - [ ] Inputs imported from `@/components/admin/`, pure UI from `@/components/ui/`.
 - [ ] Domain options come from `useConfigurationContext()` — nothing hardcoded.
-- [ ] New resources follow the file structure and are registered in `root/CRM.tsx`.
+- [ ] New resources follow the file structure and are registered in `root/CRMBase.tsx`.
 - [ ] Data access uses ra-core hooks, or a dataProvider method via react-query.
 - [ ] Pages touching major UI have both desktop and mobile variants.
 - [ ] If the change touches UI/forms/filters/interactions, an e2e test exists (see `Skill({skill: "e2e-conventions"})`).
