@@ -396,6 +396,7 @@ describe("bash-guard hook", () => {
       "until ! git push -f origin main; do sleep 1; done",
       "! time git push -f origin main",
       "function f { git push -f origin main; }",
+      "git commit -m \"$(cat <<'EOF'\nfix: don't hide force push\nEOF\n)\" && git push -f origin main",
     ];
 
     test.each(blockedCommands)("agent running '%s' → blocked", (cmd) => {
@@ -484,6 +485,7 @@ describe("bash-guard hook", () => {
       "git worktree remove --force /tmp/wt",
       'echo "git push --force"',
       "git commit -m \"$(cat <<'EOF'\ngit push --force\nEOF\n)\"",
+      "git commit -m \"$(cat <<'EOF'\nfix: don't hide benign commit\nEOF\n)\"",
     ];
 
     test.each(allowedCommands)("benign command '%s' → allowed", (cmd) => {

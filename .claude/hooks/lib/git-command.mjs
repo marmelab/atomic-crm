@@ -99,22 +99,136 @@ const basename = (token) => {
   return idx === -1 ? token : token.slice(idx + 1);
 };
 
+const readHeredocOp = (str, startIdx) => {
+  let k = startIdx + 2;
+  const stripTabs = str[k] === "-";
+  if (stripTabs) k++;
+  while (k < str.length && (str[k] === " " || str[k] === "\t")) k++;
+  let delim = "";
+  let hasDelim = false;
+  let dQuote = null;
+  while (k < str.length) {
+    const c = str[k];
+    if (dQuote === "'") {
+      if (c === "'") dQuote = null;
+      else delim += c;
+    } else if (dQuote === '"') {
+      if (c === "\\") {
+        if (k + 1 < str.length) {
+          const next = str[k + 1];
+          if (next !== "\n") delim += next;
+          k++;
+        }
+      } else if (c === '"') {
+        dQuote = null;
+      } else {
+        delim += c;
+      }
+    } else {
+      if (/[\s;|&()<>]/.test(c)) break;
+      if (c === "'" || c === '"') {
+        dQuote = c;
+      } else if (c === "\\") {
+        if (k + 1 < str.length) {
+          const next = str[k + 1];
+          if (next !== "\n") delim += next;
+          k++;
+        }
+      } else {
+        delim += c;
+      }
+    }
+    hasDelim = true;
+    k++;
+  }
+  return {
+    heredoc: hasDelim ? { delim, stripTabs } : null,
+    lastIdx: k - 1,
+  };
+};
+
+const consumeHeredocs = (str, newlineIdx, pendingHeredocs) => {
+  let j = newlineIdx;
+  let lineStart = newlineIdx + 1;
+  while (pendingHeredocs.length > 0 && lineStart <= str.length) {
+    const hd = pendingHeredocs.shift();
+    while (lineStart <= str.length) {
+      const nl = str.indexOf("\n", lineStart);
+      const end = nl === -1 ? str.length : nl;
+      const line = str.slice(lineStart, end);
+      const cmp = hd.stripTabs ? line.replace(/^\t+/, "") : line;
+      if (cmp === hd.delim) {
+        j = nl === -1 ? str.length - 1 : nl;
+        lineStart = nl === -1 ? str.length + 1 : nl + 1;
+        break;
+      }
+      if (nl === -1) {
+        j = str.length - 1;
+        lineStart = str.length + 1;
+        break;
+      }
+      lineStart = nl + 1;
+    }
+  }
+  return j;
+};
+
 const extractBalancedParen = (str, openIdx) => {
   let depth = 1;
   let j = openIdx + 1;
   let quote = null;
+  let atWordStart = true;
+  const pendingHeredocs = [];
   while (j < str.length && depth > 0) {
     const ch = str[j];
     if (quote === "'") {
       if (ch === "'") quote = null;
     } else if (quote === '"') {
-      if (ch === "\\") j++;
-      else if (ch === '"') quote = null;
+      if (ch === "\\") {
+        j++;
+      } else if (ch === '"') {
+        quote = null;
+      } else if (ch === "$" && str[j + 1] === "(") {
+        j = extractBalancedParen(str, j + 1).nextIdx;
+      } else if (ch === "`") {
+        j = extractBacktick(str, j).nextIdx;
+      }
     } else {
-      if (ch === "\\") j++;
-      else if (ch === "'" || ch === '"') quote = ch;
-      else if (ch === "(") depth++;
-      else if (ch === ")") depth--;
+      if (ch === "#" && atWordStart) {
+        const nl = str.indexOf("\n", j);
+        if (nl === -1) {
+          j = str.length;
+          break;
+        }
+        j = nl - 1;
+      } else if (ch === "\n" && pendingHeredocs.length > 0) {
+        j = consumeHeredocs(str, j, pendingHeredocs);
+        atWordStart = true;
+      } else if (ch === "<" && str[j + 1] === "<") {
+        if (str[j + 2] === "<") {
+          j += 2;
+          atWordStart = true;
+        } else {
+          const { heredoc, lastIdx } = readHeredocOp(str, j);
+          if (heredoc) pendingHeredocs.push(heredoc);
+          j = lastIdx;
+          atWordStart = false;
+        }
+      } else if (ch === "\\") {
+        j++;
+        atWordStart = false;
+      } else if (ch === "'" || ch === '"') {
+        quote = ch;
+        atWordStart = false;
+      } else if (ch === "(") {
+        depth++;
+        atWordStart = true;
+      } else if (ch === ")") {
+        depth--;
+        atWordStart = true;
+      } else {
+        atWordStart = /[\s;|&<>]/.test(ch);
+      }
     }
     j++;
   }
@@ -335,7 +449,7 @@ function tokenizeScript(script) {
   return { commands, nestedScripts };
 }
 
-function unwrapCommandPrefixes(words) {
+export function unwrapCommandPrefixes(words) {
   let i = 0;
 
   while (i < words.length) {
