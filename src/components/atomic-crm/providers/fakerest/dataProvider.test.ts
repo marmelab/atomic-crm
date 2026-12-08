@@ -30,6 +30,142 @@ describe("fakerest dataProvider", () => {
     expect(contacts.map((c) => c.last_seen)).toEqual([lastSeen, lastSeen]);
   });
 
+  it("deletes the contacts, deals, notes and tasks of a deleted company, like the database cascades", async () => {
+    const dataProvider = createDataProvider({
+      db: {
+        companies: [
+          { id: 1, name: "Acme" },
+          { id: 2, name: "Globex" },
+        ],
+        contacts: [
+          { id: 1, first_name: "Ann", company_id: 1 },
+          { id: 2, first_name: "Bob", company_id: 2 },
+        ],
+        contact_notes: [
+          { id: 1, contact_id: 1, text: "Ann's note" },
+          { id: 2, contact_id: 2, text: "Bob's note" },
+        ],
+        tasks: [
+          { id: 1, contact_id: 1, text: "Call Ann" },
+          { id: 2, contact_id: 2, text: "Call Bob" },
+        ],
+        deals: [
+          { id: 1, name: "Acme deal", company_id: 1, contact_ids: [1] },
+          { id: 2, name: "Globex deal", company_id: 2, contact_ids: [2] },
+        ],
+        deal_notes: [
+          { id: 1, deal_id: 1, text: "Acme deal note" },
+          { id: 2, deal_id: 2, text: "Globex deal note" },
+        ],
+      } as unknown as Db,
+      latency: 0,
+      silent: true,
+    });
+
+    await dataProvider.delete("companies", { id: 1 });
+
+    const remainingIds = async (resource: string) =>
+      (
+        await dataProvider.getList(resource, {
+          pagination: { page: 1, perPage: 100 },
+          sort: { field: "id", order: "ASC" },
+          filter: {},
+        })
+      ).data.map((record) => record.id);
+    expect(await remainingIds("companies")).toEqual([2]);
+    expect(await remainingIds("contacts")).toEqual([2]);
+    expect(await remainingIds("contact_notes")).toEqual([2]);
+    expect(await remainingIds("tasks")).toEqual([2]);
+    expect(await remainingIds("deals")).toEqual([2]);
+    expect(await remainingIds("deal_notes")).toEqual([2]);
+  });
+
+  it("moves the deals of a merged contact to the contact it was merged into", async () => {
+    const dataProvider = createDataProvider({
+      db: {
+        contacts: [
+          { id: 1, first_name: "Ann", last_seen: "2020-01-01" },
+          { id: 2, first_name: "Annie", last_seen: "2020-01-01" },
+        ],
+        tasks: [],
+        contact_notes: [],
+        deals: [
+          { id: 1, name: "Big deal", contact_ids: [2] },
+          { id: 2, name: "Shared deal", contact_ids: [1, 2] },
+        ],
+      } as unknown as Db,
+      latency: 0,
+      silent: true,
+    });
+
+    await dataProvider.mergeContacts(2, 1);
+
+    const { data: deals } = await dataProvider.getMany("deals", {
+      ids: [1, 2],
+    });
+    expect(deals.map((deal) => deal.contact_ids)).toEqual([[1], [1]]);
+  });
+
+  it("creates and deletes a deal without a company, leaving the companies' deal counts as they were", async () => {
+    const dataProvider = createDataProvider({
+      db: {
+        companies: [{ id: 1, name: "Acme", nb_deals: 1 }],
+        deals: [{ id: 1, name: "Acme deal", company_id: 1, contact_ids: [] }],
+        deal_notes: [],
+      } as unknown as Db,
+      latency: 0,
+      silent: true,
+    });
+
+    const { data: deal } = await dataProvider.create("deals", {
+      data: { name: "Solo deal", company_id: null, contact_ids: [] },
+    });
+    await dataProvider.delete("deals", { id: deal.id, previousData: deal });
+
+    const { data: company } = await dataProvider.getOne("companies", {
+      id: 1,
+    });
+    expect(company.nb_deals).toBe(1);
+  });
+
+  it("saves the cropped logo of a company, not the file before cropping", async () => {
+    const dataProvider = createDataProvider({
+      db: { companies: [] } as unknown as Db,
+      latency: 0,
+      silent: true,
+    });
+    const cropped = "data:image/png;base64,Y3JvcHBlZA==";
+    const rawFile = new File(["original"], "acme.png", { type: "image/png" });
+
+    const { data: company } = await dataProvider.create("companies", {
+      data: {
+        name: "Acme",
+        logo: { src: cropped, title: "acme.png", rawFile },
+      },
+    });
+
+    expect(company.logo).toEqual({ src: cropped, title: "acme.png" });
+  });
+
+  it("saves the cropped logo of the settings, not the file before cropping", async () => {
+    const dataProvider = createDataProvider({
+      db: { configuration: [{ id: 1, config: {} }] } as unknown as Db,
+      latency: 0,
+      silent: true,
+    });
+    const cropped = "data:image/png;base64,Y3JvcHBlZA==";
+    const rawFile = new File(["original"], "logo.png", { type: "image/png" });
+
+    await dataProvider.update("configuration", {
+      id: 1,
+      data: { config: { lightModeLogo: { src: cropped, rawFile } } },
+      previousData: { id: 1, config: {} },
+    });
+
+    const config = await dataProvider.getConfiguration();
+    expect(config.lightModeLogo).toBe(cropped);
+  });
+
   it("ignores unknown ids when getting many tags", async () => {
     const dataProvider = createDataProvider({
       db: { tags: [{ id: 2, name: "lead", color: "#000" }] } as unknown as Db,
