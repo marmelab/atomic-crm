@@ -19,7 +19,11 @@ import {
   serializeConfigurationTab,
   serializeRow,
 } from "./serialization";
-import { MAX_UPLOAD_SIZE, type SheetsClient } from "./sheetsClient";
+import {
+  isPermissionError,
+  MAX_UPLOAD_SIZE,
+  type SheetsClient,
+} from "./sheetsClient";
 import type { Snapshot } from "./spreadsheet";
 import type { WriteQueue } from "./writeQueue";
 
@@ -45,6 +49,8 @@ export interface SheetsDataProviderOptions {
   getIdentity: () => Promise<UserIdentity | undefined>;
   /** False when the user can only view the spreadsheet */
   canEdit: () => boolean;
+  /** The Drive folder holding the spreadsheet, undefined when unknown */
+  crmFolderId?: string;
 }
 
 /**
@@ -59,6 +65,7 @@ export const createSheetsDataProvider = ({
   client,
   getIdentity,
   canEdit,
+  crmFolderId,
 }: SheetsDataProviderOptions) => {
   let tabs = snapshot.tabs;
   let meta = snapshot.meta;
@@ -87,6 +94,32 @@ export const createSheetsDataProvider = ({
     }
   };
 
+  // The id of the Attachments folder is a cell any editor can change, e.g. to
+  // collect the files of teammates in a folder of their own: the folder must
+  // be in the CRM folder.
+  // ponytail: a folder the app can't read passes, as the drive.file scope may
+  // hide the CRM's own folder from teammates. Refuse it too if they can read it.
+  const getAttachmentsFolderId = async () => {
+    const folderId = meta.attachmentsFolderId;
+    if (!folderId || !crmFolderId) return folderId;
+    const parents = await client.getFile(folderId, "parents").then(
+      (folder) => folder.parents ?? [],
+      (error: unknown) => {
+        if (isPermissionError(error)) return undefined;
+        throw error;
+      },
+    );
+    if (parents && !parents.includes(crmFolderId)) {
+      throw new HttpError(
+        i18nProvider.translate(
+          "crm.google_sheets.errors.attachments_folder_outside",
+        ),
+        403,
+      );
+    }
+    return folderId;
+  };
+
   // The new attachments of a note go to the Attachments folder of the CRM,
   // which its team shares: the note keeps the Drive link of each file
   const uploadAttachments = async (data: Record<string, unknown>) => {
@@ -107,6 +140,10 @@ export const createSheetsDataProvider = ({
         413,
       );
     }
+    if (!attachments.some(({ rawFile }) => rawFile instanceof File)) {
+      return data;
+    }
+    const folderId = await getAttachmentsFolderId();
     return {
       ...data,
       attachments: await Promise.all(
@@ -119,9 +156,7 @@ export const createSheetsDataProvider = ({
               mimeType: rawFile.type || undefined,
               // ponytail: a CRM whose folder id was removed from its settings
               // stores the files in the user's My Drive
-              parents: meta.attachmentsFolderId
-                ? [meta.attachmentsFolderId]
-                : undefined,
+              parents: folderId ? [folderId] : undefined,
             },
             rawFile,
           );
@@ -202,6 +237,7 @@ export const createSheetsDataProvider = ({
     update: async (resource, params) => {
       assertCanEdit();
       const data = await prepare(resource, params.data, params.id);
+      // Read again: the spreadsheet may have been read again during the upload
       const [previous] = await getPrevious(resource, [params.id]);
       checkRow(resource, { ...previous, ...data });
       const result = await store.update(resource, { ...params, data });
@@ -280,7 +316,11 @@ const computeMaxIds = (data: Data) =>
   new Map<string, number>(
     TAB_NAMES.map((tab) => [
       tab,
-      Math.max(0, ...data[tab].map((record) => Number(record.id) || 0)),
+      // Not Math.max(...ids): too many arguments for a large tab
+      data[tab].reduce(
+        (max, record) => Math.max(max, Number(record.id) || 0),
+        0,
+      ),
     ]),
   );
 

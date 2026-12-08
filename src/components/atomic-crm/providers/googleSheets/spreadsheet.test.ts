@@ -105,6 +105,23 @@ describe("spreadsheet", () => {
     expect(snapshot.tabs.contacts.headers).toEqual(Object.keys(TABS.contacts));
   });
 
+  it("adds a column a user deleted, leaving the settings as they are", async () => {
+    const fake = createFakeSheetsClient();
+    await createSpreadsheet(fake.client, "Acme CRM", user);
+    const settings = [
+      ...fake.read("configuration"),
+      // A setting broken by hand reads as empty: rewriting it would lose it
+      ["dealStages", "[{ broken"],
+    ];
+    fake.editByTeammate("configuration", settings);
+    fake.editByTeammate("tags", [["id", "name"]]);
+
+    await openSpreadsheet(fake.client, "spreadsheet-1", { canEdit: true });
+
+    expect(fake.read("tags")).toEqual([["id", "name", "color"]]);
+    expect(fake.read("configuration")).toEqual(settings);
+  });
+
   it("never writes to a CRM the user can only view", async () => {
     const fake = createFakeSheetsClient({ canEdit: false });
     await addTabs(fake, "configuration");

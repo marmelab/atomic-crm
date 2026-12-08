@@ -3,9 +3,10 @@ import { Share2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { CRMBase } from "@/components/atomic-crm/root/CRMBase";
 import type { GoogleClientConfig } from "@/components/atomic-crm/providers/googleSheets/clientConfig";
-import type {
-  GoogleProfile,
-  GoogleSession,
+import {
+  CACHE_KEY_PREFIX,
+  type GoogleProfile,
+  type GoogleSession,
 } from "@/components/atomic-crm/providers/googleSheets/googleSession";
 import type { OpenedCrm } from "@/components/atomic-crm/providers/googleSheets/openCrm";
 import { SheetsCrmContext } from "./SheetsCrmContext";
@@ -41,7 +42,7 @@ export const SheetsCrm = ({
         authProvider={crm.authProvider}
         layout={SheetsLayout}
         store={store}
-        persistKey={`atomic-crm-sheets.cache.${crm.spreadsheetId}`}
+        persistKey={`${CACHE_KEY_PREFIX}${crm.spreadsheetId}`}
         userMenuItems={[
           {
             label: "crm.google_sheets.share.title",

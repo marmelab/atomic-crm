@@ -105,6 +105,7 @@ export const openCrm = async ({
     client,
     getIdentity: () => authProvider.getIdentity!(),
     canEdit: () => canEdit,
+    crmFolderId: file.parents?.[0],
   });
 
   sync = createSyncEngine({
@@ -112,7 +113,7 @@ export const openCrm = async ({
     spreadsheetId,
     version: file.version,
     reload: async () => {
-      snapshot = await readSpreadsheet(client, spreadsheetId, snapshot.sheets);
+      snapshot = await readSpreadsheet(client, spreadsheetId);
       sheets.replaceData(snapshot);
       notify();
     },

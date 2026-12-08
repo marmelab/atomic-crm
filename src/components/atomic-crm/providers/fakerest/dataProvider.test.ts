@@ -3,6 +3,18 @@ import { describe, expect, it } from "vitest";
 import type { Db } from "./dataGenerator/types";
 import { createDataProvider } from "./dataProvider";
 
+const remainingIds = async (
+  dataProvider: ReturnType<typeof createDataProvider>,
+  resource: string,
+) =>
+  (
+    await dataProvider.getList(resource, {
+      pagination: { page: 1, perPage: 100 },
+      sort: { field: "id", order: "ASC" },
+      filter: {},
+    })
+  ).data.map((record) => record.id);
+
 describe("fakerest dataProvider", () => {
   it("removes a deleted tag from contacts without touching other fields", async () => {
     const lastSeen = "2020-01-01T00:00:00.000Z";
@@ -64,20 +76,64 @@ describe("fakerest dataProvider", () => {
 
     await dataProvider.delete("companies", { id: 1 });
 
-    const remainingIds = async (resource: string) =>
-      (
-        await dataProvider.getList(resource, {
-          pagination: { page: 1, perPage: 100 },
-          sort: { field: "id", order: "ASC" },
-          filter: {},
-        })
-      ).data.map((record) => record.id);
-    expect(await remainingIds("companies")).toEqual([2]);
-    expect(await remainingIds("contacts")).toEqual([2]);
-    expect(await remainingIds("contact_notes")).toEqual([2]);
-    expect(await remainingIds("tasks")).toEqual([2]);
-    expect(await remainingIds("deals")).toEqual([2]);
-    expect(await remainingIds("deal_notes")).toEqual([2]);
+    expect(await remainingIds(dataProvider, "companies")).toEqual([2]);
+    expect(await remainingIds(dataProvider, "contacts")).toEqual([2]);
+    expect(await remainingIds(dataProvider, "contact_notes")).toEqual([2]);
+    expect(await remainingIds(dataProvider, "tasks")).toEqual([2]);
+    expect(await remainingIds(dataProvider, "deals")).toEqual([2]);
+    expect(await remainingIds(dataProvider, "deal_notes")).toEqual([2]);
+  });
+
+  it("deletes the notes and tasks of contacts deleted in bulk, like the database cascades", async () => {
+    const dataProvider = createDataProvider({
+      db: {
+        contacts: [
+          { id: 1, first_name: "Ann" },
+          { id: 2, first_name: "Bob" },
+          { id: 3, first_name: "Cid" },
+        ],
+        contact_notes: [
+          { id: 1, contact_id: 1, text: "Ann's note" },
+          { id: 2, contact_id: 2, text: "Bob's note" },
+          { id: 3, contact_id: 3, text: "Cid's note" },
+        ],
+        tasks: [
+          { id: 1, contact_id: 1, text: "Call Ann" },
+          { id: 2, contact_id: 2, text: "Call Bob" },
+          { id: 3, contact_id: 3, text: "Call Cid" },
+        ],
+      } as unknown as Db,
+      latency: 0,
+      silent: true,
+    });
+
+    await dataProvider.deleteMany("contacts", { ids: [1, 2] });
+
+    expect(await remainingIds(dataProvider, "contacts")).toEqual([3]);
+    expect(await remainingIds(dataProvider, "contact_notes")).toEqual([3]);
+    expect(await remainingIds(dataProvider, "tasks")).toEqual([3]);
+  });
+
+  it("deletes the notes of a deleted deal, like the database cascades", async () => {
+    const dataProvider = createDataProvider({
+      db: {
+        deals: [
+          { id: 1, name: "Acme deal", contact_ids: [] },
+          { id: 2, name: "Globex deal", contact_ids: [] },
+        ],
+        deal_notes: [
+          { id: 1, deal_id: 1, text: "Acme deal note" },
+          { id: 2, deal_id: 2, text: "Globex deal note" },
+        ],
+      } as unknown as Db,
+      latency: 0,
+      silent: true,
+    });
+
+    await dataProvider.delete("deals", { id: 1 });
+
+    expect(await remainingIds(dataProvider, "deals")).toEqual([2]);
+    expect(await remainingIds(dataProvider, "deal_notes")).toEqual([2]);
   });
 
   it("moves the deals of a merged contact to the contact it was merged into", async () => {

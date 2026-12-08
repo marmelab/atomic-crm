@@ -91,6 +91,17 @@ describe("syncEngine", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it("reads the spreadsheet again when forced while a check is in progress", async () => {
+    const { engine, reload } = await setup();
+
+    // Nothing changed: the check in progress doesn't read the spreadsheet
+    const inProgress = engine.check();
+    await engine.check({ force: true });
+    await inProgress;
+
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it("makes no call at all while the tab is hidden", async () => {
     const { fake } = await setup();
 

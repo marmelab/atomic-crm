@@ -719,6 +719,8 @@ export const frenchCrmMessages = {
           "Vous pouvez seulement consulter ce CRM. Demandez à son propriétaire de vous partager la feuille de calcul en tant qu'éditeur.",
         attachment_too_large:
           "%{title} dépasse 5 Mo, la taille maximale d'une pièce jointe",
+        attachments_folder_outside:
+          "Impossible d'enregistrer les pièces jointes : le dossier indiqué dans l'onglet configuration de la feuille de calcul (attachments_folder_id) n'est pas dans le dossier de ce CRM.",
         cell_too_large:
           "Une valeur est trop longue pour une cellule de feuille de calcul (%{length} caractères, %{max} au maximum)",
         no_id_column: "L'onglet %{tab} n'a pas de colonne id",

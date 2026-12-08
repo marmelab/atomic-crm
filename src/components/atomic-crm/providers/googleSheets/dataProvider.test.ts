@@ -25,18 +25,18 @@ const user = {
 
 const setup = async ({ canEdit = true } = {}) => {
   const fake = createFakeSheetsClient();
-  const { spreadsheetId } = await createSpreadsheet(fake.client, "Acme", user);
+  const { spreadsheetId, folderId } = await createSpreadsheet(
+    fake.client,
+    "Acme",
+    user,
+  );
   let snapshot: Snapshot = await openSpreadsheet(fake.client, spreadsheetId, {
     canEdit: true,
   });
   // eslint-disable-next-line prefer-const
   let sheets: SheetsDataProvider;
   const reload = async () => {
-    snapshot = await readSpreadsheet(
-      fake.client,
-      spreadsheetId,
-      snapshot.sheets,
-    );
+    snapshot = await readSpreadsheet(fake.client, spreadsheetId);
     sheets.replaceData(snapshot);
   };
   const queue = createWriteQueue({
@@ -57,6 +57,7 @@ const setup = async ({ canEdit = true } = {}) => {
     client: fake.client,
     getIdentity: async () => ({ id: 1, fullName: "Ann Smith" }),
     canEdit: () => canEdit,
+    crmFolderId: folderId,
   });
   fake.calls.length = 0;
   const writeRequests = () =>
@@ -285,6 +286,42 @@ describe("Google Sheets dataProvider", () => {
     expect(queue.getStatus()).toBe("saved");
   });
 
+  it("saves a new record once when the response of its save is lost", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    fake.loseNextResponse("append");
+
+    await dataProvider.create("tags", { data: { name: "vip", color: "#000" } });
+    await queue.flush();
+
+    await vi.waitFor(() => expect(queue.getStatus()).toBe("saved"));
+    expect(rowsOf(fake.read("tags")).map((tag) => tag.name)).toEqual(["vip"]);
+  });
+
+  it("deletes a single row when the response of a deletion is lost", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    const tags = [];
+    for (const name of ["a", "b", "c"]) {
+      tags.push(
+        (await dataProvider.create("tags", { data: { name, color: "#000" } }))
+          .data,
+      );
+    }
+    await queue.flush();
+    fake.loseNextResponse("batchUpdate");
+
+    await dataProvider.delete("tags", {
+      id: tags[1].id,
+      previousData: tags[1],
+    });
+    await queue.flush();
+
+    await vi.waitFor(() => expect(queue.getStatus()).toBe("saved"));
+    expect(rowsOf(fake.read("tags")).map((tag) => tag.name)).toEqual([
+      "a",
+      "c",
+    ]);
+  });
+
   it("waits for a new sign-in when the token expired, without losing changes", async () => {
     const { fake, queue, dataProvider } = await setup();
     fake.failNext(new GoogleApiError("Invalid credentials", 401));
@@ -485,6 +522,33 @@ describe("Google Sheets dataProvider", () => {
     expect(firstNames()).toEqual(["Bob", "Ann"]);
   });
 
+  it("deletes the right rows in a tab a teammate recreated", async () => {
+    const { fake, queue, reload, dataProvider } = await setup();
+    const tags = [];
+    for (const name of ["a", "b"]) {
+      tags.push(
+        (await dataProvider.create("tags", { data: { name, color: "#000" } }))
+          .data,
+      );
+    }
+    await queue.flush();
+    const rows = fake.read("tags");
+    fake.deleteTabByTeammate("tags");
+    await fake.client.batchUpdate("spreadsheet-1", [
+      { addSheet: { properties: { title: "tags" } } },
+    ]);
+    fake.editByTeammate("tags", rows);
+    await reload();
+
+    await dataProvider.delete("tags", {
+      id: tags[0].id,
+      previousData: tags[0],
+    });
+    await queue.flush();
+
+    expect(rowsOf(fake.read("tags")).map((tag) => tag.name)).toEqual(["b"]);
+  });
+
   it("saves the settings in the configuration tab", async () => {
     const { fake, queue, dataProvider } = await setup();
     const { data: previousData } = await dataProvider.getOne("configuration", {
@@ -612,6 +676,40 @@ describe("Google Sheets dataProvider", () => {
     expect(parents).toEqual([folderId]);
     const content = await fake.readFile(fileId)?.text();
     expect(content).toBe("Total: $1,000");
+  });
+
+  it("refuses to store attachments in a folder outside the CRM, and saves nothing", async () => {
+    const { fake, queue, reload, dataProvider } = await setup();
+    const { id: outsideFolderId } =
+      await fake.client.createFolder("Someone's folder");
+    fake.editByTeammate(
+      "configuration",
+      fake
+        .read("configuration")
+        .map(([key, value]) =>
+          key === "attachments_folder_id"
+            ? [key, outsideFolderId]
+            : [key, value],
+        ),
+    );
+    await reload();
+    const rawFile = new File(["Total: $1,000"], "quote.pdf", {
+      type: "application/pdf",
+    });
+
+    await expect(
+      dataProvider.create("contact_notes", {
+        data: {
+          contact_id: 1,
+          text: "See the quote",
+          attachments: [{ rawFile, src: "blob:quote", title: "quote.pdf" }],
+        },
+      }),
+    ).rejects.toThrow("is not in the folder of this CRM");
+    await queue.flush();
+
+    expect(fake.countCalls("uploadFile")).toBe(0);
+    expect(fake.read("contact_notes")).toHaveLength(1);
   });
 
   it("refuses an attachment larger than 5 MB, and saves nothing", async () => {

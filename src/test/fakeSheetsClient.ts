@@ -24,6 +24,7 @@ export const createFakeSheetsClient = ({
   >();
   const calls: string[] = [];
   const failures: GoogleApiError[] = [];
+  const lostResponses: string[] = [];
   let nextId = 1;
   let version = 1;
   let lastModifiedByMe = true;
@@ -36,6 +37,13 @@ export const createFakeSheetsClient = ({
   const changed = () => {
     version++;
     lastModifiedByMe = true;
+  };
+  /** Returns the result of an applied call, unless its response is lost */
+  const respond = <T>(method: string, result: T): T => {
+    const index = lostResponses.indexOf(method);
+    if (index === -1) return result;
+    lostResponses.splice(index, 1);
+    throw new GoogleApiError("Network error", 0);
   };
   const getTab = (title: string) => {
     const tab = tabs.get(title);
@@ -99,7 +107,7 @@ export const createFakeSheetsClient = ({
         writeCells(title, row, column, values);
       });
       changed();
-      return {};
+      return respond("batchUpdateValues", {});
     },
     append: async (_id, title, values) => {
       log("append");
@@ -122,7 +130,10 @@ export const createFakeSheetsClient = ({
       );
       changed();
       const width = Math.max(1, ...values.map((row) => row.length));
-      return `${title}!A${start + 1}:${columnName(width)}${start + values.length}`;
+      return respond(
+        "append",
+        `${title}!A${start + 1}:${columnName(width)}${start + values.length}`,
+      );
     },
     batchUpdate: async (_id, requests) => {
       log("batchUpdate");
@@ -143,7 +154,7 @@ export const createFakeSheetsClient = ({
         }
       }
       changed();
-      return {};
+      return respond("batchUpdate", {});
     },
     createSpreadsheet: async (body) => {
       log("createSpreadsheet");
@@ -172,17 +183,22 @@ export const createFakeSheetsClient = ({
         parents: files.get(fileId)?.parents ?? ["root"],
       };
     },
-    createFolder: async (name) => {
+    createFolder: async (name, parent) => {
       log("createFolder");
       const id = `folder-${nextId++}`;
-      files.set(id, { name });
+      files.set(id, { name, parents: parent ? [parent] : undefined });
       return {
         id,
         webViewLink: `https://drive.google.com/drive/folders/${id}`,
       };
     },
-    moveFile: async () => {
+    moveFile: async (fileId, addParent) => {
       log("moveFile");
+      files.set(fileId, {
+        name: fileId,
+        ...files.get(fileId),
+        parents: [addParent],
+      });
       return {};
     },
     uploadFile: async (metadata, content) => {
@@ -218,6 +234,10 @@ export const createFakeSheetsClient = ({
     },
     /** The next calls fail with these errors, in order */
     failNext: (...errors: GoogleApiError[]) => failures.push(...errors),
+    /** The next call to this method is applied, then fails with a network error */
+    loseNextResponse: (
+      method: "append" | "batchUpdate" | "batchUpdateValues",
+    ) => lostResponses.push(method),
     countCalls: (method: string) =>
       calls.filter((call) => call === method).length,
   };

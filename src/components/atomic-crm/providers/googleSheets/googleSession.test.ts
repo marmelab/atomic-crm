@@ -7,6 +7,7 @@ import {
 } from "@/test/fakeGoogleIdentityServices";
 import type { GoogleClientConfig } from "./clientConfig";
 import {
+  CACHE_KEY_PREFIX,
   clearStoredTokens,
   createGoogleSession,
   type GoogleSession,
@@ -142,6 +143,19 @@ describe("googleSession", () => {
     expect(secondTab.getToken()).toBe("token-2");
     expect(firstTab.getState().status).toBe("expired");
     expect(firstTab.getToken()).toBeUndefined();
+  });
+
+  it("forgets the cached CRM data when the user signs out", async () => {
+    const tab = await openTab();
+    await tab.signIn();
+    localStorage.setItem(`${CACHE_KEY_PREFIX}spreadsheet-1`, "{}");
+    localStorage.setItem("another-app", "kept");
+
+    tab.signOut();
+
+    expect(localStorage.getItem(`${CACHE_KEY_PREFIX}spreadsheet-1`)).toBeNull();
+    expect(localStorage.getItem("another-app")).toBe("kept");
+    localStorage.removeItem("another-app");
   });
 
   it("lets the user sign in with another account after signing out", async () => {
