@@ -2,8 +2,13 @@
 // Splits compound bash commands into unquoted argv arrays (handling quotes,
 // backslash escapes, command substitutions, shell `-c` wrappers, shell control
 // keywords, and git's global options before the subcommand) so `bash-guard.mjs`
-// catches every spelling of `git push --force` / `--mirror` without
+// catches common `git push --force` / `--mirror` spellings without
 // false-positiving on commit messages or benign commands.
+//
+// Note on scope: a hook parser cannot catch every possible shell bypass if an
+// agent deliberately tries to circumvent it. This guard is meant to stop
+// overly eager agents from force-pushing without due cause and remind them of
+// the rule; real enforcement must come from GitHub branch protection.
 
 const SHELL_BINS = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
 
