@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 
 import { TagForm } from "../tags/TagForm";
+import { getTagStyle } from "../tags/getTagStyle";
 import { useCreateTag } from "../tags/useCreateTag";
 import { useTags } from "../tags/useTags";
 import type { Contact, Tag } from "../types";
@@ -170,7 +171,7 @@ export function BulkTagButton() {
                       <Badge
                         variant="secondary"
                         className="font-normal text-black cursor-pointer hover:opacity-80 transition-opacity"
-                        style={{ backgroundColor: tag.color }}
+                        style={getTagStyle(tag.color)}
                       >
                         {tag.name}
                       </Badge>
