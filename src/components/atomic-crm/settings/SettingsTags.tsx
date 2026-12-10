@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
 import { TagEditModal } from "../tags/TagEditModal";
+import { getTagStyle } from "../tags/getTagStyle";
 import { useTags } from "../tags/useTags";
 import type { Tag } from "../types";
 
@@ -29,7 +30,7 @@ export const SettingsTags = () => {
           <div key={tag.id} className="flex items-center gap-2">
             <span
               className="text-black px-2 py-1 text-sm rounded-md"
-              style={{ backgroundColor: tag.color }}
+              style={getTagStyle(tag.color)}
             >
               {tag.name}
             </span>

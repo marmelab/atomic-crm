@@ -18,6 +18,7 @@ import {
 
 import { TagChip } from "../tags/TagChip";
 import { TagCreateModal } from "../tags/TagCreateModal";
+import { getTagStyle } from "../tags/getTagStyle";
 import { useTags } from "../tags/useTags";
 import type { Contact, Tag } from "../types";
 
@@ -129,9 +130,7 @@ export const TagsListEdit = () => {
                 <Badge
                   variant="secondary"
                   className="text-sm md:text-xs font-normal text-black"
-                  style={{
-                    backgroundColor: tag.color,
-                  }}
+                  style={getTagStyle(tag.color)}
                 >
                   {tag.name}
                 </Badge>
