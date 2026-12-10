@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// PreToolUse(Bash) — single guard for Bash commands. Blocks commands that open browser windows (headed Playwright, Vite --open) for every caller, blocks the orchestrator from mutating the review/dispatch guard state under <sessionDir>/{reviews,breaker}, and blocks gated subagents from running validation commands (validate-on-stop.mjs runs them automatically on SubagentStop).
+// PreToolUse(Bash) — single guard for Bash commands. Blocks commands that open browser windows (headed Playwright, Vite --open) for every caller, blocks force pushes (`git push --force`, `-f`, `--force-with-lease`, `--force-if-includes`, `--mirror`, `+refspec`) for agents/subagents (leaving main-session contributors free to force-push their own PR after a rebase), blocks the orchestrator from mutating the review/dispatch guard state under <sessionDir>/{reviews,breaker}, and blocks gated subagents from running validation commands (validate-on-stop.mjs runs them automatically on SubagentStop).
 
 import { readFileSync } from "node:fs";
 import { createHookContext } from "./lib/context.mjs";
+import { isGitForcePush } from "./lib/git-command.mjs";
 import {
   isDeveloper,
   isOrchestrator,
@@ -19,6 +20,10 @@ const input = JSON.parse(readFileSync(0, "utf8"));
 const ctx = createHookContext(input, "bash-guard");
 
 const agent = input.agent_type || "";
+const who = agent || ctx.agentType || "";
+const isAgent = Boolean(
+  who || ctx.agentId || process.env.DOCUMENTATOR_RUN === "1",
+);
 const cmd = input.tool_input?.command || "";
 
 if (!cmd) process.exit(0);
@@ -50,6 +55,18 @@ if (browserViolation) {
   });
 }
 
+// Force-push rule — agents/subagents only: agents must never rewrite shared
+// remote history; contributors in the main session may still force-push their
+// own PR branch after a rebase.
+if (isAgent && isGitForcePush(cmd)) {
+  ctx.block({
+    reason:
+      "Force push is forbidden for agents (`git push --force`, `-f`, `--force-with-lease`, `--force-if-includes`, `--mirror`, or `+refspec`). " +
+      "Never rewrite shared remote history. See .claude/rules/git-policy.md.",
+    log: `force-push agent=${who || ctx.agentId || "documentator"} cmd=${cmd.slice(0, 120)}`,
+  });
+}
+
 // Guard-state rule — orchestrator only: the orchestrator must NEVER mutate the
 // hook state under <sessionDir>/reviews (review-verdict flags) or
 // <sessionDir>/breaker (planner/duplicate-dispatch markers). Those files ARE the
@@ -60,7 +77,7 @@ if (browserViolation) {
 // when present, else the CLAUDE_AGENT_NAME-derived ctx.agentType, allowing a
 // suffixed runtime name (orchestrator-…) and the chat- prefix. (isOrchestrator
 // lives in lib/teams.mjs so both gates share one predicate.)
-if (isOrchestrator(agent || ctx.agentType)) {
+if (isOrchestrator(who)) {
   // Match `reviews`/`breaker` as a path segment bounded on the left by `/` and
   // on the right by `/`, a quote, whitespace, or end-of-token. The trailing-slash
   // form alone missed the command the codebase actually teaches the reviewer to
@@ -171,11 +188,9 @@ if (activeCategories.has("e2e") && runsE2eTests(cmd)) {
 
 // Validation rules — gated subagents only: the validation hooks already run
 // these; manual runs burn budget and can hang (vitest headed without CI=true).
-// Resolve identity the same robust way as the guard-state rule above: prefer the
-// payload agent_type, fall back to the CLAUDE_AGENT_NAME-derived ctx.agentType,
-// and match via the suffix-aware predicates — so a `developer-TASK-001` runtime
-// name (or an empty agent_type) is still gated, not silently waved through.
-const who = agent || ctx.agentType || "";
+// `who` was resolved above via payload agent_type with fallback to
+// CLAUDE_AGENT_NAME-derived ctx.agentType, and matches via suffix-aware
+// predicates — so a `developer-TASK-001` runtime name is still gated.
 if (!isDeveloper(who) && !isQualityReviewer(who)) process.exit(0);
 
 const VALIDATION_RULES = [...activeCategories]
