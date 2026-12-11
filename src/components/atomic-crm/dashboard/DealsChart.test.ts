@@ -1,5 +1,5 @@
 import type { Deal } from "../types";
-import { getDealsChartData } from "./getDealsChartData";
+import { getDealsChartData } from "./DealsChart";
 
 const buildDeal = (deal: Partial<Deal>): Deal =>
   ({
