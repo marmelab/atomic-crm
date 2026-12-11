@@ -34,6 +34,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
+import { disableEmailPasswordAuthentication } from "../login/authConfig";
 import ImageEditorField from "../misc/ImageEditorField";
 import type { CrmDataProvider } from "../providers/types";
 import { config } from "../root/config";
@@ -204,8 +205,8 @@ const ProfileForm = ({
           </div>
 
           <div className="flex flex-row justify-end gap-2">
-            {/* Passwords only exist with the Supabase backend */}
-            {!isEditMode && config.supabaseUrl && (
+            {/* No password to change without email/password authentication */}
+            {!isEditMode && !disableEmailPasswordAuthentication && (
               <>
                 <Button
                   variant="outline"

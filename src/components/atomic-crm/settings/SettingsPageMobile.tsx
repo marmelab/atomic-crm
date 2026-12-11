@@ -45,6 +45,7 @@ import {
 import { MobileContent } from "../layout/MobileContent";
 import MobileHeader from "../layout/MobileHeader";
 import { ChangelogPage } from "../misc/ChangelogPage";
+import { disableEmailPasswordAuthentication } from "../login/authConfig";
 import ImageEditorField from "../misc/ImageEditorField";
 import type { CrmDataProvider } from "../providers/types";
 import { config } from "../root/config";
@@ -82,8 +83,8 @@ const ChangePasswordButton = () => {
     },
   });
 
-  // Passwords only exist with the Supabase backend
-  if (!config.supabaseUrl) return null;
+  // No password to change without email/password authentication
+  if (disableEmailPasswordAuthentication) return null;
 
   return (
     <Button
