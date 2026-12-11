@@ -22,6 +22,8 @@ The app needs a Google Cloud project, identified by three public values (not sec
 
 When set, users sign in with this default client. When empty, the app opens on the _Use your own Google project_ form, which asks for the three values and remembers them. Users can also reach that form from a link on the sign-in screen.
 
+`.env.sheets` also sets `VITE_DISABLE_EMAIL_PASSWORD_AUTHENTICATION=true`, as Google accounts have no password in Atomic CRM. Keep it, and add `disableEmailPasswordAuthentication: true` when you write `config.js` at deploy time, otherwise the profile page offers a password change that fails.
+
 Your own project gives your organization its own API quota, and lets you restrict sign-in to your Google Workspace accounts.
 
 ## Setting Up Your Google Cloud Project
