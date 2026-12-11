@@ -38,11 +38,11 @@ Each user holds the whole spreadsheet in memory and sees teammates' changes afte
 3. **A teammate's save landing during ours passes for ours,** and stays unseen until someone else changes something or the page reloads.
 4. **Rarely, a write lands on another record.** If, during our save, a teammate deletes a row above ours or someone sorts the tab, our update overwrites the next row and our deletion removes it.
 
-The guide only mentions near-simultaneous saves of the same record ("Sharing With Your Team" in `google-sheets-own-project.mdx`).
+The guide only mentions 1 and 4, and advises filter views over sorting the tabs ("Sharing With Your Team" in `google-sheets-own-project.mdx`).
 
 Leads to explore, from cheapest to most expensive:
 
-- **Document the real limits** in the guide, and advise filter views over sorting the tabs.
+- **Document the other limits** (2 and 3) in the guide.
 - **Never re-create a record whose row is missing on update:** drop the change and tell the user.
 - **Write only the changed cells.** The Sheets API leaves `null` cells untouched, which the app already relies on to preserve columns added by users.
 - **Re-read the spreadsheet after our own saves.**
