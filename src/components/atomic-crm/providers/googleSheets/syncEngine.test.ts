@@ -148,6 +148,19 @@ describe("syncEngine", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  it("reads the spreadsheet again when a teammate saved after our own save", async () => {
+    const { fake, reload, engine } = await setup();
+
+    await fake.client.batchUpdateValues("spreadsheet-1", [
+      { range: "'tags'!A1", values: [["id"]] },
+    ]);
+    engine.markFlushed();
+    fake.editByTeammate("tags", [["id", "name"]]);
+    await engine.check();
+
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it("reads the changes saved by another tab of the same CRM", async () => {
     const { reload } = await setup();
     const otherTab = await setup();
