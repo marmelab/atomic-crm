@@ -1,13 +1,7 @@
-import {
-  RecordContextProvider,
-  useGetList,
-  useListContext,
-  useRecordContext,
-  useTranslate,
-} from "ra-core";
+import { RecordContextProvider, useListContext, useTranslate } from "ra-core";
 
-import type { Company, Contact } from "../types";
-import { CompanyCard, MAX_AVATARS } from "./CompanyCard";
+import type { Company } from "../types";
+import { CompanyCard } from "./CompanyCard";
 
 const times = (nbChildren: number, fn: (key: number) => any) =>
   Array.from({ length: nbChildren }, (_, key) => fn(key));
@@ -26,27 +20,6 @@ const LoadingGridList = () => (
 const LoadedGridList = () => {
   const { data, error, isPending } = useListContext<Company>();
   const translate = useTranslate();
-  // One query for the contacts of the whole page: a query per card loads in a
-  // burst of renders that, with an instant data provider (Google Sheets),
-  // exceeds React's limit of nested updates
-  const nbContacts = (data ?? []).reduce(
-    (sum, company) => sum + (company.nb_contacts ?? 0),
-    0,
-  );
-  const { data: contacts, total } = useGetList<Contact>(
-    "contacts",
-    {
-      filter: {
-        "company_id@in": `(${(data ?? []).map((company) => company.id).join(",")})`,
-      },
-      pagination: { page: 1, perPage: nbContacts },
-      sort: { field: "id", order: "DESC" },
-    },
-    { enabled: nbContacts > 0 },
-  );
-  // A server may return fewer contacts than asked (PostgREST max_rows)
-  const isTruncated =
-    contacts != null && total != null && contacts.length < total;
 
   if (isPending || error) return null;
 
@@ -57,24 +30,11 @@ const LoadedGridList = () => {
         gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))",
       }}
     >
-      {data.map((record) => {
-        const companyContacts = contacts?.filter(
-          (contact) => contact.company_id === record.id,
-        );
-        const isLeftOut =
-          isTruncated &&
-          (companyContacts?.length ?? 0) <
-            Math.min(record.nb_contacts ?? 0, MAX_AVATARS);
-        return (
-          <RecordContextProvider key={record.id} value={record}>
-            {isLeftOut ? (
-              <CompanyCardWithOwnContacts />
-            ) : (
-              <CompanyCard contacts={companyContacts} />
-            )}
-          </RecordContextProvider>
-        );
-      })}
+      {data.map((record) => (
+        <RecordContextProvider key={record.id} value={record}>
+          <CompanyCard />
+        </RecordContextProvider>
+      ))}
 
       {data.length === 0 && (
         <div className="p-2">
@@ -85,17 +45,6 @@ const LoadedGridList = () => {
       )}
     </div>
   );
-};
-
-/** A company left out of a truncated page of contacts loads its own */
-const CompanyCardWithOwnContacts = () => {
-  const record = useRecordContext<Company>();
-  const { data } = useGetList<Contact>("contacts", {
-    filter: { "company_id@eq": record?.id },
-    pagination: { page: 1, perPage: MAX_AVATARS },
-    sort: { field: "id", order: "DESC" },
-  });
-  return <CompanyCard contacts={data} />;
 };
 
 export const ImageList = () => {
