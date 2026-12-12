@@ -102,7 +102,8 @@ const ImageEditorDialog = (props: ImageEditorDialogProps) => {
         props.source,
         {
           src: croppedImage,
-          title: newFile.name,
+          // Without a new file, the name of newFile is the previous src
+          title: file?.name ?? initialValue?.title,
           rawFile: newFile,
         },
         { shouldDirty: true },

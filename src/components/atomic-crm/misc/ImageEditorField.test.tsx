@@ -65,6 +65,30 @@ describe("ImageEditorField", () => {
     expect(onSubmit.mock.calls[0][0].logo).toBeNull();
   });
 
+  it("keeps the title of the picture when cropping it again", async () => {
+    const picture = await createPicture(64, 64);
+    const { screen, onSubmit } = await renderEditor({
+      record: {
+        id: 1,
+        logo: { src: URL.createObjectURL(picture), title: "picture.png" },
+      },
+    });
+
+    await screen.getByRole("button", { name: "Change" }).click();
+    // The cropper can crop once its crop box is drawn
+    await expect
+      .poll(() => document.querySelector(".cropper-crop-box"))
+      .toBeTruthy();
+    await screen.getByRole("button", { name: "Update Image" }).click();
+    await screen.getByRole("button", { name: "Save" }).click();
+
+    await expect.poll(() => onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.calls[0][0].logo).toMatchObject({
+      src: expect.stringMatching(/^data:image\/png/),
+      title: "picture.png",
+    });
+  });
+
   it("opens the editor from the keyboard when the change link is hidden", async () => {
     const { screen } = await renderEditor({ linkPosition: "none" });
 

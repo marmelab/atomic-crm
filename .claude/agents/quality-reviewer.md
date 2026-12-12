@@ -431,7 +431,7 @@ bug.
 ### C.2 Integration check (read-only, BLOCKING)
 
 Router / App registration:
-- New resource registered in `src/components/atomic-crm/root/CRM.tsx`?
+- New resource registered in `src/components/atomic-crm/root/CRMBase.tsx`?
 - New route in the router?
 - Nav menu entry in `Header.tsx`?
 

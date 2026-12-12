@@ -1,0 +1,76 @@
+---
+title: Google Sheets With Your Own Google Project
+description: This document explains how to run the Google Sheets edition of Atomic CRM with your organization's own Google Cloud project.
+---
+
+In the Google Sheets edition of Atomic CRM, the data lives in a spreadsheet in the user's Google Drive, and the browser calls the Google APIs directly. There is no server and no Supabase.
+
+```sh
+npm run dev:sheets    # or make start-sheets, serves http://localhost:5176
+npm run build:sheets  # or make build-sheets
+```
+
+## Default Client Vs. Your Own Project
+
+The app needs a Google Cloud project, identified by three public values (not secrets). Set them in `.env.sheets` (or `.env.sheets.local` for a personal test client), or at deploy time in `config.js` (see [Runtime Configuration](../deploy#runtime-configuration)):
+
+| Environment variable         | `config.js` key       | Value                                                        |
+| ---------------------------- | --------------------- | ------------------------------------------------------------ |
+| `VITE_GOOGLE_CLIENT_ID`      | `googleClientId`      | OAuth client ID, like `1234-abcd.apps.googleusercontent.com` |
+| `VITE_GOOGLE_API_KEY`        | `googleApiKey`        | API key, starting with `AIza`                                |
+| `VITE_GOOGLE_PROJECT_NUMBER` | `googleProjectNumber` | Project number, digits only                                  |
+
+When set, users sign in with this default client. When empty, the app opens on the _Use your own Google project_ form, which asks for the three values and remembers them. Users can also reach that form from a link on the sign-in screen.
+
+`.env.sheets` also sets `VITE_DISABLE_EMAIL_PASSWORD_AUTHENTICATION=true`, as Google accounts have no password in Atomic CRM. Keep it, and add `disableEmailPasswordAuthentication: true` when you write `config.js` at deploy time, otherwise the profile page offers a password change that fails.
+
+Your own project gives your organization its own API quota, and lets you restrict sign-in to your Google Workspace accounts.
+
+## Setting Up Your Google Cloud Project
+
+In the [Google Cloud console](https://console.cloud.google.com/):
+
+1. **Create a project.** With Google Workspace, create it inside your organization, or you can't restrict sign-in to its accounts.
+
+2. **Enable the APIs** in _APIs & Services > Library_: **Google Sheets API**, **Google Drive API** and **Google Picker API**.
+
+3. **Configure the consent screen** in _Google Auth platform_:
+
+    - _Branding_: app name and support email.
+    - _Audience_: **Internal** (Workspace only) restricts sign-in to your organization, with no app verification; others get an `org_internal` error. **External** accepts any Google account, but in _Testing_ status only the listed test users (up to 100).
+    - _Data Access_: add `.../auth/drive.file`, `openid`, `.../auth/userinfo.email` and `.../auth/userinfo.profile`. None is sensitive or restricted, so no scope verification is needed.
+
+4. **Create the OAuth client** in _Google Auth platform > Clients_, type **Web application**. Under **Authorized JavaScript origins**, add the exact origin of the CRM, without a path (e.g. `https://crm.example.com`), plus `http://localhost` and `http://localhost:5176` for development. The origin must serve nothing but the CRM (see the [Security Model](#security-model)). No redirect URI is needed: sign-in uses a popup. Copy the **client ID**.
+
+5. **Create the API key** in _APIs & Services > Credentials > Create credentials > API key_. It is only used by the Google Picker, so restrict it:
+
+    - _Application restrictions_: **Websites**, with your CRM origin (e.g. `https://crm.example.com/*`) and `https://docs.google.com/*`. Without the latter, the Picker (an iframe on `docs.google.com`) reports an invalid developer key.
+    - _API restrictions_: **Google Picker API**.
+
+6. **Find the project number** on the console [Welcome page](https://console.cloud.google.com/welcome). It is digits only, unlike the project ID (`my-crm-123456`). The Picker uses it as its app id.
+
+Then set the three variables, or paste the values in the _Use your own Google project_ form.
+
+:::note
+An `origin_mismatch` error in the Google popup means the CRM URL doesn't match any authorized JavaScript origin (step 4). Origin changes may take a few minutes to apply.
+:::
+
+## Sharing With Your Team
+
+Each CRM is a Google Drive folder holding the spreadsheet and an _Attachments_ folder. Open the user menu, click _Share with my team_, then:
+
+1. Share the CRM folder in Google Drive with your teammates as **Editors** (Viewers get a read-only CRM).
+2. Send them the invitation link. They sign in with their own Google account and pick the CRM once in the Google Picker, which grants the app access to it.
+
+With your own project, the link also carries the three Google values, and the app asks teammates to confirm them. Only accept such links from people you trust: the link decides which Google project you sign in with.
+
+Teammates see each other's changes within 30 seconds (a few minutes when idle). There is no conflict resolution: when two teammates save the same record at nearly the same time, the last save overwrites the whole row. More rarely, a teammate who deletes rows or sorts a tab in Google Sheets while your save is in progress can make it overwrite or delete another record, so use filter views rather than sorting the tabs.
+
+## Security Model
+
+- **Google Drive sharing is the only access control.** Any editor of the spreadsheet can change any data, through the app or in Google Sheets.
+- **Administrator and disabled flags only adapt the UI.** They live in the `sales` tab, so any editor can change them. To remove someone, revoke their access to the folder in Google Drive.
+- **The app only sees its own files.** The `drive.file` scope limits it to files it created or the user opened with it.
+- **The CRM needs an origin of its own** (scheme, host and port). Any page on the same origin can read the access token and change the Google project the CRM signs in with. Use a dedicated host like `crm.example.com`, never a shared one like `my-org.github.io`.
+- **The access token stays in the browser.** It lasts about an hour, lives in the tab's `sessionStorage` (shared with other CRM tabs signed in with the same account), and is only sent to Google.
+- **Note attachments are Drive files** in the _Attachments_ folder (5 MB max each), so they follow the folder's sharing.

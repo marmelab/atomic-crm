@@ -34,6 +34,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
+import { disableEmailPasswordAuthentication } from "../login/authConfig";
 import ImageEditorField from "../misc/ImageEditorField";
 import type { CrmDataProvider } from "../providers/types";
 import { config } from "../root/config";
@@ -204,7 +205,8 @@ const ProfileForm = ({
           </div>
 
           <div className="flex flex-row justify-end gap-2">
-            {!isEditMode && (
+            {/* No password to change without email/password authentication */}
+            {!isEditMode && !disableEmailPasswordAuthentication && (
               <>
                 <Button
                   variant="outline"
@@ -255,23 +257,26 @@ const ProfileForm = ({
           </CardContent>
         </Card>
       )}
-      <Card>
-        <CardContent>
-          <div className="space-y-4 justify-between">
-            <h2 className="text-xl font-semibold text-muted-foreground">
-              {translate("crm.profile.mcp.title", {
-                _: "MCP Server",
-              })}
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              {translate("crm.profile.mcp.description", {
-                _: "Use this URL to connect your AI assistant to your CRM data via the Model Context Protocol (MCP).",
-              })}
-            </p>
-            <CopyPaste value={`${config.supabaseUrl}/functions/v1/mcp`} />
-          </div>
-        </CardContent>
-      </Card>
+      {/* The MCP server is a Supabase edge function */}
+      {config.supabaseUrl && (
+        <Card>
+          <CardContent>
+            <div className="space-y-4 justify-between">
+              <h2 className="text-xl font-semibold text-muted-foreground">
+                {translate("crm.profile.mcp.title", {
+                  _: "MCP Server",
+                })}
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                {translate("crm.profile.mcp.description", {
+                  _: "Use this URL to connect your AI assistant to your CRM data via the Model Context Protocol (MCP).",
+                })}
+              </p>
+              <CopyPaste value={`${config.supabaseUrl}/functions/v1/mcp`} />
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 };

@@ -9,12 +9,12 @@ import type {
   SearchResourceName,
   SearchResult,
   Task,
-} from "../../types";
+} from "../../../types";
 import {
   DESKTOP_SEARCH_RESOURCES,
   getSearchTerms,
   matchesAllTerms,
-} from "../../search/searchModel";
+} from "../../../search/searchModel";
 
 const DEFAULT_MAX_RESULTS = 50;
 const TITLE_LENGTH = 200;
