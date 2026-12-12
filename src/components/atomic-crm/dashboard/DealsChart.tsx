@@ -8,11 +8,58 @@ import { findDealLabel } from "../deals/dealUtils";
 import { useConfigurationContext } from "../root/ConfigurationContext";
 import type { Deal } from "../types";
 
-const multiplier = {
+const multiplier: Record<string, number> = {
   opportunity: 0.2,
   "proposal-sent": 0.5,
   "in-negociation": 0.8,
   delayed: 0.3,
+};
+
+// Weight of a deal in a stage missing from the table above, e.g. a stage added in the settings
+const DEFAULT_PENDING_MULTIPLIER = 0.5;
+
+export type DealsChartMonth = {
+  date: string;
+  won: number;
+  pending: number;
+  lost: number;
+};
+
+/**
+ * Groups deals by creation month and sums their amounts: won deals in full,
+ * lost deals as a negative amount, and other deals weighted by their stage.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export const getDealsChartData = (deals: Deal[]): DealsChartMonth[] => {
+  const dealsByMonth = deals.reduce(
+    (acc, deal) => {
+      const month = startOfMonth(deal.created_at ?? new Date()).toISOString();
+      if (!acc[month]) {
+        acc[month] = [];
+      }
+      acc[month].push(deal);
+      return acc;
+    },
+    {} as Record<string, Deal[]>,
+  );
+
+  return Object.keys(dealsByMonth).map((month) => ({
+    date: format(month, "MMM"),
+    won: dealsByMonth[month]
+      .filter((deal) => deal.stage === "won")
+      .reduce((acc, deal) => acc + deal.amount, 0),
+    pending: dealsByMonth[month]
+      .filter((deal) => !["won", "lost"].includes(deal.stage))
+      .reduce(
+        (acc, deal) =>
+          acc +
+          deal.amount * (multiplier[deal.stage] ?? DEFAULT_PENDING_MULTIPLIER),
+        0,
+      ),
+    lost: dealsByMonth[month]
+      .filter((deal) => deal.stage === "lost")
+      .reduce((acc, deal) => acc - deal.amount, 0),
+  }));
 };
 
 const threeMonthsAgo = new Date(
@@ -40,44 +87,7 @@ export const DealsChart = memo(() => {
       "created_at@gte": threeMonthsAgo,
     },
   });
-  const months = useMemo(() => {
-    if (!data) return [];
-    const dealsByMonth = data.reduce((acc, deal) => {
-      const month = startOfMonth(deal.created_at ?? new Date()).toISOString();
-      if (!acc[month]) {
-        acc[month] = [];
-      }
-      acc[month].push(deal);
-      return acc;
-    }, {} as any);
-
-    const amountByMonth = Object.keys(dealsByMonth).map((month) => {
-      return {
-        date: format(month, "MMM"),
-        won: dealsByMonth[month]
-          .filter((deal: Deal) => deal.stage === "won")
-          .reduce((acc: number, deal: Deal) => {
-            acc += deal.amount;
-            return acc;
-          }, 0),
-        pending: dealsByMonth[month]
-          .filter((deal: Deal) => !["won", "lost"].includes(deal.stage))
-          .reduce((acc: number, deal: Deal) => {
-            // @ts-expect-error - multiplier type issue
-            acc += deal.amount * multiplier[deal.stage];
-            return acc;
-          }, 0),
-        lost: dealsByMonth[month]
-          .filter((deal: Deal) => deal.stage === "lost")
-          .reduce((acc: number, deal: Deal) => {
-            acc -= deal.amount;
-            return acc;
-          }, 0),
-      };
-    });
-
-    return amountByMonth;
-  }, [data]);
+  const months = useMemo(() => getDealsChartData(data ?? []), [data]);
 
   if (isPending) return null; // FIXME return skeleton instead
   const range = months.reduce(
