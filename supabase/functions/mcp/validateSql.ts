@@ -3,32 +3,160 @@ import { parse, type Statement } from "npm:pgsql-ast-parser@^12";
 const ALLOWED_READ_TYPES = new Set(["select", "with"]);
 const ALLOWED_WRITE_TYPES = new Set(["insert", "update", "delete", "with"]);
 
-// RLS reads the caller's identity from the request.jwt.claims setting, and the
-// role from the role setting. A query able to call set_config() could rewrite
-// either mid-statement and act as another user, so it is never allowed.
-//
-// The *_to_xml family takes a query or an object name as a TEXT argument and
-// executes it: the SQL inside the string is invisible to the AST walk below
-// and resolves names against the real catalog, so it would reach the `net`
-// and `extensions` objects the schema allowlist refuses. These functions live
-// in pg_catalog with a PUBLIC grant that migrations cannot revoke (owned by
-// supabase_admin), so they are refused here by name. The CRM never uses them.
-const FORBIDDEN_FUNCTIONS = new Set([
-  "set_config",
-  "query_to_xml",
-  "query_to_xmlschema",
-  "query_to_xml_and_xmlschema",
-  "table_to_xml",
-  "table_to_xmlschema",
-  "table_to_xml_and_xmlschema",
-  "cursor_to_xml",
-  "cursor_to_xmlschema",
-  "database_to_xml",
-  "database_to_xmlschema",
-  "database_to_xml_and_xmlschema",
-  "schema_to_xml",
-  "schema_to_xmlschema",
-  "schema_to_xml_and_xmlschema",
+// Only these functions may be called. RLS reads the caller's identity from
+// the request.jwt.claims setting, which any role can rewrite: a query that
+// reaches set_config() acts as another user. Some functions execute SQL or
+// resolve object names passed as a TEXT argument (ts_stat, ts_rewrite, the
+// *_to_xml family): the SQL inside the string is invisible to the AST walk
+// below, so it could call set_config() or reach the `net` and `extensions`
+// objects the schema allowlist refuses. They live in pg_catalog with a PUBLIC
+// grant that migrations cannot revoke (owned by supabase_admin), and that set
+// is open-ended, so a denylist always misses one: unknown functions are
+// refused. Only add a function that neither executes text as SQL nor changes
+// a setting. The parser lowercases unquoted names; ANY, ALL, SOME and EXISTS
+// come out as calls too.
+const ALLOWED_FUNCTIONS = new Set([
+  // Expressions the parser represents as calls
+  "any",
+  "all",
+  "some",
+  "exists",
+  "coalesce",
+  "nullif",
+  "greatest",
+  "least",
+  // Aggregates
+  "count",
+  "sum",
+  "avg",
+  "min",
+  "max",
+  "array_agg",
+  "string_agg",
+  "json_agg",
+  "jsonb_agg",
+  "json_object_agg",
+  "jsonb_object_agg",
+  "bool_and",
+  "bool_or",
+  "every",
+  "percentile_cont",
+  "percentile_disc",
+  "mode",
+  "stddev",
+  "variance",
+  // Window functions
+  "row_number",
+  "rank",
+  "dense_rank",
+  "percent_rank",
+  "cume_dist",
+  "ntile",
+  "lag",
+  "lead",
+  "first_value",
+  "last_value",
+  "nth_value",
+  // Strings
+  "lower",
+  "upper",
+  "initcap",
+  "length",
+  "char_length",
+  "trim",
+  "btrim",
+  "ltrim",
+  "rtrim",
+  "lpad",
+  "rpad",
+  "substr",
+  "substring",
+  "left",
+  "right",
+  "strpos",
+  "replace",
+  "concat",
+  "concat_ws",
+  "split_part",
+  "string_to_array",
+  "array_to_string",
+  "regexp_replace",
+  "regexp_match",
+  "regexp_matches",
+  "regexp_split_to_array",
+  "regexp_split_to_table",
+  "starts_with",
+  "reverse",
+  "repeat",
+  "translate",
+  "md5",
+  "format",
+  // Dates and times
+  "now",
+  "date_trunc",
+  "date_part",
+  "age",
+  "make_date",
+  "make_interval",
+  "to_char",
+  "to_date",
+  "to_timestamp",
+  "to_number",
+  "timezone",
+  // Numbers
+  "abs",
+  "round",
+  "ceil",
+  "ceiling",
+  "floor",
+  "trunc",
+  "mod",
+  "power",
+  "sqrt",
+  "sign",
+  "div",
+  // JSON
+  "to_json",
+  "to_jsonb",
+  "row_to_json",
+  "json_build_object",
+  "jsonb_build_object",
+  "json_build_array",
+  "jsonb_build_array",
+  "json_array_elements",
+  "jsonb_array_elements",
+  "json_array_elements_text",
+  "jsonb_array_elements_text",
+  "json_array_length",
+  "jsonb_array_length",
+  "jsonb_each",
+  "jsonb_each_text",
+  "jsonb_object_keys",
+  "jsonb_extract_path_text",
+  "jsonb_typeof",
+  "jsonb_set",
+  "jsonb_strip_nulls",
+  // Arrays and sets
+  "array_length",
+  "cardinality",
+  "unnest",
+  "array_append",
+  "array_prepend",
+  "array_remove",
+  "array_cat",
+  "array_position",
+  "generate_series",
+  // Full-text search
+  "to_tsvector",
+  "to_tsquery",
+  "plainto_tsquery",
+  "websearch_to_tsquery",
+  "ts_rank",
+  // auth.uid() and the CRM search functions (security invoker, no dynamic SQL)
+  "uid",
+  "search_query",
+  "search_unaccent",
+  "global_search",
 ]);
 
 // Schema-qualified references (tables, functions, types...) may only target
@@ -36,10 +164,11 @@ const FORBIDDEN_FUNCTIONS = new Set([
 // functions AND the queue tables that make the database issue HTTP requests,
 // which turns the SQL tools into an SSRF primitive; their grants cannot be
 // revoked from a migration (they are owned by supabase_admin), so the endpoint
-// has to refuse them itself. Unqualified names are left to Postgres: the
+// has to refuse them itself. Unqualified table names are left to Postgres: the
 // transaction wrapper sets search_path to `public` (pg_catalog is implicit),
-// so an unqualified `http_get(...)` or `http_request_queue` does not resolve at
-// all. The two layers back each other up.
+// so an unqualified `http_request_queue` does not resolve at all (and an
+// unqualified `http_get(...)` is not on the function allowlist either). The
+// layers back each other up.
 const ALLOWED_SCHEMAS = new Set([
   "public",
   "pg_catalog",
@@ -87,10 +216,9 @@ function findForbiddenReference(node: unknown): string | null {
     return null;
   }
   if (typeof node !== "object" || node === null) return null;
-  if (
-    isFunctionCallNode(node) &&
-    FORBIDDEN_FUNCTIONS.has(node.function.name.toLowerCase())
-  ) {
+  // No lowercasing: a quoted mixed-case name is not on the list, so it fails
+  // closed.
+  if (isFunctionCallNode(node) && !ALLOWED_FUNCTIONS.has(node.function.name)) {
     return `Function "${node.function.name}" is not allowed.`;
   }
   if (

@@ -56,11 +56,22 @@ describe("validateReadOnly", () => {
       "information_schema view",
       "SELECT table_name FROM information_schema.tables",
     ],
+    ["= ANY (array)", "SELECT * FROM contacts WHERE id = ANY(ARRAY[1, 2])"],
     [
-      // Not the validator's job: the transaction wrapper sets search_path to
-      // `public`, so this name does not resolve and Postgres rejects it.
-      "unqualified http extension function",
-      "SELECT * FROM http_get('http://127.0.0.1/')",
+      "NOT EXISTS subquery",
+      "SELECT * FROM contacts c WHERE NOT EXISTS (SELECT 1 FROM tasks t WHERE t.contact_id = c.id)",
+    ],
+    [
+      "common scalar functions",
+      "SELECT coalesce(name, 'n/a'), date_trunc('month', created_at) FROM deals",
+    ],
+    [
+      "aggregate with ORDER BY and FILTER",
+      "SELECT string_agg(name, ', ' ORDER BY name) FILTER (WHERE amount > 0) FROM deals",
+    ],
+    [
+      "set-returning JSON function",
+      "SELECT e->>'email' FROM contacts, jsonb_array_elements(email_jsonb) e",
     ],
   ])("allows %s", (_label, sql) => {
     expect(validateReadOnly(sql)).toBeNull();
@@ -174,14 +185,42 @@ describe("validateReadOnly", () => {
       "quoted, schema-qualified query_to_xmlschema",
       "SELECT pg_catalog.\"QUERY_TO_XMLSCHEMA\"('select 1', false, true, '')",
     ],
+    [
+      // The search_path also keeps this name from resolving in Postgres.
+      "unqualified http extension function",
+      "SELECT * FROM http_get('http://127.0.0.1/')",
+    ],
+    [
+      "ts_stat executing SQL from a string (role switch)",
+      "SELECT word FROM ts_stat('select to_tsvector(set_config(''role'', ''postgres'', true))')",
+    ],
+    [
+      "schema-qualified ts_stat (claims impersonation)",
+      "SELECT word FROM pg_catalog.ts_stat('select to_tsvector(set_config(''request.jwt.claims'', ''{}'', true))')",
+    ],
+    [
+      "ts_stat in a subquery expression",
+      "SELECT id FROM contacts WHERE first_name = (SELECT word FROM ts_stat('select 1') LIMIT 1)",
+    ],
+    [
+      "ts_rewrite executing SQL from a string",
+      "SELECT ts_rewrite('a'::tsquery, 'select set_config(''role'', ''postgres'', true)')",
+    ],
+    ["a function that is not allowlisted", "SELECT pg_notify('x', 'y')"],
   ])("rejects %s", (_label, sql) => {
     expect(validateReadOnly(sql)).not.toBeNull();
   });
 
-  it("names the offending schema-qualified reference", () => {
+  it("names the offending function", () => {
     expect(
-      validateReadOnly("SELECT * FROM extensions.http_get('http://x/')"),
-    ).toMatch(/"extensions\.http_get" is not allowed/);
+      validateReadOnly("SELECT word FROM pg_catalog.ts_stat('select 1')"),
+    ).toMatch(/Function "ts_stat" is not allowed/);
+  });
+
+  it("names the offending schema-qualified reference", () => {
+    expect(validateReadOnly("SELECT 'x'::extensions.citext")).toMatch(
+      /"extensions\.citext" is not allowed/,
+    );
     expect(validateReadOnly("SELECT * FROM net._http_response")).toMatch(
       /"net\._http_response" is not allowed/,
     );
@@ -271,6 +310,10 @@ describe("validateWrite", () => {
     [
       "query_to_xml enqueueing a pg_net request from an INSERT (SSRF)",
       "INSERT INTO tasks (text) SELECT query_to_xml('select net.http_get(''http://127.0.0.1/'')', false, true, '')::text",
+    ],
+    [
+      "ts_stat forging the claims in an INSERT ... SELECT (admin impersonation)",
+      "INSERT INTO tasks (text) SELECT word FROM ts_stat('select to_tsvector(set_config(''request.jwt.claims'', ''{}'', true))')",
     ],
   ])("rejects %s", (_label, sql) => {
     expect(validateWrite(sql)).not.toBeNull();

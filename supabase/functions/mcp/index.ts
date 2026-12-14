@@ -13,15 +13,19 @@
 //    `authenticated` role, exactly like PostgREST. Row Level Security and
 //    table grants then apply as they do in the application. No other role is
 //    ever assumed: a token naming another role is refused before any query.
+//    The pool logs in as `mcp_authenticator`, a member of `authenticated`
+//    only, so even SQL that slips past the validator cannot switch back to
+//    postgres or service_role: Postgres checks SET ROLE against the login role.
 //
 // 3. SQL validator (validateSql.ts): a single statement per call, SELECT/WITH
-//    for `query`, INSERT/UPDATE/DELETE for `mutate`, no `set_config()` (it
-//    could rewrite the claims or the role mid-statement), none of the
-//    pg_catalog `*_to_xml` functions (they execute SQL or resolve object names
-//    passed as strings, which the AST cannot see), and every schema-qualified
-//    reference (table, function, type) restricted to `public`, `pg_catalog`,
-//    `auth` and `information_schema`. It walks the raw AST so no syntactic
-//    position escapes it (DISTINCT ON and OVER once did).
+//    for `query`, INSERT/UPDATE/DELETE for `mutate`, only allowlisted
+//    functions, and every schema-qualified reference (table, function, type)
+//    restricted to `public`, `pg_catalog`, `auth` and `information_schema`.
+//    The allowlist fails closed: functions that execute SQL passed as a
+//    string (ts_stat, ts_rewrite, the `*_to_xml` family), which the AST cannot
+//    see into, and `set_config()`, which could rewrite the claims
+//    mid-statement, are refused because they are not on it. It walks the raw
+//    AST so no syntactic position escapes it (DISTINCT ON and OVER once did).
 //
 // 4. Postgres as the backstop for what the validator cannot know:
 //    - `SET LOCAL search_path = public`: the `http` (extensions schema) and
@@ -33,8 +37,9 @@
 //      `http_request_queue` does not resolve, whatever the validator did.
 //    - `SET TRANSACTION READ ONLY` for `query`: a SELECT that calls a volatile
 //      function (merge_contacts, the pg_net request queue...) cannot write.
-//    - `SET LOCAL statement_timeout`: the connection logs in as `postgres`,
-//      so the `authenticated` role's own timeout does not apply; a
+//    - `SET LOCAL statement_timeout`: the connection logs in as
+//      `mcp_authenticator`, so the `authenticated` role's own timeout does
+//      not apply; a
 //      `pg_sleep()` cannot hold a pooled connection for long.
 //    - `DISCARD ALL` after every transaction: session state that outlives a
 //      COMMIT (session-level advisory locks, LISTEN, temp objects) is dropped
@@ -60,7 +65,13 @@ import {
 import pg from "npm:pg@8.23.1";
 import { z } from "npm:zod@^4.3.6";
 import { validateReadOnly, validateWrite } from "./validateSql.ts";
-import { createRlsPostgres, type RlsPostgres } from "./rlsPostgres.ts";
+import {
+  createRlsPostgres,
+  LOGIN_ROLE,
+  loginRoleUrl,
+  scramVerifier,
+  type RlsPostgres,
+} from "./rlsPostgres.ts";
 import { TASK_LIST_HTML, TASK_LIST_UI_URI } from "./taskListUi.ts";
 
 const CRM_BASE_URL = (Deno.env.get("CRM_BASE_URL") ?? "").replace(/\/$/, "");
@@ -69,24 +80,57 @@ const CRM_BASE_URL = (Deno.env.get("CRM_BASE_URL") ?? "").replace(/\/$/, "");
 // model can pass ids straight back to the tools that expect integers.
 pg.types.setTypeParser(pg.types.builtins.INT8, Number);
 
-// One pool per isolate, created on first use so a missing SUPABASE_DB_URL is
-// reported as a request error rather than crashing the function at boot.
-let pool: pg.Pool | undefined;
-function getPool(): pg.Pool {
-  if (!pool) {
-    const connectionString = Deno.env.get("SUPABASE_DB_URL");
-    if (!connectionString) {
-      throw new Error("SUPABASE_DB_URL is not set");
-    }
-    // Local Supabase names the database host supabase_db_<project>, which the
-    // node:dns resolver used by pg rejects (underscores are not valid in DNS
-    // labels). The same container also answers to `db`.
-    const url = new URL(connectionString);
-    if (url.hostname.includes("_")) {
-      url.hostname = "db";
-    }
-    pool = new pg.Pool({ connectionString: url.toString(), max: 4 });
+const INVALID_PASSWORD = "28P01";
+
+// The pool logs in as LOGIN_ROLE (see rlsPostgres.ts), never as postgres. The
+// first connection of an isolate checks its derived password; when it is
+// refused (first deployment, or the postgres password changed), postgres sets
+// it once and the pool goes on.
+async function openPool(): Promise<pg.Pool> {
+  const connectionString = Deno.env.get("SUPABASE_DB_URL");
+  if (!connectionString) {
+    throw new Error("SUPABASE_DB_URL is not set");
   }
+  // Local Supabase names the database host supabase_db_<project>, which the
+  // node:dns resolver used by pg rejects (underscores are not valid in DNS
+  // labels). The same container also answers to `db`.
+  const adminUrl = new URL(connectionString);
+  if (adminUrl.hostname.includes("_")) {
+    adminUrl.hostname = "db";
+  }
+  const loginUrl = loginRoleUrl(adminUrl);
+  const loginPool = new pg.Pool({
+    connectionString: loginUrl.toString(),
+    max: 4,
+  });
+  try {
+    (await loginPool.connect()).release();
+  } catch (error) {
+    if ((error as { code?: string }).code !== INVALID_PASSWORD) {
+      throw error;
+    }
+    const admin = new pg.Client({ connectionString: adminUrl.toString() });
+    await admin.connect();
+    try {
+      await admin.query(
+        `alter role ${LOGIN_ROLE} with password '${scramVerifier(loginUrl.password)}'`,
+      );
+    } finally {
+      await admin.end();
+    }
+  }
+  return loginPool;
+}
+
+// One pool per isolate, created on first use so a database error is reported
+// as a request error rather than crashing the function at boot. A failed
+// attempt is forgotten, so the next request retries.
+let pool: Promise<pg.Pool> | undefined;
+function getPool(): Promise<pg.Pool> {
+  pool ??= openPool().catch((error) => {
+    pool = undefined;
+    throw error;
+  });
   return pool;
 }
 
@@ -562,11 +606,11 @@ Deno.serve(
       withOAuthProtectedResource(),
       withSupabase({ auth: "user" }),
     ],
-    (req, { jwtClaims }) => {
+    async (req, { jwtClaims }) => {
       const userId = String(jwtClaims?.sub);
       let postgres: RlsPostgres;
       try {
-        postgres = createRlsPostgres(getPool(), jwtClaims ?? {});
+        postgres = createRlsPostgres(await getPool(), jwtClaims ?? {});
       } catch (error) {
         console.error(
           `[MCP] cannot open database access: ${errorMessage(error)}`,

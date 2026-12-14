@@ -2,6 +2,7 @@
 import { describe, it, expect } from "vitest";
 import {
   createRlsPostgres,
+  loginRoleUrl,
   SEARCH_PATH,
   STATEMENT_TIMEOUT,
   type SqlClient,
@@ -251,5 +252,38 @@ describe("createRlsPostgres", () => {
       /Unsupported role/,
     );
     expect(queries).toHaveLength(0);
+  });
+});
+
+describe("loginRoleUrl", () => {
+  it("logs in as the login role on the same database, with a password derived from the postgres one", () => {
+    // Arrange
+    const adminUrl = new URL("postgresql://postgres:s3cr%40t@db:5432/postgres");
+
+    // Act
+    const url = loginRoleUrl(adminUrl);
+
+    // Assert
+    expect(url.username).toBe("mcp_authenticator");
+    expect(url.host).toBe("db:5432");
+    expect(url.pathname).toBe("/postgres");
+    expect(url.password).toMatch(/^[0-9a-f]{64}$/);
+    expect(loginRoleUrl(adminUrl).password).toBe(url.password);
+    expect(
+      loginRoleUrl(new URL("postgresql://postgres:other@db:5432/postgres"))
+        .password,
+    ).not.toBe(url.password);
+  });
+
+  it("keeps the project ref of a pooler user name", () => {
+    // Act
+    const url = loginRoleUrl(
+      new URL(
+        "postgresql://postgres.abcdef:pw@pooler.example.com:6543/postgres",
+      ),
+    );
+
+    // Assert
+    expect(url.username).toBe("mcp_authenticator.abcdef");
   });
 });
