@@ -186,7 +186,6 @@ describe("validateReadOnly", () => {
       "SELECT pg_catalog.\"QUERY_TO_XMLSCHEMA\"('select 1', false, true, '')",
     ],
     [
-      // The search_path also keeps this name from resolving in Postgres.
       "unqualified http extension function",
       "SELECT * FROM http_get('http://127.0.0.1/')",
     ],
@@ -229,8 +228,8 @@ describe("validateReadOnly", () => {
   });
 
   it("returns SQL without a call the parser took for a comment (admin impersonation)", () => {
-    // Postgres nests block comments, so it reads `SELECT 1 , set_config(...)`
-    // where the parser reads `SELECT 1` followed by a line comment.
+    // Postgres nests block comments and reads `SELECT 1 , set_config(...)`;
+    // the parser reads `SELECT 1` and a line comment.
     const result = validateReadOnly(
       "SELECT 1 /* /* */ -- */ , set_config('request.jwt.claims', '{}', true)\n",
     );

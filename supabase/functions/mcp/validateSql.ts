@@ -6,29 +6,22 @@ import {
   type Statement,
 } from "npm:pgsql-ast-parser@^12";
 
-// A valid statement comes back as the SQL to run, regenerated from the AST
-// the checks walked, never as the caller's text: pgsql-ast-parser and
-// Postgres do not lex everything alike. Postgres nests block comments, so in
-// `SELECT 1 /* /* */ -- */ , set_config(...)` the call is a comment to the
-// parser and code to Postgres. Whatever the parser did not see is not in the
-// regenerated SQL.
+// A valid statement comes back as SQL printed from the AST the checks walked,
+// not as the caller's text: the parser and Postgres do not lex everything
+// alike (Postgres nests block comments, so `SELECT 1 /* /* */ -- */ ,
+// set_config(...)` hides the call from the parser only).
 export type ValidationResult = { sql: string } | { error: string };
 
 const ALLOWED_READ_TYPES = new Set(["select", "with"]);
 const ALLOWED_WRITE_TYPES = new Set(["insert", "update", "delete", "with"]);
 
-// Only these functions may be called. RLS reads the caller's identity from
-// the request.jwt.claims setting, which any role can rewrite: a query that
-// reaches set_config() acts as another user. Some functions execute SQL or
-// resolve object names passed as a TEXT argument (ts_stat, ts_rewrite, the
-// *_to_xml family): the SQL inside the string is invisible to the AST walk
-// below, so it could call set_config() or reach the `net` and `extensions`
-// objects the schema allowlist refuses. They live in pg_catalog with a PUBLIC
-// grant that migrations cannot revoke (owned by supabase_admin), and that set
-// is open-ended, so a denylist always misses one: unknown functions are
-// refused. Only add a function that neither executes text as SQL nor changes
-// a setting. The parser lowercases unquoted names; ANY, ALL, SOME and EXISTS
-// come out as calls too.
+// Only these functions may be called. set_config() can rewrite the
+// request.jwt.claims setting RLS reads, and some pg_catalog functions run SQL
+// passed as text (ts_stat, ts_rewrite, the *_to_xml family), out of the AST
+// walk's sight. Their PUBLIC grant cannot be revoked by a migration (owned by
+// supabase_admin), and a denylist always misses one. Only add a function that
+// neither runs text as SQL nor changes a setting. The parser lowercases
+// unquoted names.
 const ALLOWED_FUNCTIONS = new Set([
   // Expressions the parser represents as calls
   "any",
@@ -39,7 +32,6 @@ const ALLOWED_FUNCTIONS = new Set([
   "nullif",
   "greatest",
   "least",
-  // Aggregates
   "count",
   "sum",
   "avg",
@@ -59,7 +51,6 @@ const ALLOWED_FUNCTIONS = new Set([
   "mode",
   "stddev",
   "variance",
-  // Window functions
   "row_number",
   "rank",
   "dense_rank",
@@ -71,7 +62,6 @@ const ALLOWED_FUNCTIONS = new Set([
   "first_value",
   "last_value",
   "nth_value",
-  // Strings
   "lower",
   "upper",
   "initcap",
@@ -105,7 +95,6 @@ const ALLOWED_FUNCTIONS = new Set([
   "translate",
   "md5",
   "format",
-  // Dates and times
   "now",
   "date_trunc",
   "date_part",
@@ -117,7 +106,6 @@ const ALLOWED_FUNCTIONS = new Set([
   "to_timestamp",
   "to_number",
   "timezone",
-  // Numbers
   "abs",
   "round",
   "ceil",
@@ -129,7 +117,6 @@ const ALLOWED_FUNCTIONS = new Set([
   "sqrt",
   "sign",
   "div",
-  // JSON
   "to_json",
   "to_jsonb",
   "row_to_json",
@@ -150,7 +137,6 @@ const ALLOWED_FUNCTIONS = new Set([
   "jsonb_typeof",
   "jsonb_set",
   "jsonb_strip_nulls",
-  // Arrays and sets
   "array_length",
   "cardinality",
   "unnest",
@@ -160,7 +146,6 @@ const ALLOWED_FUNCTIONS = new Set([
   "array_cat",
   "array_position",
   "generate_series",
-  // Full-text search
   "to_tsvector",
   "to_tsquery",
   "plainto_tsquery",
@@ -180,9 +165,7 @@ const ALLOWED_FUNCTIONS = new Set([
 // revoked from a migration (they are owned by supabase_admin), so the endpoint
 // has to refuse them itself. Unqualified table names are left to Postgres: the
 // transaction wrapper sets search_path to `public` (pg_catalog is implicit),
-// so an unqualified `http_request_queue` does not resolve at all (and an
-// unqualified `http_get(...)` is not on the function allowlist either). The
-// layers back each other up.
+// so an unqualified `http_request_queue` does not resolve at all.
 const ALLOWED_SCHEMAS = new Set([
   "public",
   "pg_catalog",
@@ -230,8 +213,7 @@ function findForbiddenReference(node: unknown): string | null {
     return null;
   }
   if (typeof node !== "object" || node === null) return null;
-  // No lowercasing: a quoted mixed-case name is not on the list, so it fails
-  // closed.
+  // No lowercasing: a quoted mixed-case name is refused.
   if (isFunctionCallNode(node) && !ALLOWED_FUNCTIONS.has(node.function.name)) {
     return `Function "${node.function.name}" is not allowed.`;
   }
@@ -297,12 +279,10 @@ const SUBQUERY_TYPES = new Set([
   "with recursive",
 ]);
 
-// The parser represents ANY, SOME and ALL as calls, and toSql prints them as
-// quoted function names around a parenthesized argument, `"any" ((SELECT
-// ...))`, which Postgres reads as a call to a function that does not exist.
-// Each one is swapped for a column reference with a random name, printed as
-// `ANY (<argument>)`, and put back where that name lands in the output. The
-// caller's text cannot contain the random name, so nothing else is replaced.
+// toSql prints ANY, SOME and ALL as quoted function calls, `"any" ((SELECT
+// ...))`, which Postgres rejects. Each is swapped for a reference with a
+// random name, printed by hand as `ANY (<argument>)`, and put back. The
+// caller's text cannot contain that name, so nothing else is replaced.
 function printWithQuantifiers(node: Statement | Expr, isStatement: boolean) {
   const placeholder = `q${randomUUID().replaceAll("-", "")}_`;
   const quantified: string[] = [];

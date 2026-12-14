@@ -13,21 +13,17 @@
 //    `authenticated` role, exactly like PostgREST. Row Level Security and
 //    table grants then apply as they do in the application. No other role is
 //    ever assumed: a token naming another role is refused before any query.
-//    The pool logs in as `mcp_authenticator`, a member of `authenticated`
-//    only, so even SQL that slips past the validator cannot switch back to
-//    postgres or service_role: Postgres checks SET ROLE against the login role.
+//    The connection logs in as `mcp_authenticator`, a member of
+//    `authenticated` only: Postgres checks SET ROLE against the login role,
+//    so SQL that slips past the validator cannot become postgres.
 //
 // 3. SQL validator (validateSql.ts): a single statement per call, SELECT/WITH
 //    for `query`, INSERT/UPDATE/DELETE for `mutate`, only allowlisted
 //    functions, and every schema-qualified reference (table, function, type)
 //    restricted to `public`, `pg_catalog`, `auth` and `information_schema`.
-//    The allowlist fails closed: functions that execute SQL passed as a
-//    string (ts_stat, ts_rewrite, the `*_to_xml` family), which the AST cannot
-//    see into, and `set_config()`, which could rewrite the claims
-//    mid-statement, are refused because they are not on it. It walks the raw
-//    AST so no syntactic position escapes it (DISTINCT ON and OVER once did),
-//    and the SQL that runs is regenerated from that AST, so text the parser
-//    lexes differently from Postgres (nested comments) cannot hide a call.
+//    It walks the raw AST so no syntactic position escapes it (DISTINCT ON
+//    and OVER once did), and the SQL that runs is printed from that AST, so
+//    nothing the parser misread reaches Postgres.
 //
 // 4. Postgres as the backstop for what the validator cannot know:
 //    - `SET LOCAL search_path = public`: the `http` (extensions schema) and
@@ -41,8 +37,7 @@
 //      function (merge_contacts, the pg_net request queue...) cannot write.
 //    - `SET LOCAL statement_timeout`: the connection logs in as
 //      `mcp_authenticator`, so the `authenticated` role's own timeout does
-//      not apply; a
-//      `pg_sleep()` cannot hold a pooled connection for long.
+//      not apply; a `pg_sleep()` cannot hold a pooled connection for long.
 //    - `DISCARD ALL` after every transaction: session state that outlives a
 //      COMMIT (session-level advisory locks, LISTEN, temp objects) is dropped
 //      before the pooled connection serves the next request.
@@ -104,9 +99,8 @@ async function openPool(): Promise<SqlPool> {
   );
 }
 
-// One pool per isolate, created on first use so a database error is reported
-// as a request error rather than crashing the function at boot. A failed
-// attempt is forgotten, so the next request retries.
+// One pool per isolate, opened on first use so a database error fails the
+// request, not the boot. A failed attempt is dropped: the next request retries.
 let pool: Promise<SqlPool> | undefined;
 function getPool(): Promise<SqlPool> {
   pool ??= openPool().catch((error) => {

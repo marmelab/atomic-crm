@@ -2,12 +2,10 @@
 //
 // Replaces @supabase/server's withPostgresClient, which runs every query as
 // `begin; set_config(claims); set local role; <sql>; commit` and offers no way
-// to extend that prelude. The pool logs in as LOGIN_ROLE, a member of
-// `authenticated` only: Postgres checks SET ROLE against the login role, so a
-// statement that rewrites the `role` setting (through a function the SQL
-// validator missed) cannot switch to postgres or service_role. The claims
-// setting, on the other hand, stays writable by any role: the validator's
-// function allowlist is what keeps a query from posing as another user.
+// to extend that prelude. The pool logs in as LOGIN_ROLE, so a statement that
+// rewrites the `role` setting cannot become postgres. The claims setting stays
+// writable by any role: only the SQL validator keeps a query from posing as
+// another user.
 //
 // This module has no npm: imports on purpose: it only needs the `query` and
 // `release` shape of a pg client, so the unit tests drive it with a stub.
@@ -56,17 +54,16 @@ export interface RlsPostgres {
 // surprising claim can never widen the role instead of silently narrowing it.
 const ALLOWED_ROLE = "authenticated";
 
-// Created by the mcp_authenticator_role migration: LOGIN NOINHERIT, member of
-// `authenticated` only.
+// Created by the mcp_authenticator_role migration, member of `authenticated`
+// only.
 const LOGIN_ROLE = "mcp_authenticator";
 
 const INVALID_PASSWORD = "28P01";
 
-// SUPABASE_DB_URL logs in as postgres. The login role connects to the same
-// database with a password derived from the postgres one: every isolate
-// computes the same value, there is no secret to configure, and rotating the
-// postgres password rotates this one. The pooler names users
-// `<role>.<project-ref>`, a direct connection just `<role>`.
+// Same database as the postgres URL, with a password derived from the
+// postgres one: every isolate computes it, there is no secret to configure,
+// and it changes with the postgres password. Keeps the `.<project-ref>`
+// suffix of pooler user names.
 export function loginRoleUrl(adminUrl: URL): URL {
   const url = new URL(adminUrl);
   url.username = adminUrl.username.replace(/^[^.]*/, LOGIN_ROLE);
@@ -76,9 +73,9 @@ export function loginRoleUrl(adminUrl: URL): URL {
   return url;
 }
 
-// SCRAM-SHA-256 verifier of a password, in the format Postgres stores.
-// ALTER ROLE ... PASSWORD accepts it as is, so the password itself never
-// appears in the statement (log_statement = ddl writes it to the logs).
+// SCRAM-SHA-256 verifier in the format Postgres stores. ALTER ROLE accepts it
+// as is, so the password never appears in the statement, which
+// log_statement = ddl writes to the logs.
 export function scramVerifier(
   password: string,
   salt = randomBytes(16),
@@ -98,10 +95,8 @@ export interface AdminClient {
   end(): Promise<unknown>;
 }
 
-// Opens the pool that logs in as LOGIN_ROLE, never as postgres. The first
-// connection checks the derived password; when it is refused (first
-// deployment, or the postgres password changed), postgres sets it once and
-// the pool goes on.
+// The first connection checks the derived password; when it is refused (first
+// deployment, postgres password changed), postgres sets it.
 export async function openLoginPool(
   adminUrl: URL,
   createPool: (url: URL) => SqlPool,

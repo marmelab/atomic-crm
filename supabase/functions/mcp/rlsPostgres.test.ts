@@ -306,8 +306,7 @@ describe("scramVerifier", () => {
     // Act
     const verifier = scramVerifier("pencil", salt);
 
-    // Assert: the checks the server runs against its stored verifier
-    // (RFC 5802 section 3)
+    // Assert: the server-side checks of RFC 5802 section 3
     const [mechanism, iterationsAndSalt, keys] = verifier.split("$");
     const [storedKey, serverKey] = keys
       .split(":")
@@ -332,7 +331,6 @@ describe("openLoginPool", () => {
     { code: "28P01" },
   );
 
-  // The login role's pool; its connection fails with connectError, if given.
   function loginPoolStub(connectError?: Error) {
     const urls: string[] = [];
     let released = false;
@@ -354,7 +352,6 @@ describe("openLoginPool", () => {
     return { pool, createPool, urls, isReleased: () => released };
   }
 
-  // The postgres connection; its query fails if failQuery is set.
   function adminStub(failQuery = false) {
     const urls: string[] = [];
     const queries: string[] = [];
