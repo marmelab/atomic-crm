@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { replaceContactId } from "./replaceContactId";
 
 describe("replaceContactId", () => {
-  it("drops a bigint loser id that !== would keep, and adds the winner", () => {
+  it("drops the loser when ids are bigints", () => {
     // deno-postgres decodes int8[] as bigint; loserId from JSON is a number.
     expect(replaceContactId([7n, 8n], 7, 9)).toEqual([8, 9]);
   });
