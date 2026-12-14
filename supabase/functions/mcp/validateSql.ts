@@ -328,7 +328,34 @@ function checkReferences(stmts: Statement[]): ValidationResult {
   }
 }
 
+// toSql writes some fields as is: the parser reads `extract("EPOCH FROM NOW()),
+// set_config(...), EXTRACT(EPOCH" FROM now())` as one EXTRACT with a quoted
+// field name, which prints as a set_config() call. So the printed SQL goes
+// through the same checks and must print back to itself: what runs is then
+// what the parser reads in it, and what was checked.
+function checkRoundTrip(
+  sql: string,
+  check: (sql: string) => ValidationResult,
+): ValidationResult {
+  const first = check(sql);
+  if ("error" in first) return first;
+  const second = check(first.sql);
+  if ("error" in second) return second;
+  if (second.sql !== first.sql) {
+    return { error: "Unsupported SQL: it does not print back to itself." };
+  }
+  return first;
+}
+
 export function validateReadOnly(sql: string): ValidationResult {
+  return checkRoundTrip(sql, checkReadOnly);
+}
+
+export function validateWrite(sql: string): ValidationResult {
+  return checkRoundTrip(sql, checkWrite);
+}
+
+function checkReadOnly(sql: string): ValidationResult {
   const parsed = parseSingleStatement(sql);
   if ("error" in parsed) return parsed;
   for (const type of collectStatementTypes(parsed.stmts)) {
@@ -341,7 +368,7 @@ export function validateReadOnly(sql: string): ValidationResult {
   return checkReferences(parsed.stmts);
 }
 
-export function validateWrite(sql: string): ValidationResult {
+function checkWrite(sql: string): ValidationResult {
   const parsed = parseSingleStatement(sql);
   if ("error" in parsed) return parsed;
   for (const type of collectStatementTypes(parsed.stmts)) {

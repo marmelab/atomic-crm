@@ -73,6 +73,7 @@ describe("validateReadOnly", () => {
       "set-returning JSON function",
       "SELECT e->>'email' FROM contacts, jsonb_array_elements(email_jsonb) e",
     ],
+    ["EXTRACT", "SELECT extract(year FROM created_at) FROM deals"],
   ])("allows %s", (_label, sql) => {
     expect(validateReadOnly(sql)).toEqual({ sql: expect.any(String) });
   });
@@ -206,6 +207,19 @@ describe("validateReadOnly", () => {
       "SELECT ts_rewrite('a'::tsquery, 'select set_config(''role'', ''postgres'', true)')",
     ],
     ["a function that is not allowlisted", "SELECT pg_notify('x', 'y')"],
+    [
+      // toSql prints an EXTRACT field as is: the quoted identifier becomes SQL
+      "an EXTRACT field printed as a set_config call (admin impersonation)",
+      `SELECT extract("EPOCH FROM NOW()), SET_CONFIG('REQUEST.JWT.CLAIMS', '{}', TRUE), EXTRACT(EPOCH" FROM now())`,
+    ],
+    [
+      "an EXTRACT field printed as an extensions.http_get call (SSRF)",
+      `SELECT extract("EPOCH FROM NOW()), (SELECT CONTENT FROM EXTENSIONS.HTTP_GET(LOWER('HTTP://127.0.0.1/'))), EXTRACT(EPOCH" FROM now())`,
+    ],
+    [
+      "an EXTRACT field printed as a comment",
+      `SELECT extract("EPOCH FROM NOW()) --" FROM now())`,
+    ],
   ])("rejects %s", (_label, sql) => {
     expect(validateReadOnly(sql)).toEqual({ error: expect.any(String) });
   });
@@ -336,6 +350,10 @@ describe("validateWrite", () => {
     [
       "ts_stat forging the claims in an INSERT ... SELECT (admin impersonation)",
       "INSERT INTO tasks (text) SELECT word FROM ts_stat('select to_tsvector(set_config(''request.jwt.claims'', ''{}'', true))')",
+    ],
+    [
+      "an EXTRACT field printed as a set_config call (admin impersonation)",
+      `INSERT INTO tasks (text) SELECT extract("EPOCH FROM NOW()), SET_CONFIG('REQUEST.JWT.CLAIMS', '{}', TRUE), EXTRACT(EPOCH" FROM now())`,
     ],
   ])("rejects %s", (_label, sql) => {
     expect(validateWrite(sql)).toEqual({ error: expect.any(String) });

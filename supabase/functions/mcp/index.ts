@@ -23,7 +23,9 @@
 //    restricted to `public`, `pg_catalog`, `auth` and `information_schema`.
 //    It walks the raw AST so no syntactic position escapes it (DISTINCT ON
 //    and OVER once did), and the SQL that runs is printed from that AST, so
-//    nothing the parser misread reaches Postgres.
+//    nothing the parser misread reaches Postgres. The printed SQL is checked
+//    again and must print back to itself, as the printer writes some fields
+//    unescaped.
 //
 // 4. Postgres as the backstop for what the validator cannot know:
 //    - `SET LOCAL search_path = public`: the `http` (extensions schema) and
