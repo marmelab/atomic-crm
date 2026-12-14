@@ -1,4 +1,18 @@
-import { parse, type Statement } from "npm:pgsql-ast-parser@^12";
+import { randomUUID } from "node:crypto";
+import {
+  parse,
+  toSql,
+  type Expr,
+  type Statement,
+} from "npm:pgsql-ast-parser@^12";
+
+// A valid statement comes back as the SQL to run, regenerated from the AST
+// the checks walked, never as the caller's text: pgsql-ast-parser and
+// Postgres do not lex everything alike. Postgres nests block comments, so in
+// `SELECT 1 /* /* */ -- */ , set_config(...)` the call is a comment to the
+// parser and code to Postgres. Whatever the parser did not see is not in the
+// regenerated SQL.
+export type ValidationResult = { sql: string } | { error: string };
 
 const ALLOWED_READ_TYPES = new Set(["select", "with"]);
 const ALLOWED_WRITE_TYPES = new Set(["insert", "update", "delete", "with"]);
@@ -273,24 +287,89 @@ function parseSingleStatement(
   return { stmts };
 }
 
-export function validateReadOnly(sql: string): string | null {
-  const parsed = parseSingleStatement(sql);
-  if ("error" in parsed) return parsed.error;
-  for (const type of collectStatementTypes(parsed.stmts)) {
-    if (!ALLOWED_READ_TYPES.has(type)) {
-      return `Statement type "${type}" is not allowed in read-only queries. Use the mutate tool for data modifications.`;
+const QUANTIFIERS = new Set(["any", "some", "all"]);
+const SUBQUERY_TYPES = new Set([
+  "select",
+  "union",
+  "union all",
+  "values",
+  "with",
+  "with recursive",
+]);
+
+// The parser represents ANY, SOME and ALL as calls, and toSql prints them as
+// quoted function names around a parenthesized argument, `"any" ((SELECT
+// ...))`, which Postgres reads as a call to a function that does not exist.
+// Each one is swapped for a column reference with a random name, printed as
+// `ANY (<argument>)`, and put back where that name lands in the output. The
+// caller's text cannot contain the random name, so nothing else is replaced.
+function printWithQuantifiers(node: Statement | Expr, isStatement: boolean) {
+  const placeholder = `q${randomUUID().replaceAll("-", "")}_`;
+  const quantified: string[] = [];
+  const swap = (child: unknown): unknown => {
+    if (Array.isArray(child)) return child.map(swap);
+    if (typeof child !== "object" || child === null) return child;
+    if (
+      isFunctionCallNode(child) &&
+      QUANTIFIERS.has(child.function.name) &&
+      !(child.function as { schema?: string }).schema
+    ) {
+      const [argument] = (child as unknown as { args: (Statement | Expr)[] })
+        .args;
+      const printed = printWithQuantifiers(
+        argument,
+        SUBQUERY_TYPES.has(argument.type),
+      );
+      quantified.push(`${child.function.name.toUpperCase()} (${printed})`);
+      return { type: "ref", name: `${placeholder}${quantified.length - 1}` };
     }
-  }
-  return findForbiddenReference(parsed.stmts);
+    return Object.fromEntries(
+      Object.entries(child).map(([key, value]) => [key, swap(value)]),
+    );
+  };
+  const swapped = swap(node);
+  const printed = isStatement
+    ? toSql.statement(swapped as Statement)
+    : toSql.expr(swapped as Expr);
+  return printed.replace(
+    new RegExp(`\\b${placeholder}(\\d+)\\b`, "g"),
+    (_match, index: string) => quantified[Number(index)],
+  );
 }
 
-export function validateWrite(sql: string): string | null {
+function checkReferences(stmts: Statement[]): ValidationResult {
+  const error = findForbiddenReference(stmts);
+  if (error) return { error };
+  try {
+    return { sql: printWithQuantifiers(stmts[0], true) };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { error: `Unsupported SQL: ${message}` };
+  }
+}
+
+export function validateReadOnly(sql: string): ValidationResult {
   const parsed = parseSingleStatement(sql);
-  if ("error" in parsed) return parsed.error;
+  if ("error" in parsed) return parsed;
   for (const type of collectStatementTypes(parsed.stmts)) {
-    if (!ALLOWED_WRITE_TYPES.has(type)) {
-      return `Statement type "${type}" is not allowed. Only INSERT, UPDATE, and DELETE statements are supported.`;
+    if (!ALLOWED_READ_TYPES.has(type)) {
+      return {
+        error: `Statement type "${type}" is not allowed in read-only queries. Use the mutate tool for data modifications.`,
+      };
     }
   }
-  return findForbiddenReference(parsed.stmts);
+  return checkReferences(parsed.stmts);
+}
+
+export function validateWrite(sql: string): ValidationResult {
+  const parsed = parseSingleStatement(sql);
+  if ("error" in parsed) return parsed;
+  for (const type of collectStatementTypes(parsed.stmts)) {
+    if (!ALLOWED_WRITE_TYPES.has(type)) {
+      return {
+        error: `Statement type "${type}" is not allowed. Only INSERT, UPDATE, and DELETE statements are supported.`,
+      };
+    }
+  }
+  return checkReferences(parsed.stmts);
 }

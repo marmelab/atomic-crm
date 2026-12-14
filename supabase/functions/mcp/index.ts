@@ -25,7 +25,9 @@
 //    string (ts_stat, ts_rewrite, the `*_to_xml` family), which the AST cannot
 //    see into, and `set_config()`, which could rewrite the claims
 //    mid-statement, are refused because they are not on it. It walks the raw
-//    AST so no syntactic position escapes it (DISTINCT ON and OVER once did).
+//    AST so no syntactic position escapes it (DISTINCT ON and OVER once did),
+//    and the SQL that runs is regenerated from that AST, so text the parser
+//    lexes differently from Postgres (nested comments) cannot hide a call.
 //
 // 4. Postgres as the backstop for what the validator cannot know:
 //    - `SET LOCAL search_path = public`: the `http` (extensions schema) and
@@ -64,13 +66,16 @@ import {
 } from "npm:@supabase/server@1.9.1";
 import pg from "npm:pg@8.23.1";
 import { z } from "npm:zod@^4.3.6";
-import { validateReadOnly, validateWrite } from "./validateSql.ts";
+import {
+  validateReadOnly,
+  validateWrite,
+  type ValidationResult,
+} from "./validateSql.ts";
 import {
   createRlsPostgres,
-  LOGIN_ROLE,
-  loginRoleUrl,
-  scramVerifier,
+  openLoginPool,
   type RlsPostgres,
+  type SqlPool,
 } from "./rlsPostgres.ts";
 import { TASK_LIST_HTML, TASK_LIST_UI_URI } from "./taskListUi.ts";
 
@@ -80,13 +85,7 @@ const CRM_BASE_URL = (Deno.env.get("CRM_BASE_URL") ?? "").replace(/\/$/, "");
 // model can pass ids straight back to the tools that expect integers.
 pg.types.setTypeParser(pg.types.builtins.INT8, Number);
 
-const INVALID_PASSWORD = "28P01";
-
-// The pool logs in as LOGIN_ROLE (see rlsPostgres.ts), never as postgres. The
-// first connection of an isolate checks its derived password; when it is
-// refused (first deployment, or the postgres password changed), postgres sets
-// it once and the pool goes on.
-async function openPool(): Promise<pg.Pool> {
+async function openPool(): Promise<SqlPool> {
   const connectionString = Deno.env.get("SUPABASE_DB_URL");
   if (!connectionString) {
     throw new Error("SUPABASE_DB_URL is not set");
@@ -98,35 +97,18 @@ async function openPool(): Promise<pg.Pool> {
   if (adminUrl.hostname.includes("_")) {
     adminUrl.hostname = "db";
   }
-  const loginUrl = loginRoleUrl(adminUrl);
-  const loginPool = new pg.Pool({
-    connectionString: loginUrl.toString(),
-    max: 4,
-  });
-  try {
-    (await loginPool.connect()).release();
-  } catch (error) {
-    if ((error as { code?: string }).code !== INVALID_PASSWORD) {
-      throw error;
-    }
-    const admin = new pg.Client({ connectionString: adminUrl.toString() });
-    await admin.connect();
-    try {
-      await admin.query(
-        `alter role ${LOGIN_ROLE} with password '${scramVerifier(loginUrl.password)}'`,
-      );
-    } finally {
-      await admin.end();
-    }
-  }
-  return loginPool;
+  return openLoginPool(
+    adminUrl,
+    (url) => new pg.Pool({ connectionString: url.toString(), max: 4 }),
+    (url) => new pg.Client({ connectionString: url.toString() }),
+  );
 }
 
 // One pool per isolate, created on first use so a database error is reported
 // as a request error rather than crashing the function at boot. A failed
 // attempt is forgotten, so the next request retries.
-let pool: Promise<pg.Pool> | undefined;
-function getPool(): Promise<pg.Pool> {
+let pool: Promise<SqlPool> | undefined;
+function getPool(): Promise<SqlPool> {
   pool ??= openPool().catch((error) => {
     pool = undefined;
     throw error;
@@ -282,20 +264,21 @@ function errorMessage(error: unknown): string {
 async function runValidatedSql(
   postgres: RlsPostgres,
   sql: string,
-  validate: (sql: string) => string | null,
+  validate: (sql: string) => ValidationResult,
   readOnly: boolean,
 ): Promise<
   { success: true; data: unknown[] } | { success: false; error: string }
 > {
-  // validate() only accepts a single statement of an allowed type.
-  const validationError = validate(sql);
-  if (validationError) {
-    return { success: false, error: validationError };
+  // validate() only accepts a single statement of an allowed type, and
+  // returns the SQL to run in its place.
+  const validated = validate(sql);
+  if ("error" in validated) {
+    return { success: false, error: validated.error };
   }
   try {
     return {
       success: true,
-      data: await postgres.query(sql, undefined, { readOnly }),
+      data: await postgres.query(validated.sql, undefined, { readOnly }),
     };
   } catch (error) {
     return { success: false, error: errorMessage(error) };

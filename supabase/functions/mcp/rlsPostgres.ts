@@ -58,7 +58,9 @@ const ALLOWED_ROLE = "authenticated";
 
 // Created by the mcp_authenticator_role migration: LOGIN NOINHERIT, member of
 // `authenticated` only.
-export const LOGIN_ROLE = "mcp_authenticator";
+const LOGIN_ROLE = "mcp_authenticator";
+
+const INVALID_PASSWORD = "28P01";
 
 // SUPABASE_DB_URL logs in as postgres. The login role connects to the same
 // database with a password derived from the postgres one: every isolate
@@ -77,15 +79,53 @@ export function loginRoleUrl(adminUrl: URL): URL {
 // SCRAM-SHA-256 verifier of a password, in the format Postgres stores.
 // ALTER ROLE ... PASSWORD accepts it as is, so the password itself never
 // appears in the statement (log_statement = ddl writes it to the logs).
-export function scramVerifier(password: string): string {
+export function scramVerifier(
+  password: string,
+  salt = randomBytes(16),
+): string {
   const iterations = 4096;
-  const salt = randomBytes(16);
   const saltedPassword = pbkdf2Sync(password, salt, iterations, 32, "sha256");
   const hmac = (text: string) =>
     createHmac("sha256", saltedPassword).update(text).digest();
   const storedKey = createHash("sha256").update(hmac("Client Key")).digest();
   const serverKey = hmac("Server Key");
   return `SCRAM-SHA-256$${iterations}:${salt.toString("base64")}$${storedKey.toString("base64")}:${serverKey.toString("base64")}`;
+}
+
+export interface AdminClient {
+  connect(): Promise<unknown>;
+  query(text: string): Promise<unknown>;
+  end(): Promise<unknown>;
+}
+
+// Opens the pool that logs in as LOGIN_ROLE, never as postgres. The first
+// connection checks the derived password; when it is refused (first
+// deployment, or the postgres password changed), postgres sets it once and
+// the pool goes on.
+export async function openLoginPool(
+  adminUrl: URL,
+  createPool: (url: URL) => SqlPool,
+  createAdminClient: (url: URL) => AdminClient,
+): Promise<SqlPool> {
+  const loginUrl = loginRoleUrl(adminUrl);
+  const pool = createPool(loginUrl);
+  try {
+    (await pool.connect()).release();
+  } catch (error) {
+    if ((error as { code?: string }).code !== INVALID_PASSWORD) {
+      throw error;
+    }
+    const admin = createAdminClient(adminUrl);
+    await admin.connect();
+    try {
+      await admin.query(
+        `alter role ${LOGIN_ROLE} with password '${scramVerifier(loginUrl.password)}'`,
+      );
+    } finally {
+      await admin.end();
+    }
+  }
+  return pool;
 }
 
 // Same budget as the `authenticated` role gets through PostgREST. That role
@@ -174,9 +214,10 @@ export function createRlsPostgres(
         throw error;
       } finally {
         if (!poisoned) {
-          // The pool is shared by every caller: drop whatever session state the statement may have left behind
-          // (session-level advisory locks, LISTEN, temp objects...) so nothing
-          // carries over to the next request.
+          // The pool is shared by every caller: drop whatever session state
+          // the statement may have left behind (session-level advisory locks,
+          // LISTEN, temp objects...) so nothing carries over to the next
+          // request.
           try {
             await client.query("discard all");
           } catch {

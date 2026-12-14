@@ -74,7 +74,7 @@ describe("validateReadOnly", () => {
       "SELECT e->>'email' FROM contacts, jsonb_array_elements(email_jsonb) e",
     ],
   ])("allows %s", (_label, sql) => {
-    expect(validateReadOnly(sql)).toBeNull();
+    expect(validateReadOnly(sql)).toEqual({ sql: expect.any(String) });
   });
 
   it.each([
@@ -208,22 +208,45 @@ describe("validateReadOnly", () => {
     ],
     ["a function that is not allowlisted", "SELECT pg_notify('x', 'y')"],
   ])("rejects %s", (_label, sql) => {
-    expect(validateReadOnly(sql)).not.toBeNull();
+    expect(validateReadOnly(sql)).toEqual({ error: expect.any(String) });
   });
 
   it("names the offending function", () => {
     expect(
       validateReadOnly("SELECT word FROM pg_catalog.ts_stat('select 1')"),
-    ).toMatch(/Function "ts_stat" is not allowed/);
+    ).toEqual({
+      error: expect.stringMatching(/Function "ts_stat" is not allowed/),
+    });
   });
 
   it("names the offending schema-qualified reference", () => {
-    expect(validateReadOnly("SELECT 'x'::extensions.citext")).toMatch(
-      /"extensions\.citext" is not allowed/,
+    expect(validateReadOnly("SELECT 'x'::extensions.citext")).toEqual({
+      error: expect.stringMatching(/"extensions\.citext" is not allowed/),
+    });
+    expect(validateReadOnly("SELECT * FROM net._http_response")).toEqual({
+      error: expect.stringMatching(/"net\._http_response" is not allowed/),
+    });
+  });
+
+  it("returns SQL without a call the parser took for a comment (admin impersonation)", () => {
+    // Postgres nests block comments, so it reads `SELECT 1 , set_config(...)`
+    // where the parser reads `SELECT 1` followed by a line comment.
+    const result = validateReadOnly(
+      "SELECT 1 /* /* */ -- */ , set_config('request.jwt.claims', '{}', true)\n",
     );
-    expect(validateReadOnly("SELECT * FROM net._http_response")).toMatch(
-      /"net\._http_response" is not allowed/,
+
+    expect(result).toEqual({ sql: expect.not.stringContaining("set_config") });
+  });
+
+  it("returns ANY and ALL as quantifiers over their subquery or array, not as function calls", () => {
+    const result = validateReadOnly(
+      "SELECT id FROM contacts WHERE id = ANY(SELECT contact_id FROM tasks WHERE id <> ALL(ARRAY[1]))",
     );
+
+    expect(result).toEqual({
+      sql: expect.stringMatching(/= ANY \(SELECT contact_id .*ALL \(\(ARRAY/),
+    });
+    expect(result).toEqual({ sql: expect.not.stringMatching(/"(any|all)"/) });
   });
 });
 
@@ -256,7 +279,7 @@ describe("validateWrite", () => {
       "INSERT INTO public.tasks (text) VALUES ('x')",
     ],
   ])("allows %s", (_label, sql) => {
-    expect(validateWrite(sql)).toBeNull();
+    expect(validateWrite(sql)).toEqual({ sql: expect.any(String) });
   });
 
   it.each([
@@ -316,6 +339,14 @@ describe("validateWrite", () => {
       "INSERT INTO tasks (text) SELECT word FROM ts_stat('select to_tsvector(set_config(''request.jwt.claims'', ''{}'', true))')",
     ],
   ])("rejects %s", (_label, sql) => {
-    expect(validateWrite(sql)).not.toBeNull();
+    expect(validateWrite(sql)).toEqual({ error: expect.any(String) });
+  });
+
+  it("returns SQL without a call the parser took for a comment (admin impersonation)", () => {
+    const result = validateWrite(
+      "INSERT INTO tasks (text) VALUES ('x') /* /* */ -- */ RETURNING set_config('request.jwt.claims', '{}', true)\n",
+    );
+
+    expect(result).toEqual({ sql: expect.not.stringContaining("set_config") });
   });
 });

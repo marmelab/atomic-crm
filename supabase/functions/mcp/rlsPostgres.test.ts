@@ -1,10 +1,14 @@
 // @vitest-environment node
+import { createHash, createHmac } from "node:crypto";
 import { describe, it, expect } from "vitest";
 import {
   createRlsPostgres,
   loginRoleUrl,
+  openLoginPool,
+  scramVerifier,
   SEARCH_PATH,
   STATEMENT_TIMEOUT,
+  type AdminClient,
   type SqlClient,
   type SqlPool,
 } from "./rlsPostgres";
@@ -285,5 +289,175 @@ describe("loginRoleUrl", () => {
 
     // Assert
     expect(url.username).toBe("mcp_authenticator.abcdef");
+  });
+});
+
+describe("scramVerifier", () => {
+  it("authenticates the RFC 7677 SCRAM-SHA-256 exchange made with the same password and salt", () => {
+    // Arrange: RFC 7677 section 3, user "user", password "pencil"
+    const salt = Buffer.from("W22ZaJ0SNY7soEsUEjb6gQ==", "base64");
+    const nonce = "rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0";
+    const authMessage = `n=user,r=rOprNGfwEbeRWgbNEkqO,r=${nonce},s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096,c=biws,r=${nonce}`;
+    const clientProof = Buffer.from(
+      "dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ=",
+      "base64",
+    );
+
+    // Act
+    const verifier = scramVerifier("pencil", salt);
+
+    // Assert: the checks the server runs against its stored verifier
+    // (RFC 5802 section 3)
+    const [mechanism, iterationsAndSalt, keys] = verifier.split("$");
+    const [storedKey, serverKey] = keys
+      .split(":")
+      .map((key) => Buffer.from(key, "base64"));
+    const clientSignature = createHmac("sha256", storedKey)
+      .update(authMessage)
+      .digest();
+    const clientKey = clientProof.map((byte, i) => byte ^ clientSignature[i]);
+    expect(mechanism).toBe("SCRAM-SHA-256");
+    expect(iterationsAndSalt).toBe("4096:W22ZaJ0SNY7soEsUEjb6gQ==");
+    expect(createHash("sha256").update(clientKey).digest()).toEqual(storedKey);
+    expect(
+      createHmac("sha256", serverKey).update(authMessage).digest("base64"),
+    ).toBe("6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=");
+  });
+});
+
+describe("openLoginPool", () => {
+  const adminUrl = new URL("postgresql://postgres:pw@db:5432/postgres");
+  const passwordRefused = Object.assign(
+    new Error("password authentication failed"),
+    { code: "28P01" },
+  );
+
+  // The login role's pool; its connection fails with connectError, if given.
+  function loginPoolStub(connectError?: Error) {
+    const urls: string[] = [];
+    let released = false;
+    const pool: SqlPool = {
+      connect: async () => {
+        if (connectError) throw connectError;
+        return {
+          query: async () => ({ rows: [] }),
+          release: () => {
+            released = true;
+          },
+        };
+      },
+    };
+    const createPool = (url: URL) => {
+      urls.push(url.href);
+      return pool;
+    };
+    return { pool, createPool, urls, isReleased: () => released };
+  }
+
+  // The postgres connection; its query fails if failQuery is set.
+  function adminStub(failQuery = false) {
+    const urls: string[] = [];
+    const queries: string[] = [];
+    let ended = false;
+    const createAdminClient = (url: URL): AdminClient => {
+      urls.push(url.href);
+      return {
+        connect: async () => undefined,
+        query: async (text) => {
+          queries.push(text);
+          if (failQuery) throw new Error("permission denied to alter role");
+          return undefined;
+        },
+        end: async () => {
+          ended = true;
+        },
+      };
+    };
+    return { createAdminClient, urls, queries, isEnded: () => ended };
+  }
+
+  it("logs in as the login role and leaves postgres alone when the password is accepted", async () => {
+    // Arrange
+    const login = loginPoolStub();
+    const admin = adminStub();
+
+    // Act
+    const pool = await openLoginPool(
+      adminUrl,
+      login.createPool,
+      admin.createAdminClient,
+    );
+
+    // Assert
+    expect(pool).toBe(login.pool);
+    expect(login.urls).toEqual([loginRoleUrl(adminUrl).href]);
+    expect(login.isReleased()).toBe(true);
+    expect(admin.urls).toHaveLength(0);
+  });
+
+  it("sets the derived password as postgres, as a SCRAM verifier, when the login is refused", async () => {
+    // Arrange
+    const login = loginPoolStub(passwordRefused);
+    const admin = adminStub();
+    const loginPassword = loginRoleUrl(adminUrl).password;
+
+    // Act
+    const pool = await openLoginPool(
+      adminUrl,
+      login.createPool,
+      admin.createAdminClient,
+    );
+
+    // Assert
+    expect(pool).toBe(login.pool);
+    expect(admin.urls).toEqual([adminUrl.href]);
+    expect(admin.queries).toEqual([
+      expect.stringMatching(
+        /^alter role mcp_authenticator with password 'SCRAM-SHA-256\$[^']+'$/,
+      ),
+    ]);
+    expect(admin.queries[0]).not.toContain(loginPassword);
+    const verifier = admin.queries[0].split("'")[1];
+    const salt = Buffer.from(verifier.split(/[$:]/)[2], "base64");
+    expect(verifier).toBe(scramVerifier(loginPassword, salt));
+    expect(admin.isEnded()).toBe(true);
+  });
+
+  it("closes the postgres connection when setting the password fails", async () => {
+    // Arrange
+    const login = loginPoolStub(passwordRefused);
+    const admin = adminStub(true);
+
+    // Act
+    const opening = openLoginPool(
+      adminUrl,
+      login.createPool,
+      admin.createAdminClient,
+    );
+
+    // Assert
+    await expect(opening).rejects.toThrow("permission denied to alter role");
+    expect(admin.isEnded()).toBe(true);
+  });
+
+  it("fails without connecting as postgres when the login fails for another reason", async () => {
+    // Arrange
+    const login = loginPoolStub(
+      Object.assign(new Error("connect ECONNREFUSED"), {
+        code: "ECONNREFUSED",
+      }),
+    );
+    const admin = adminStub();
+
+    // Act
+    const opening = openLoginPool(
+      adminUrl,
+      login.createPool,
+      admin.createAdminClient,
+    );
+
+    // Assert
+    await expect(opening).rejects.toThrow("connect ECONNREFUSED");
+    expect(admin.urls).toHaveLength(0);
   });
 });
