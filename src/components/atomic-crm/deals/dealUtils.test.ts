@@ -102,23 +102,21 @@ describe("isPastISODateString", () => {
     expect(isPastISODateString("2026-11-01")).toBe(false);
   });
 
-  it("does not flag the day as past in any timezone", async () => {
-    // A date-only string parsed with new Date() is midnight UTC, which is already
-    // in the past during the whole day east of UTC and the evening before west of it.
-    for (const timezone of [
-      "America/Los_Angeles",
-      "UTC",
-      "Europe/Istanbul",
-      "Pacific/Auckland",
-    ]) {
-      await commands.setTimezone(timezone);
-      vi.setSystemTime(new Date(2026, 9, 31, 0, 1));
-      expect(isPastISODateString("2026-10-31")).toBe(false);
-      vi.setSystemTime(new Date(2026, 9, 31, 23, 59));
-      expect(isPastISODateString("2026-10-31")).toBe(false);
-      vi.setSystemTime(new Date(2026, 10, 1, 0, 1));
-      expect(isPastISODateString("2026-10-31")).toBe(true);
-    }
+  // A date-only string parsed with new Date() is midnight UTC, which is already
+  // in the past during the whole day east of UTC and the evening before west of it.
+  it.each([
+    "America/Los_Angeles",
+    "UTC",
+    "Europe/Istanbul",
+    "Pacific/Auckland",
+  ])("does not flag the day as past in %s", async (timezone) => {
+    await commands.setTimezone(timezone);
+    vi.setSystemTime(new Date(2026, 9, 31, 0, 1));
+    expect(isPastISODateString("2026-10-31")).toBe(false);
+    vi.setSystemTime(new Date(2026, 9, 31, 23, 59));
+    expect(isPastISODateString("2026-10-31")).toBe(false);
+    vi.setSystemTime(new Date(2026, 10, 1, 0, 1));
+    expect(isPastISODateString("2026-10-31")).toBe(true);
   });
 
   it.each(["", "not-a-date", "1999-12-31 BC", null, undefined])(

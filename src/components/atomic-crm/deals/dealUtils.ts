@@ -1,4 +1,4 @@
-import { format, startOfToday } from "date-fns";
+import { format, isBefore, parseISO, startOfToday } from "date-fns";
 
 import type { DealStage, LabeledValue } from "../types";
 
@@ -68,19 +68,14 @@ export const validateClosingDate = (value: unknown): string | undefined =>
     ? undefined
     : "resources.deals.invalid_date";
 
-// Some browsers will consider a date in the format YYYY-MM-DD as UTC, which can cause off-by-one-day issues depending on the user's timezone.
-// To avoid this, we can parse the date components manually and create a date object in the local timezone.
-const parseISODateString = (dateString: string) => {
-  const [year, month, day] = dateString.split("-").map(Number);
-  return new Date(year, month - 1, day);
-};
-
 /** Returns null for anything but a YYYY-MM-DD date, which the caller shows as invalid. */
 export function formatISODateString(dateString: string): string | null {
   if (!isISODateString(dateString)) {
     return null;
   }
-  return format(parseISODateString(dateString), "PP");
+  // parseISO reads a date-only string in the local timezone, unlike new Date(),
+  // which reads it as midnight UTC and can show the previous day.
+  return format(parseISO(dateString), "PP");
 }
 
 /**
@@ -88,5 +83,5 @@ export function formatISODateString(dateString: string): string | null {
  * The day itself is not past, and anything but a YYYY-MM-DD date never is.
  */
 export function isPastISODateString(value: unknown): boolean {
-  return isISODateString(value) && parseISODateString(value) < startOfToday();
+  return isISODateString(value) && isBefore(parseISO(value), startOfToday());
 }
