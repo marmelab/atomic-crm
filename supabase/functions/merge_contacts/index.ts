@@ -4,6 +4,7 @@ import { db, type ContactsTable, CompiledQuery } from "../_shared/db.ts";
 import { corsHeaders, OptionsMiddleware } from "../_shared/cors.ts";
 import { createErrorResponse } from "../_shared/utils.ts";
 import { AuthMiddleware, UserMiddleware } from "../_shared/authentication.ts";
+import { replaceContactId } from "./replaceContactId.ts";
 
 type Contact = Selectable<ContactsTable>;
 
@@ -127,11 +128,11 @@ async function mergeContacts(
         .execute();
 
       for (const deal of deals) {
-        const newContactIds = [
-          ...new Set(
-            deal.contact_ids.filter((id) => id !== loserId).concat(winnerId),
-          ),
-        ];
+        const newContactIds = replaceContactId(
+          deal.contact_ids,
+          loserId,
+          winnerId,
+        );
         await trx
           .updateTable("deals")
           .set({ contact_ids: newContactIds })
