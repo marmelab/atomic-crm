@@ -37,7 +37,11 @@ In the [Google Cloud console](https://console.cloud.google.com/):
 3. **Configure the consent screen** in _Google Auth platform_:
 
     - _Branding_: app name and support email.
-    - _Audience_: **Internal** (Workspace only) restricts sign-in to your organization, with no app verification; others get an `org_internal` error. **External** accepts any Google account, but in _Testing_ status only the listed test users (up to 100).
+    - _Audience_: choose the user type.
+        - **Internal** restricts sign-in to your organization's accounts, with no app verification; others get an `org_internal` error. Google only offers it when the project belongs to a Google Workspace organization (step 1).
+        - **External** accepts any Google account. Choose it when you use a personal Google account (like `@gmail.com`), as **Internal** is then grayed out. The app starts in _Testing_ status, where only the listed test users can sign in, and owning the project doesn't make you one. Either:
+            - under _Test users_, click **Add users** and add your own account, then each teammate's (up to 100). At sign-in, Google warns that the app is not verified: click **Continue**.
+            - or click **Publish app** to let any Google account sign in. With the scopes below, publishing needs no verification, but the consent screen doesn't show your app name until Google verifies your brand.
     - _Data Access_: add `.../auth/drive.file`, `openid`, `.../auth/userinfo.email` and `.../auth/userinfo.profile`. None is sensitive or restricted, so no scope verification is needed.
 
 4. **Create the OAuth client** in _Google Auth platform > Clients_, type **Web application**. Under **Authorized JavaScript origins**, add the exact origin of the CRM, without a path (e.g. `https://crm.example.com`), plus `http://localhost` and `http://localhost:5176` for development. The origin must serve nothing but the CRM (see the [Security Model](#security-model)). No redirect URI is needed: sign-in uses a popup. Copy the **client ID**.
@@ -52,7 +56,7 @@ In the [Google Cloud console](https://console.cloud.google.com/):
 Then set the three variables, or paste the values in the _Use your own Google project_ form.
 
 :::note
-An `origin_mismatch` error in the Google popup means the CRM URL doesn't match any authorized JavaScript origin (step 4). Origin changes may take a few minutes to apply.
+An `origin_mismatch` error in the Google popup means the CRM URL doesn't match any authorized JavaScript origin (step 4). Origin changes may take a few minutes to apply. An `access_denied` error saying the app is being tested means the account is not a test user (step 3).
 :::
 
 ## Sharing With Your Team
