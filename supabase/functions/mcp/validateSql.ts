@@ -1,16 +1,4 @@
-import { randomUUID } from "node:crypto";
-import {
-  parse,
-  toSql,
-  type Expr,
-  type Statement,
-} from "npm:pgsql-ast-parser@^12";
-
-// A valid statement comes back as SQL printed from the AST the checks walked,
-// not as the caller's text: the parser and Postgres do not lex everything
-// alike (Postgres nests block comments, so `SELECT 1 /* /* */ -- */ ,
-// set_config(...)` hides the call from the parser only).
-export type ValidationResult = { sql: string } | { error: string };
+import { parse, type Statement } from "npm:pgsql-ast-parser@^12";
 
 const ALLOWED_READ_TYPES = new Set(["select", "with"]);
 const ALLOWED_WRITE_TYPES = new Set(["insert", "update", "delete", "with"]);
@@ -269,114 +257,24 @@ function parseSingleStatement(
   return { stmts };
 }
 
-const QUANTIFIERS = new Set(["any", "some", "all"]);
-const SUBQUERY_TYPES = new Set([
-  "select",
-  "union",
-  "union all",
-  "values",
-  "with",
-  "with recursive",
-]);
-
-// toSql prints ANY, SOME and ALL as quoted function calls, `"any" ((SELECT
-// ...))`, which Postgres rejects. Each is swapped for a reference with a
-// random name, printed by hand as `ANY (<argument>)`, and put back. The
-// caller's text cannot contain that name, so nothing else is replaced.
-function printWithQuantifiers(node: Statement | Expr, isStatement: boolean) {
-  const placeholder = `q${randomUUID().replaceAll("-", "")}_`;
-  const quantified: string[] = [];
-  const swap = (child: unknown): unknown => {
-    if (Array.isArray(child)) return child.map(swap);
-    if (typeof child !== "object" || child === null) return child;
-    if (
-      isFunctionCallNode(child) &&
-      QUANTIFIERS.has(child.function.name) &&
-      !(child.function as { schema?: string }).schema
-    ) {
-      const [argument] = (child as unknown as { args: (Statement | Expr)[] })
-        .args;
-      const printed = printWithQuantifiers(
-        argument,
-        SUBQUERY_TYPES.has(argument.type),
-      );
-      quantified.push(`${child.function.name.toUpperCase()} (${printed})`);
-      return { type: "ref", name: `${placeholder}${quantified.length - 1}` };
-    }
-    return Object.fromEntries(
-      Object.entries(child).map(([key, value]) => [key, swap(value)]),
-    );
-  };
-  const swapped = swap(node);
-  const printed = isStatement
-    ? toSql.statement(swapped as Statement)
-    : toSql.expr(swapped as Expr);
-  return printed.replace(
-    new RegExp(`\\b${placeholder}(\\d+)\\b`, "g"),
-    (_match, index: string) => quantified[Number(index)],
-  );
-}
-
-function checkReferences(stmts: Statement[]): ValidationResult {
-  const error = findForbiddenReference(stmts);
-  if (error) return { error };
-  try {
-    return { sql: printWithQuantifiers(stmts[0], true) };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return { error: `Unsupported SQL: ${message}` };
-  }
-}
-
-// toSql writes some fields as is: the parser reads `extract("EPOCH FROM NOW()),
-// set_config(...), EXTRACT(EPOCH" FROM now())` as one EXTRACT with a quoted
-// field name, which prints as a set_config() call. So the printed SQL goes
-// through the same checks and must print back to itself: what runs is then
-// what the parser reads in it, and what was checked.
-function checkRoundTrip(
-  sql: string,
-  check: (sql: string) => ValidationResult,
-): ValidationResult {
-  const first = check(sql);
-  if ("error" in first) return first;
-  const second = check(first.sql);
-  if ("error" in second) return second;
-  if (second.sql !== first.sql) {
-    return { error: "Unsupported SQL: it does not print back to itself." };
-  }
-  return first;
-}
-
-export function validateReadOnly(sql: string): ValidationResult {
-  return checkRoundTrip(sql, checkReadOnly);
-}
-
-export function validateWrite(sql: string): ValidationResult {
-  return checkRoundTrip(sql, checkWrite);
-}
-
-function checkReadOnly(sql: string): ValidationResult {
+export function validateReadOnly(sql: string): string | null {
   const parsed = parseSingleStatement(sql);
-  if ("error" in parsed) return parsed;
+  if ("error" in parsed) return parsed.error;
   for (const type of collectStatementTypes(parsed.stmts)) {
     if (!ALLOWED_READ_TYPES.has(type)) {
-      return {
-        error: `Statement type "${type}" is not allowed in read-only queries. Use the mutate tool for data modifications.`,
-      };
+      return `Statement type "${type}" is not allowed in read-only queries. Use the mutate tool for data modifications.`;
     }
   }
-  return checkReferences(parsed.stmts);
+  return findForbiddenReference(parsed.stmts);
 }
 
-function checkWrite(sql: string): ValidationResult {
+export function validateWrite(sql: string): string | null {
   const parsed = parseSingleStatement(sql);
-  if ("error" in parsed) return parsed;
+  if ("error" in parsed) return parsed.error;
   for (const type of collectStatementTypes(parsed.stmts)) {
     if (!ALLOWED_WRITE_TYPES.has(type)) {
-      return {
-        error: `Statement type "${type}" is not allowed. Only INSERT, UPDATE, and DELETE statements are supported.`,
-      };
+      return `Statement type "${type}" is not allowed. Only INSERT, UPDATE, and DELETE statements are supported.`;
     }
   }
-  return checkReferences(parsed.stmts);
+  return findForbiddenReference(parsed.stmts);
 }

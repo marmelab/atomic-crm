@@ -22,10 +22,9 @@
 //    functions, and every schema-qualified reference (table, function, type)
 //    restricted to `public`, `pg_catalog`, `auth` and `information_schema`.
 //    It walks the raw AST so no syntactic position escapes it (DISTINCT ON
-//    and OVER once did), and the SQL that runs is printed from that AST, so
-//    nothing the parser misread reaches Postgres. The printed SQL is checked
-//    again and must print back to itself, as the printer writes some fields
-//    unescaped.
+//    and OVER once did). Comments are stripped first (stripComments.ts), as
+//    Postgres nests them and the parser does not, so a call hidden in one
+//    cannot pass; the stripped SQL is what is validated and what runs.
 //
 // 4. Postgres as the backstop for what the validator cannot know:
 //    - `SET LOCAL search_path = public`: the `http` (extensions schema) and
@@ -63,11 +62,8 @@ import {
 } from "npm:@supabase/server@1.9.1";
 import pg from "npm:pg@8.23.1";
 import { z } from "npm:zod@^4.3.6";
-import {
-  validateReadOnly,
-  validateWrite,
-  type ValidationResult,
-} from "./validateSql.ts";
+import { stripComments } from "./stripComments.ts";
+import { validateReadOnly, validateWrite } from "./validateSql.ts";
 import {
   createRlsPostgres,
   openLoginPool,
@@ -260,21 +256,24 @@ function errorMessage(error: unknown): string {
 async function runValidatedSql(
   postgres: RlsPostgres,
   sql: string,
-  validate: (sql: string) => ValidationResult,
+  validate: (sql: string) => string | null,
   readOnly: boolean,
 ): Promise<
   { success: true; data: unknown[] } | { success: false; error: string }
 > {
-  // validate() only accepts a single statement of an allowed type, and
-  // returns the SQL to run in its place.
-  const validated = validate(sql);
-  if ("error" in validated) {
-    return { success: false, error: validated.error };
+  const stripped = stripComments(sql);
+  if ("error" in stripped) {
+    return { success: false, error: stripped.error };
+  }
+  // validate() only accepts a single statement of an allowed type.
+  const validationError = validate(stripped.sql);
+  if (validationError) {
+    return { success: false, error: validationError };
   }
   try {
     return {
       success: true,
-      data: await postgres.query(validated.sql, undefined, { readOnly }),
+      data: await postgres.query(stripped.sql, undefined, { readOnly }),
     };
   } catch (error) {
     return { success: false, error: errorMessage(error) };
