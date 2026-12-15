@@ -48,8 +48,6 @@ const processCompanyLogo = async (params: any) => {
   if (typeof logo !== "object" || logo === null || !logo.src) {
     logo = await getCompanyAvatar(params.data);
   } else if (logo.rawFile instanceof File) {
-    // The image editor already puts the cropped picture, as a data URL, in src.
-    // rawFile is the uncropped original, or an empty file after a re-crop.
     logo = { src: logo.src, title: logo.title };
   }
 
@@ -125,13 +123,8 @@ export interface CreateFakeRestDataProviderOptions {
   silent?: boolean;
 }
 
-const processConfigLogo = async (logo: any): Promise<string> => {
-  if (typeof logo === "string") return logo;
-  if (logo?.rawFile instanceof File) {
-    return (await convertFileToBase64(logo)) as string;
-  }
-  return logo?.src ?? "";
-};
+const processConfigLogo = (logo: any): string =>
+  typeof logo === "string" ? logo : (logo?.src ?? "");
 
 const preserveAttachmentMimeType = <
   NoteType extends { attachments?: Array<{ rawFile?: File; type?: string }> },
@@ -359,10 +352,8 @@ export const createDataProvider = ({
         beforeUpdate: async (params) => {
           const config = params.data.config;
           if (config) {
-            config.lightModeLogo = await processConfigLogo(
-              config.lightModeLogo,
-            );
-            config.darkModeLogo = await processConfigLogo(config.darkModeLogo);
+            config.lightModeLogo = processConfigLogo(config.lightModeLogo);
+            config.darkModeLogo = processConfigLogo(config.darkModeLogo);
           }
           return params;
         },
@@ -705,17 +696,3 @@ export const createDataProvider = ({
 };
 
 export const dataProvider = createDataProvider();
-
-/**
- * Convert a `File` object returned by the upload input into a base 64 string.
- * That's not the most optimized way to store images in production, but it's
- * enough to illustrate the idea of dataprovider decoration.
- */
-const convertFileToBase64 = (file: { rawFile: Blob }): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    // We know result is a string as we used readAsDataURL
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = reject;
-    reader.readAsDataURL(file.rawFile);
-  });

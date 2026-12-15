@@ -259,4 +259,36 @@ describe("fakerest dataProvider", () => {
       expect(updated.logo.src).toBe(secondCrop);
     });
   });
+
+  describe("application logos", () => {
+    it("stores the cropped pictures, not the original files", async () => {
+      const dataProvider = createDataProvider({
+        db: { configuration: [{ id: 1, config: {} }] } as unknown as Db,
+        latency: 0,
+        silent: true,
+      });
+      const lightCrop = "data:image/png;base64,bGlnaHQ=";
+      const darkCrop = "data:image/png;base64,ZGFyaw==";
+
+      const { data } = await dataProvider.update("configuration", {
+        id: 1,
+        data: {
+          config: {
+            lightModeLogo: {
+              src: lightCrop,
+              rawFile: new File(["original"], "logo.png", {
+                type: "image/png",
+              }),
+            },
+            // Cropped again without picking a new file
+            darkModeLogo: { src: darkCrop, rawFile: new File([], "logo.png") },
+          },
+        },
+        previousData: { id: 1 },
+      });
+
+      expect(data.config.lightModeLogo).toBe(lightCrop);
+      expect(data.config.darkModeLogo).toBe(darkCrop);
+    });
+  });
 });
