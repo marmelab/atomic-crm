@@ -257,6 +257,12 @@ export const AutocompleteArrayInput = (
                 <CommandPrimitive.Input
                   ref={inputRef}
                   value={filterValue}
+                  onKeyDown={(event) => {
+                    // Let Home and End move the caret instead of the selection
+                    if (event.key === "Home" || event.key === "End") {
+                      event.stopPropagation();
+                    }
+                  }}
                   onValueChange={(filter) => {
                     setFilterValue(filter);
                     requestAnimationFrame(() => {
