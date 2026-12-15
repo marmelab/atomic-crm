@@ -2,16 +2,31 @@ import { supabaseAdmin } from "../_shared/supabaseAdmin.ts";
 import type { Attachment } from "./extractAndUploadAttachments.ts";
 import { MAIL_PROVIDERS } from "./mailProvider.const.ts";
 
+const escapeMarkdown = (text: string) => text.replace(/[\\`*_[\]<>]/g, "\\$&");
+
+const linkList = (
+  resource: "contacts" | "companies",
+  records: { id: number; label?: string }[],
+) =>
+  records
+    .map(
+      ({ id, label }) =>
+        `[${escapeMarkdown(label || `#${id}`)}](#/${resource}/${id}/show)`,
+    )
+    .join(", ");
+
 export const getOrCreateCompanyFromDomain = async ({
   domain,
   salesId,
   companyName,
   website,
+  warnings = [],
 }: {
   domain: string;
   salesId: number;
   companyName: string;
   website: string;
+  warnings?: string[];
 }) => {
   if (MAIL_PROVIDERS.includes(domain)) {
     // We don't want to create companies for generic mail providers, as they are not really companies and it would pollute the database with useless entries.
@@ -19,19 +34,32 @@ export const getOrCreateCompanyFromDomain = async ({
   }
 
   // Check if the company already exists
-  const { data: existingCompany, error: fetchCompanyError } =
+  const { data: matchingCompanies, error: fetchCompanyError } =
     await supabaseAdmin
       .from("companies")
       .select("*")
       .or(`website.eq.${website},name.eq.${companyName},name.eq.${domain}`)
-      .maybeSingle();
+      .order("id", { ascending: true });
   if (fetchCompanyError) {
     throw new Error(
       `Could not fetch companies from database, name: ${domain}, error: ${fetchCompanyError.message}`,
     );
   }
 
+  const [existingCompany, ...otherCompanies] = matchingCompanies ?? [];
   if (existingCompany) {
+    if (otherCompanies.length > 0) {
+      const others = linkList(
+        "companies",
+        otherCompanies.map((company: { id: number; name: string }) => ({
+          id: company.id,
+          label: company.name,
+        })),
+      );
+      warnings.push(
+        `When this email arrived, it matched ${matchingCompanies.length} companies. The new contact was linked to ${linkList("companies", [{ id: existingCompany.id, label: existingCompany.name }])}. Other matches: ${others}. You can change the company by editing the contact.`,
+      );
+    }
     return existingCompany;
   }
 
@@ -55,6 +83,7 @@ export const getOrCreateContactFromEmailInfo = async ({
   domain,
   companyName,
   website,
+  warnings = [],
 }: {
   email: string;
   firstName: string;
@@ -63,21 +92,43 @@ export const getOrCreateContactFromEmailInfo = async ({
   domain: string;
   companyName: string;
   website: string;
+  warnings?: string[];
 }) => {
   // Check if the contact already exists
-  const { data: existingContact, error: fetchContactError } =
+  const { data: matchingContacts, error: fetchContactError } =
     await supabaseAdmin
       .from("contacts")
       .select("*")
       .contains("email_jsonb", JSON.stringify([{ email }]))
-      .maybeSingle();
+      .order("id", { ascending: true });
   if (fetchContactError) {
     throw new Error(
       `Could not fetch contact from database, email: ${email}, error: ${fetchContactError.message}`,
     );
   }
 
+  const [existingContact, ...otherContacts] = matchingContacts ?? [];
   if (existingContact) {
+    if (otherContacts.length > 0) {
+      const others = linkList(
+        "contacts",
+        otherContacts.map(
+          (contact: {
+            id: number;
+            first_name: string | null;
+            last_name: string | null;
+          }) => ({
+            id: contact.id,
+            label: [contact.first_name, contact.last_name]
+              .filter(Boolean)
+              .join(" "),
+          }),
+        ),
+      );
+      warnings.push(
+        `When this email arrived, its address matched ${matchingContacts.length} contacts. It was added to this one. Other matches: ${others}. You can merge them with the Merge button on the contact page.`,
+      );
+    }
     return existingContact;
   }
 
@@ -86,6 +137,7 @@ export const getOrCreateContactFromEmailInfo = async ({
     salesId,
     companyName,
     website,
+    warnings,
   });
 
   // Create the contact
@@ -173,6 +225,7 @@ export const addNoteToContact = async ({
   companyName: string;
   website: string;
 }) => {
+  const warnings: string[] = [];
   const { contact, error } = await getOrCreateContactFromEmailInfo({
     email,
     firstName,
@@ -181,6 +234,7 @@ export const addNoteToContact = async ({
     domain,
     companyName,
     website,
+    warnings,
   })
     .then((contact) => ({
       contact,
@@ -211,7 +265,9 @@ export const addNoteToContact = async ({
     .from("contact_notes")
     .insert({
       contact_id: contact.id,
-      text: noteContent,
+      text: [...warnings.map((warning) => `> ⚠️ ${warning}`), noteContent].join(
+        "\n\n",
+      ),
       sales_id: sales.id,
       attachments,
     });
