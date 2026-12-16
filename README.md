@@ -66,6 +66,20 @@ If you need debug the backend, you can access the following services:
 - Attachments storage: [http://localhost:54323/project/default/storage/buckets/attachments](http://localhost:54323/project/default/storage/buckets/attachments)
 - Inbucket email testing service: [http://localhost:54324/](http://localhost:54324/)
 
+## Google Sheets Edition
+
+Atomic CRM also comes in a serverless edition that stores its data in a Google Sheets spreadsheet in your Google Drive. It needs no Supabase and no Docker: the browser calls the Google APIs directly, and you share the CRM with your team by sharing its Google Drive folder.
+
+After `make install`, start it with:
+
+```sh
+make start-sheets
+```
+
+The app is then available at [http://localhost:5176/](http://localhost:5176/). `make build-sheets` builds it in the `dist` directory, which you can deploy to any static host.
+
+Users sign in through a Google Cloud project. Follow [Google Sheets With Your Own Google Project](https://marmelab.com/atomic-crm/doc/developers/google-sheets-own-project/) to set one up.
+
 ## Documentation
 
 The user and developer documentation for this project is available [in the `doc/` directory](./doc/). You can also read it online at [https://marmelab.com/atomic-crm/doc/](https://marmelab.com/atomic-crm/doc/).
