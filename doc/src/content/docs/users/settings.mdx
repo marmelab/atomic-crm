@@ -3,11 +3,11 @@ title: Application Settings
 description: This document explains how to configure Atomic CRM.
 ---
 
-Admin users can configure various aspects of Atomic CRM to tailor the application to their specific needs. This includes customizing the user interface, defining categories, etc. 
+Admin users can configure various aspects of Atomic CRM to tailor the application to their specific needs. This includes customizing the user interface, defining categories, etc.
 
 ## Accessing the Settings Page
 
-If you're logged in as an admin user, you can access the configuration page by clicking on your profile picture in the top right corner of the application and selecting "Settings" from the dropdown menu. 
+If you're logged in as an admin user, you can access the configuration page by clicking on your profile picture in the top right corner of the application and selecting "Settings" from the dropdown menu.
 
 ![Settings Page](../../images/settings.png)
 
@@ -24,9 +24,12 @@ The Settings page lets you customize:
 - The note statuses (hot, cold, etc.)
 - The task types (call, email, etc.)
 
+For each deal stage, enter a **Forecast probability (%)** between 0 and 100 to weight its open deals in the dashboard revenue chart. For example, a $20,000 open deal in a stage set to 25% contributes $5,000 to the weighted amount. Clearing the field restores the existing weights of 20% for Opportunity, 50% for Proposal Sent, 80% for In Negotiation, 30% for Delayed, and 50% for other open stages. Won and lost amounts use the recorded amounts.
+
 Once you save your changes, they will be immediately reflected across the application. For example, if you update the deal stages, the new stages will be available for users to drag and drop deals in the Kanban view, and they will also be available when creating or editing a deal.
 
 When updating the name of an existing category (e.g., a deal stage), the new name will be applied to all existing records that belong to that category. For instance, if you rename the "Prospecting" deal stage to "Lead", all deals that were previously in the "Prospecting" stage will now be in the "Lead" stage.
+
 ## Managing Tags
 
 The Tags section lists all the tags used to label contacts. For each tag, you can:

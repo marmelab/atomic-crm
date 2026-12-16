@@ -529,6 +529,9 @@ export const englishCrmMessages = {
           "Select which deal stages should count as pipeline deals.",
         pipeline_statuses: "Pipeline Statuses",
         stages: "Stages",
+        forecast_probability: "Forecast probability (%)",
+        forecast_probability_help:
+          "Use 0–100 to weight open deals in the dashboard. Leave blank to use the default for that stage.",
       },
       light_mode_logo: "Light Mode Logo",
       notes: {

@@ -33,6 +33,7 @@ export const NumberInput = (props: NumberInputProps) => {
   const {
     label,
     source,
+    allowEmpty = false,
     className,
     resource: resourceProp,
     validate: _validateProp,
@@ -51,7 +52,7 @@ export const NumberInput = (props: NumberInputProps) => {
     const numberValue = parse(value);
 
     setValue(value);
-    field.onChange(numberValue ?? 0);
+    field.onChange(numberValue ?? (allowEmpty ? null : 0));
   };
 
   const [value, setValue] = useState<string | undefined>(
@@ -113,6 +114,7 @@ export interface NumberInputProps
       React.ComponentProps<"input">,
       "defaultValue" | "onBlur" | "onChange" | "type"
     > {
+  allowEmpty?: boolean;
   parse?: (value: string) => number;
 }
 
