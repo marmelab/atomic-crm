@@ -648,8 +648,11 @@ export const frenchCrmMessages = {
           "Votre organisation dispose de son propre quota d'API, et peut limiter la connexion à ses comptes.",
         setup_guide: "Guide de configuration",
         client_id: "ID client OAuth",
+        client_id_placeholder: "ex. 1234-abcd.apps.googleusercontent.com",
         api_key: "Clé d'API",
+        api_key_placeholder: "ex. AIzaSy...",
         project_number: "Numéro de projet",
+        project_number_placeholder: "ex. 123456789012",
         invalid_client_id:
           "Format attendu : 1234-abcd.apps.googleusercontent.com",
         invalid_api_key:

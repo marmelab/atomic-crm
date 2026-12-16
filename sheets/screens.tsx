@@ -121,9 +121,21 @@ export const CustomClientForm = ({
   const [submitted, setSubmitted] = useState(false);
   const errors = validateClientConfig(values);
   const fields = [
-    { name: "clientId", label: "crm.google_sheets.client.client_id" },
-    { name: "apiKey", label: "crm.google_sheets.client.api_key" },
-    { name: "projectNumber", label: "crm.google_sheets.client.project_number" },
+    {
+      name: "clientId",
+      label: "crm.google_sheets.client.client_id",
+      placeholder: "crm.google_sheets.client.client_id_placeholder",
+    },
+    {
+      name: "apiKey",
+      label: "crm.google_sheets.client.api_key",
+      placeholder: "crm.google_sheets.client.api_key_placeholder",
+    },
+    {
+      name: "projectNumber",
+      label: "crm.google_sheets.client.project_number",
+      placeholder: "crm.google_sheets.client.project_number_placeholder",
+    },
   ] as const;
 
   const handleSubmit = (event: FormEvent) => {
@@ -156,12 +168,13 @@ export const CustomClientForm = ({
         </p>
       </div>
       <form className="space-y-4" onSubmit={handleSubmit} noValidate>
-        {fields.map(({ name, label }) => (
+        {fields.map(({ name, label, placeholder }) => (
           <div key={name} className="space-y-1">
             <Label htmlFor={name}>{translate(label)}</Label>
             <Input
               id={name}
               value={values[name]}
+              placeholder={translate(placeholder)}
               aria-invalid={submitted && !!errors[name]}
               onChange={(event) =>
                 setValues({ ...values, [name]: event.target.value })

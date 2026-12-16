@@ -637,8 +637,11 @@ export const englishCrmMessages = {
           "Your organization gets its own API quota, and can restrict sign-in to its accounts.",
         setup_guide: "Setup guide",
         client_id: "OAuth client ID",
+        client_id_placeholder: "e.g. 1234-abcd.apps.googleusercontent.com",
         api_key: "API key",
+        api_key_placeholder: "e.g. AIzaSy...",
         project_number: "Project number",
+        project_number_placeholder: "e.g. 123456789012",
         invalid_client_id:
           "Expected something like 1234-abcd.apps.googleusercontent.com",
         invalid_api_key: "Expected a key starting with AIza (39 characters)",
