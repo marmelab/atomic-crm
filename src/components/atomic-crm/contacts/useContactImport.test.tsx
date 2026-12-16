@@ -11,7 +11,7 @@ const contact = (first_name: string, dates: Partial<ContactImportSchema>) =>
 
 describe("useContactImport", () => {
   it.each(["first_seen", "last_seen"] as const)(
-    "imports a contact with an invalid %s, dated today",
+    "fails only the row with an invalid %s",
     async (field) => {
       const create = vi.fn(async (_resource: string, params: CreateParams) => ({
         data: { ...params.data, id: 1 },
@@ -33,14 +33,11 @@ describe("useContactImport", () => {
         contact("Alan", { [field]: "2024-01-16" }),
       ]);
 
-      expect(imported).toBe(3);
+      expect(imported).toBe(2);
       expect(create.mock.calls.map(([, { data }]) => data.first_name)).toEqual([
         "Ada",
-        "Grace",
         "Alan",
       ]);
-      const today = new Date().toISOString().slice(0, 10);
-      expect(create.mock.calls[1][1].data[field].slice(0, 10)).toBe(today);
     },
   );
 });
