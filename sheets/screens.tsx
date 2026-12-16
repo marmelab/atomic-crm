@@ -1,11 +1,9 @@
 import { Form, useTranslate } from "ra-core";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { FieldValues } from "react-hook-form";
 import { MemoryRouter } from "react-router";
 import { TextInput } from "@/components/admin/text-input";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { LoginLayout } from "@/components/atomic-crm/login/LoginLayout";
 import {
@@ -16,13 +14,19 @@ import {
 
 // These screens render before the CRM, inside the I18nContextProvider of App.tsx
 
-/** The login page layout of the Supabase edition */
+/**
+ * The login page layout of the Supabase edition.
+ * Its router is for ra-core's Form, which reads the location: these screens
+ * render before the CRM's router.
+ */
 export const GateLayout = ({ children }: { children: ReactNode }) => {
   const translate = useTranslate();
   return (
-    <LoginLayout tagline={translate("crm.google_sheets.tagline")}>
-      {children}
-    </LoginLayout>
+    <MemoryRouter>
+      <LoginLayout tagline={translate("crm.google_sheets.tagline")}>
+        {children}
+      </LoginLayout>
+    </MemoryRouter>
   );
 };
 
@@ -135,63 +139,58 @@ export const CustomClientForm = ({
           </a>
         </p>
       </div>
-      {/* ra-core's Form reads the location, and this screen renders before the CRM's router */}
-      <MemoryRouter>
-        <Form
-          className="space-y-4"
-          defaultValues={initialValues}
-          validate={(values) =>
-            validateClientConfig(values as ClientIdentifiers)
-          }
-          onSubmit={(values: FieldValues) => {
-            // initialValues may carry the source of the current client
-            const { clientId, apiKey, projectNumber } =
-              values as ClientIdentifiers;
-            onSave({ clientId, apiKey, projectNumber });
-          }}
-          noValidate
-        >
-          <TextInput
-            source="clientId"
-            label="crm.google_sheets.client.client_id"
-            placeholder={translate(
-              "crm.google_sheets.client.client_id_placeholder",
-            )}
-          />
-          <TextInput
-            source="apiKey"
-            label="crm.google_sheets.client.api_key"
-            placeholder={translate(
-              "crm.google_sheets.client.api_key_placeholder",
-            )}
-          />
-          <TextInput
-            source="projectNumber"
-            label="crm.google_sheets.client.project_number"
-            placeholder={translate(
-              "crm.google_sheets.client.project_number_placeholder",
-            )}
-          />
-          <p className="text-xs text-muted-foreground">
-            {translate("crm.google_sheets.client.origin_hint", {
-              origin: window.location.origin,
-            })}
-          </p>
-          <Button type="submit" className="w-full">
-            {translate("crm.google_sheets.client.save")}
+      <Form
+        className="space-y-4"
+        defaultValues={initialValues}
+        validate={(values) => validateClientConfig(values as ClientIdentifiers)}
+        onSubmit={(values: FieldValues) => {
+          // initialValues may carry the source of the current client
+          const { clientId, apiKey, projectNumber } =
+            values as ClientIdentifiers;
+          onSave({ clientId, apiKey, projectNumber });
+        }}
+        noValidate
+      >
+        <TextInput
+          source="clientId"
+          label="crm.google_sheets.client.client_id"
+          placeholder={translate(
+            "crm.google_sheets.client.client_id_placeholder",
+          )}
+        />
+        <TextInput
+          source="apiKey"
+          label="crm.google_sheets.client.api_key"
+          placeholder={translate(
+            "crm.google_sheets.client.api_key_placeholder",
+          )}
+        />
+        <TextInput
+          source="projectNumber"
+          label="crm.google_sheets.client.project_number"
+          placeholder={translate(
+            "crm.google_sheets.client.project_number_placeholder",
+          )}
+        />
+        <p className="text-xs text-muted-foreground">
+          {translate("crm.google_sheets.client.origin_hint", {
+            origin: window.location.origin,
+          })}
+        </p>
+        <Button type="submit" className="w-full">
+          {translate("crm.google_sheets.client.save")}
+        </Button>
+        {onUseDefault ? (
+          <Button
+            type="button"
+            variant="ghost"
+            className="w-full"
+            onClick={onUseDefault}
+          >
+            {translate("crm.google_sheets.client.use_default")}
           </Button>
-          {onUseDefault ? (
-            <Button
-              type="button"
-              variant="ghost"
-              className="w-full"
-              onClick={onUseDefault}
-            >
-              {translate("crm.google_sheets.client.use_default")}
-            </Button>
-          ) : null}
-        </Form>
-      </MemoryRouter>
+        ) : null}
+      </Form>
     </GateLayout>
   );
 };
@@ -245,6 +244,8 @@ export const InvitedClientScreen = ({
   );
 };
 
+const DEFAULT_CRM_NAME = "Atomic CRM";
+
 export const CrmChooser = ({
   error,
   busy,
@@ -265,7 +266,6 @@ export const CrmChooser = ({
   onSignOut: () => void;
 }) => {
   const translate = useTranslate();
-  const [name, setName] = useState("Atomic CRM");
   return (
     <GateLayout>
       <div className="text-center space-y-2">
@@ -292,31 +292,26 @@ export const CrmChooser = ({
         </Button>
       ) : null}
       {busy ? <Spinner /> : null}
-      <form
-        className="space-y-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onCreate(name.trim() || "Atomic CRM");
-        }}
+      <Form
+        className="flex items-end gap-2"
+        defaultValues={{ name: DEFAULT_CRM_NAME }}
+        onSubmit={(values: FieldValues) =>
+          onCreate(values.name?.trim() || DEFAULT_CRM_NAME)
+        }
       >
-        <Label htmlFor="crm-name">
-          {translate("crm.google_sheets.chooser.create_label")}
-        </Label>
-        <div className="flex gap-2">
-          <Input
-            id="crm-name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-          <Button
-            type="submit"
-            variant={onOpenShared || onRetry ? "outline" : "default"}
-            disabled={busy}
-          >
-            {translate("crm.google_sheets.chooser.create")}
-          </Button>
-        </div>
-      </form>
+        <TextInput
+          source="name"
+          label="crm.google_sheets.chooser.create_label"
+          className="flex-1"
+        />
+        <Button
+          type="submit"
+          variant={onOpenShared || onRetry ? "outline" : "default"}
+          disabled={busy}
+        >
+          {translate("crm.google_sheets.chooser.create")}
+        </Button>
+      </Form>
       {/* Also with an invitation: its CRM may be gone, or not shared with this account */}
       <Button
         variant="outline"

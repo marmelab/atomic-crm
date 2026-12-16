@@ -2,7 +2,7 @@ import { I18nContextProvider } from "ra-core";
 import { render } from "vitest-browser-react";
 
 import { testI18nProvider } from "@/components/atomic-crm/providers/commons/i18nProvider";
-import { CustomClientForm } from "./screens";
+import { CrmChooser, CustomClientForm } from "./screens";
 
 const VALID_CLIENT = {
   clientId: "123-acme.apps.googleusercontent.com",
@@ -48,5 +48,40 @@ describe("CustomClientForm", () => {
     await screen.getByRole("button", { name: "Save and sign in" }).click();
 
     await expect.poll(() => onSave).toHaveBeenCalledWith(VALID_CLIENT);
+  });
+});
+
+describe("CrmChooser", () => {
+  const renderChooser = async () => {
+    const onCreate = vi.fn();
+    const screen = await render(
+      <I18nContextProvider value={testI18nProvider}>
+        <CrmChooser
+          busy={false}
+          onCreate={onCreate}
+          onOpen={vi.fn()}
+          onSignOut={vi.fn()}
+        />
+      </I18nContextProvider>,
+    );
+    return { screen, onCreate };
+  };
+
+  it("creates the CRM with the typed name, without surrounding spaces", async () => {
+    const { screen, onCreate } = await renderChooser();
+
+    await screen.getByLabelText("Create a new CRM").fill("  Sales  ");
+    await screen.getByRole("button", { name: "Create" }).click();
+
+    await expect.poll(() => onCreate).toHaveBeenCalledWith("Sales");
+  });
+
+  it("falls back to the default name when the name is cleared", async () => {
+    const { screen, onCreate } = await renderChooser();
+
+    await screen.getByLabelText("Create a new CRM").clear();
+    await screen.getByRole("button", { name: "Create" }).click();
+
+    await expect.poll(() => onCreate).toHaveBeenCalledWith("Atomic CRM");
   });
 });
