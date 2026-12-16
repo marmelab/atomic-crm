@@ -108,7 +108,7 @@ export const resolveClientConfig = (): GoogleClientConfig | undefined => {
   return undefined;
 };
 
-type ClientIdentifiers = Omit<GoogleClientConfig, "source">;
+export type ClientIdentifiers = Omit<GoogleClientConfig, "source">;
 
 export const saveCustomClientConfig = (client: ClientIdentifiers): void =>
   localStorage.setItem(CUSTOM_CLIENT_KEY, JSON.stringify(client));

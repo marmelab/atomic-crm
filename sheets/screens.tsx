@@ -1,5 +1,8 @@
-import { useTranslate } from "ra-core";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { Form, useTranslate } from "ra-core";
+import { useState, type ReactNode } from "react";
+import type { FieldValues } from "react-hook-form";
+import { MemoryRouter } from "react-router";
+import { TextInput } from "@/components/admin/text-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,6 +10,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { LoginLayout } from "@/components/atomic-crm/login/LoginLayout";
 import {
   validateClientConfig,
+  type ClientIdentifiers,
   type GoogleClientConfig,
 } from "@/components/atomic-crm/providers/googleSheets/clientConfig";
 
@@ -113,42 +117,6 @@ export const CustomClientForm = ({
   onUseDefault?: () => void;
 }) => {
   const translate = useTranslate();
-  const [values, setValues] = useState({
-    clientId: initialValues?.clientId ?? "",
-    apiKey: initialValues?.apiKey ?? "",
-    projectNumber: initialValues?.projectNumber ?? "",
-  });
-  const [submitted, setSubmitted] = useState(false);
-  const errors = validateClientConfig(values);
-  const fields = [
-    {
-      name: "clientId",
-      label: "crm.google_sheets.client.client_id",
-      placeholder: "crm.google_sheets.client.client_id_placeholder",
-    },
-    {
-      name: "apiKey",
-      label: "crm.google_sheets.client.api_key",
-      placeholder: "crm.google_sheets.client.api_key_placeholder",
-    },
-    {
-      name: "projectNumber",
-      label: "crm.google_sheets.client.project_number",
-      placeholder: "crm.google_sheets.client.project_number_placeholder",
-    },
-  ] as const;
-
-  const handleSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    setSubmitted(true);
-    if (Object.values(errors).some(Boolean)) return;
-    onSave({
-      clientId: values.clientId.trim(),
-      apiKey: values.apiKey.trim(),
-      projectNumber: values.projectNumber.trim(),
-    });
-  };
-
   return (
     <GateLayout>
       <div className="text-center space-y-2">
@@ -167,43 +135,63 @@ export const CustomClientForm = ({
           </a>
         </p>
       </div>
-      <form className="space-y-4" onSubmit={handleSubmit} noValidate>
-        {fields.map(({ name, label, placeholder }) => (
-          <div key={name} className="space-y-1">
-            <Label htmlFor={name}>{translate(label)}</Label>
-            <Input
-              id={name}
-              value={values[name]}
-              placeholder={translate(placeholder)}
-              aria-invalid={submitted && !!errors[name]}
-              onChange={(event) =>
-                setValues({ ...values, [name]: event.target.value })
-              }
-            />
-            {submitted && errors[name] ? (
-              <ErrorMessage>{translate(errors[name])}</ErrorMessage>
-            ) : null}
-          </div>
-        ))}
-        <p className="text-xs text-muted-foreground">
-          {translate("crm.google_sheets.client.origin_hint", {
-            origin: window.location.origin,
-          })}
-        </p>
-        <Button type="submit" className="w-full">
-          {translate("crm.google_sheets.client.save")}
-        </Button>
-        {onUseDefault ? (
-          <Button
-            type="button"
-            variant="ghost"
-            className="w-full"
-            onClick={onUseDefault}
-          >
-            {translate("crm.google_sheets.client.use_default")}
+      {/* ra-core's Form reads the location, and this screen renders before the CRM's router */}
+      <MemoryRouter>
+        <Form
+          className="space-y-4"
+          defaultValues={initialValues}
+          validate={(values) =>
+            validateClientConfig(values as ClientIdentifiers)
+          }
+          onSubmit={(values: FieldValues) => {
+            // initialValues may carry the source of the current client
+            const { clientId, apiKey, projectNumber } =
+              values as ClientIdentifiers;
+            onSave({ clientId, apiKey, projectNumber });
+          }}
+          noValidate
+        >
+          <TextInput
+            source="clientId"
+            label="crm.google_sheets.client.client_id"
+            placeholder={translate(
+              "crm.google_sheets.client.client_id_placeholder",
+            )}
+          />
+          <TextInput
+            source="apiKey"
+            label="crm.google_sheets.client.api_key"
+            placeholder={translate(
+              "crm.google_sheets.client.api_key_placeholder",
+            )}
+          />
+          <TextInput
+            source="projectNumber"
+            label="crm.google_sheets.client.project_number"
+            placeholder={translate(
+              "crm.google_sheets.client.project_number_placeholder",
+            )}
+          />
+          <p className="text-xs text-muted-foreground">
+            {translate("crm.google_sheets.client.origin_hint", {
+              origin: window.location.origin,
+            })}
+          </p>
+          <Button type="submit" className="w-full">
+            {translate("crm.google_sheets.client.save")}
           </Button>
-        ) : null}
-      </form>
+          {onUseDefault ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className="w-full"
+              onClick={onUseDefault}
+            >
+              {translate("crm.google_sheets.client.use_default")}
+            </Button>
+          ) : null}
+        </Form>
+      </MemoryRouter>
     </GateLayout>
   );
 };
