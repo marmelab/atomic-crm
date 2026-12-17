@@ -19,7 +19,7 @@ Other limits of a team read from Drive sharing:
 - When only owners can share, Drive may refuse the sharing list to editors: the CRM can't check how they were shared with, and they see the team as last saved in the `sales` tab.
 - Adding, disabling and enabling a teammate from the Users page shares or unshares the CRM folder through the app, which `drive.file` only allows on files the app created through the same Google project: for a CRM created through another project, the owner shares the folder in Google Drive.
 - Disabling a teammate only unshares the CRM folder. Someone the spreadsheet itself was shared with by hand stays a member, and must be unshared in Google Drive: Drive refuses to delete the permission the spreadsheet inherits from the folder, and the app can't tell it apart from a direct one. Drive also removes the inherited permission a few seconds after the folder's, so a read of the team meanwhile still lists the teammate as active.
-- Unlike in the Supabase edition, members can't edit their profile (name, photo, secondary emails): it is their Google account, so the profile page is read-only (`READ_ONLY_RESOURCES` in `authProvider.ts`).
+- Unlike in the Supabase edition, members can't edit their profile (name, photo, secondary emails): it is their Google account, so the profile page is read-only (`ALLOWED_ACTIONS` in `authProvider.ts`).
 
 Leads to explore, from cheapest to most expensive:
 
