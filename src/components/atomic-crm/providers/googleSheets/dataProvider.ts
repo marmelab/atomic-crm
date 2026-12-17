@@ -25,6 +25,7 @@ import {
   type SheetsClient,
 } from "./sheetsClient";
 import type { Snapshot } from "./spreadsheet";
+import { mergeTeam, type TeamRead } from "./team";
 import type { WriteQueue } from "./writeQueue";
 
 // IDs are numbers so that the app behaves as with the Supabase backend.
@@ -43,8 +44,10 @@ type Data = Snapshot["data"];
 
 export interface SheetsDataProviderOptions {
   snapshot: Snapshot;
-  /** The sales, read from the sharing of the spreadsheet (see team.ts) */
-  team: Sale[];
+  /** The team, read from the sharing of the spreadsheet (see team.ts) */
+  team: TeamRead;
+  /** The sale id of the user, who keeps their own row of the sales tab up to date */
+  userId: Identifier;
   queue: WriteQueue;
   /** Stores the note attachments in the Drive folder of the CRM */
   client: SheetsClient;
@@ -62,6 +65,7 @@ export interface SheetsDataProviderOptions {
 export const createSheetsDataProvider = ({
   snapshot,
   team,
+  userId,
   queue,
   client,
   getIdentity,
@@ -69,12 +73,9 @@ export const createSheetsDataProvider = ({
 }: SheetsDataProviderOptions) => {
   let tabs = snapshot.tabs;
   let meta = snapshot.meta;
-  let store = fakeRestDataProvider(
-    structuredClone({ ...snapshot.data, sales: team }),
-    false,
-    0,
-  );
-  let maxIds = computeMaxIds(snapshot.data);
+  // Set by load, below
+  let store: DataProvider;
+  let maxIds: Map<string, number>;
 
   // The team is the sharing of the spreadsheet: it changes in Google Drive
   const refuseTeamChanges = (resource: string) => {
@@ -213,6 +214,24 @@ export const createSheetsDataProvider = ({
     queue.enqueue(resource, record.id, record);
   };
 
+  const load = (data: Data, read: TeamRead) => {
+    const saved = data.sales as Sale[];
+    // Saves the team to the sales tab, so that former members keep their name.
+    // Each user keeps their own row up to date, and adds the members the tab
+    // doesn't know yet: one writer per row, so sessions never undo each other.
+    read.members.forEach((member) => {
+      const previous = saved.find((sale) => sale.id === member.id);
+      if (member.id === userId || !previous) mirror("sales", member, previous);
+    });
+    maxIds = computeMaxIds(data);
+    store = fakeRestDataProvider(
+      { ...data, sales: mergeTeam(saved, read) },
+      false,
+      0,
+    );
+  };
+  load(structuredClone(snapshot.data), team);
+
   const nextId = (resource: string) => {
     const id = Math.max((maxIds.get(resource) ?? 0) + 1, timeBasedId());
     maxIds.set(resource, id);
@@ -305,16 +324,10 @@ export const createSheetsDataProvider = ({
      * Replaces the data with a fresh read of the spreadsheet, keeping the local
      * changes not saved yet on top of it.
      */
-    replaceData: (next: Snapshot, nextTeam: Sale[]) => {
+    replaceData: (next: Snapshot, nextTeam: TeamRead) => {
       tabs = next.tabs;
       meta = next.meta;
-      const data = applyPending(structuredClone(next.data), queue);
-      maxIds = computeMaxIds(data);
-      store = fakeRestDataProvider(
-        { ...data, sales: structuredClone(nextTeam) },
-        false,
-        0,
-      );
+      load(applyPending(structuredClone(next.data), queue), nextTeam);
     },
     getTabs: () => tabs,
   };

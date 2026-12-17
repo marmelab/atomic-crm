@@ -9,7 +9,7 @@ const READ_ACTIONS = ["list", "show", "export"];
 // The team is the sharing of the spreadsheet in Google Drive, and the profiles
 // are the Google accounts: neither changes in the CRM.
 // ponytail: unlike in the Supabase edition, members can't edit their profile.
-// Store overrides in a profiles tab if it matters (see the tech debt doc).
+// Let them edit their row of the sales tab if it matters (see the tech debt doc).
 const READ_ONLY_RESOURCES = ["sales", "profile"];
 
 /**

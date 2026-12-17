@@ -676,6 +676,8 @@ export const englishCrmMessages = {
           "This CRM can't be opened: it was deleted, or you no longer have access to it. Open it again.",
         view_only:
           "You can only view this CRM, and Atomic CRM needs edit access. Ask its owner to share it with you as an editor, then retry.",
+        indirect_access:
+          "You have access to this CRM through a group or a link, and Atomic CRM needs it shared with you. Ask its owner to share the CRM folder with your email address, as an editor, then retry.",
       },
       sign_out_with_unsaved_changes:
         "Some changes are not saved yet, and signing out drops them. Sign out anyway?",
@@ -684,7 +686,7 @@ export const englishCrmMessages = {
         description:
           "Your teammates sign in with their Google account. Google Drive decides who can open this CRM.",
         share_folder:
-          "In Google Drive, share the CRM folder with your teammates as Editors. Viewers can only browse the CRM.",
+          "In Google Drive, share the CRM folder with each teammate's email address, as an Editor. Sharing with a group or a link doesn't give access to the CRM.",
         open_folder: "Open the folder",
         send_link:
           "Send them this invitation link. They sign in, then confirm the CRM to open.",

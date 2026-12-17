@@ -16,14 +16,14 @@ import {
 import { readTeam } from "./team";
 import { createWriteQueue } from "./writeQueue";
 
-const setup = async () => {
-  const fake = createFakeSheetsClient();
+const setup = async ({ me = FAKE_ME } = {}) => {
+  const fake = createFakeSheetsClient({ me });
   const { spreadsheetId, folderId } = await createSpreadsheet(
     fake.client,
     "Acme",
   );
   let snapshot: Snapshot = await openSpreadsheet(fake.client, spreadsheetId);
-  const readCrmTeam = () => readTeam(fake.client, spreadsheetId, FAKE_ME);
+  const readCrmTeam = () => readTeam(fake.client, spreadsheetId, me);
   // eslint-disable-next-line prefer-const
   let sheets: SheetsDataProvider;
   const reload = async () => {
@@ -45,14 +45,17 @@ const setup = async () => {
   sheets = createSheetsDataProvider({
     snapshot,
     team: await readCrmTeam(),
+    userId: me.permissionId,
     queue,
     client: fake.client,
     getIdentity: async () => ({
-      id: FAKE_ME.permissionId,
-      fullName: FAKE_ME.displayName,
+      id: me.permissionId,
+      fullName: me.displayName,
     }),
     crmFolderId: folderId,
   });
+  // Opening saved the user to the sales tab
+  await queue.flush();
   fake.calls.length = 0;
   const writeRequests = () =>
     fake.countCalls("append") +
@@ -410,6 +413,54 @@ describe("Google Sheets dataProvider", () => {
     const { data: after } = await dataProvider.getOne("sales", { id: "me" });
     expect(after.first_name).toBe("Jane");
     expect(writeRequests()).toBe(0);
+  });
+
+  it("keeps a teammate who lost their access, with their name, as disabled", async () => {
+    const { fake, queue, reload, dataProvider, writeRequests } = await setup();
+    const owner = FAKE_ME.permissionId;
+    fake.setPermissions([
+      { id: owner, type: "user", role: "owner", displayName: "Jane Doe" },
+      { id: "bob", type: "user", role: "writer", displayName: "Bob Smith" },
+    ]);
+    await reload();
+    await dataProvider.create("contacts", {
+      data: { first_name: "Ann", sales_id: "bob", tags: [] },
+    });
+    await queue.flush();
+    expect(rowsOf(fake.read("sales"))).toMatchObject([
+      { id: owner, first_name: "Jane" },
+      { id: "bob", first_name: "Bob", last_name: "Smith" },
+    ]);
+
+    fake.setPermissions([
+      { id: owner, type: "user", role: "owner", displayName: "Jane Doe" },
+    ]);
+    fake.calls.length = 0;
+    await reload();
+    await queue.flush();
+
+    const { data: bob } = await dataProvider.getOne("sales", { id: "bob" });
+    expect(bob).toMatchObject({ first_name: "Bob", disabled: true });
+    // Nothing changed for the saved team
+    expect(writeRequests()).toBe(0);
+  });
+
+  it("updates the user's row of the sales tab in place, whatever the length of their id", async () => {
+    // Drive permission ids are often 20 digits, more than a number holds
+    const permissionId = "06512338104926271537";
+    const { fake, queue, reload } = await setup({
+      me: { ...FAKE_ME, permissionId },
+    });
+
+    fake.setPermissions([
+      { id: permissionId, type: "user", role: "owner", displayName: "Jane Ro" },
+    ]);
+    await reload();
+    await queue.flush();
+
+    expect(rowsOf(fake.read("sales"))).toMatchObject([
+      { id: permissionId, first_name: "Jane", last_name: "Ro" },
+    ]);
   });
 
   it("saves the account manager as their Drive permission id", async () => {

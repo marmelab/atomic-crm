@@ -688,6 +688,8 @@ export const frenchCrmMessages = {
           "Impossible d'ouvrir ce CRM : il a été supprimé, ou vous n'y avez plus accès. Ouvrez-le à nouveau.",
         view_only:
           "Vous pouvez seulement consulter ce CRM, et Atomic CRM a besoin d'un accès en modification. Demandez à son propriétaire de vous le partager en tant qu'éditeur, puis réessayez.",
+        indirect_access:
+          "Vous avez accès à ce CRM via un groupe ou un lien, et Atomic CRM a besoin qu'il vous soit partagé. Demandez à son propriétaire de partager le dossier du CRM avec votre adresse e-mail, en tant qu'éditeur, puis réessayez.",
       },
       sign_out_with_unsaved_changes:
         "Certaines modifications ne sont pas encore enregistrées, et la déconnexion les supprime. Se déconnecter quand même ?",
@@ -696,7 +698,7 @@ export const frenchCrmMessages = {
         description:
           "Vos coéquipiers se connectent avec leur compte Google. C'est Google Drive qui décide qui peut ouvrir ce CRM.",
         share_folder:
-          "Dans Google Drive, partagez le dossier du CRM avec vos coéquipiers en tant qu'éditeurs. Les lecteurs peuvent seulement consulter le CRM.",
+          "Dans Google Drive, partagez le dossier du CRM avec l'adresse e-mail de chaque coéquipier, en tant qu'éditeur. Un partage avec un groupe ou un lien ne donne pas accès au CRM.",
         open_folder: "Ouvrir le dossier",
         send_link:
           "Envoyez-leur ce lien d'invitation. Ils se connectent, puis confirment le CRM à ouvrir.",

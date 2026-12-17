@@ -79,7 +79,10 @@ const sheets = [
       tab,
       [
         headers,
-        ...data[tab].map((record) => serializeRow(tab, headers, record)),
+        // The team is the sharing of the CRM: the fake sales stay out of it
+        ...(tab === "sales" ? [] : data[tab]).map((record) =>
+          serializeRow(tab, headers, record),
+        ),
       ],
     ];
   }),

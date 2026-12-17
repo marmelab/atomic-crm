@@ -23,7 +23,7 @@ describe("spreadsheet", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
   });
 
-  it("creates a CRM with every tab, and no sales tab", async () => {
+  it("creates a CRM with every tab", async () => {
     const fake = createFakeSheetsClient();
 
     const { spreadsheetId } = await createSpreadsheet(fake.client, "Acme CRM");
@@ -32,8 +32,6 @@ describe("spreadsheet", () => {
     expect(snapshot.config.title).toBe("Acme CRM");
     expect(snapshot.meta.schemaVersion).toBe(1);
     expect(snapshot.meta.attachmentsFolderId).toMatch(/^folder-/);
-    // The team is the sharing of the spreadsheet (see team.ts)
-    expect(() => fake.read("sales")).toThrow();
     TAB_NAMES.forEach((tab) =>
       expect(snapshot.tabs[tab].headers).toEqual(Object.keys(TABS[tab])),
     );
@@ -80,6 +78,8 @@ describe("spreadsheet", () => {
     expect(snapshot.data.tags).toEqual([{ id: 1, name: "vip", color: null }]);
     expect(snapshot.meta.schemaVersion).toBe(1);
     expect(snapshot.tabs.contacts.headers).toEqual(Object.keys(TABS.contacts));
+    // A CRM created before the sales tab existed
+    expect(snapshot.tabs.sales.headers).toEqual(Object.keys(TABS.sales));
   });
 
   it("adds a column a user deleted, leaving the settings as they are", async () => {

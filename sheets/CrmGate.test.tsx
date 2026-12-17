@@ -17,6 +17,7 @@ import {
 } from "@/components/atomic-crm/providers/googleSheets/openCrm";
 import { GoogleApiError } from "@/components/atomic-crm/providers/googleSheets/sheetsClient";
 import {
+  IndirectAccessCrmError,
   NotACrmSpreadsheetError,
   ViewOnlyCrmError,
 } from "@/components/atomic-crm/providers/googleSheets/spreadsheet";
@@ -211,6 +212,20 @@ describe("CrmGate", () => {
     await screen.getByRole("button", { name: "Retry" }).click();
 
     await expect.element(screen.getByText("CRM acme-sheet")).toBeVisible();
+  });
+
+  it("asks a user with access through a group or a link to be shared with by email", async () => {
+    setLastSpreadsheetId(client.clientId, ANN.sub, "acme-sheet");
+    vi.mocked(openCrm).mockRejectedValue(new IndirectAccessCrmError());
+
+    const screen = await renderGate();
+
+    await expect
+      .element(screen.getByText("through a group or a link", { exact: false }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Retry" }))
+      .toBeVisible();
   });
 
   it("lets the user choose their CRM at the next sign-in after signing out", async () => {

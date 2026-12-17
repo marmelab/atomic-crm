@@ -33,48 +33,69 @@ const toSale = (permission: DrivePermission): Sale => {
   };
 };
 
+export interface TeamRead {
+  members: Sale[];
+  /** False when Drive refused the sharing list: members is then just the user */
+  complete: boolean;
+}
+
 /**
  * The team of a CRM: the Google accounts its spreadsheet is shared with as
- * editors, directly or through its folder. Their Drive permission id is their
- * sale id. The Drive owner (or the managers of a shared drive) are the
- * administrators. Viewers are not team members: they can't open the CRM.
- *
- * ponytail: a teammate whose access was revoked leaves the team, so their
- * records show no account manager. Keep their names in the spreadsheet if it
- * matters.
+ * editors, by email, directly or through its folder. Their Drive permission id
+ * is their sale id. The Drive owner (or the managers of a shared drive) are the
+ * administrators. Access through a group, a domain or a link is refused (see
+ * openCrm), as Drive doesn't tell who is behind them.
  */
 export const readTeam = async (
   client: SheetsClient,
   spreadsheetId: string,
   me: DriveUser,
-): Promise<Sale[]> => {
-  // ponytail: when only owners can share, Drive may refuse the sharing list to
-  // editors: they only see themselves in the team.
-  const permissions = await client
-    .listPermissions(spreadsheetId)
-    .catch((error: unknown) => {
-      if (isPermissionError(error)) return [];
-      throw error;
+): Promise<TeamRead> => {
+  try {
+    const permissions = await client.listPermissions(spreadsheetId);
+    const members = permissions
+      .filter(
+        (permission) =>
+          permission.type === "user" && EDITOR_ROLES.includes(permission.role),
+      )
+      .map(toSale);
+    return { members, complete: true };
+  } catch (error) {
+    if (!isPermissionError(error)) throw error;
+    // ponytail: when only owners can share, Drive may refuse the sharing list
+    // to editors: their access can't be checked, and they see the team as
+    // saved in the sales tab.
+    const user = toSale({
+      id: me.permissionId,
+      type: "user",
+      role: "writer",
+      emailAddress: me.emailAddress,
+      displayName: me.displayName,
+      photoLink: me.photoLink,
     });
-  const team = permissions
-    .filter(
-      (permission) =>
-        permission.type === "user" && EDITOR_ROLES.includes(permission.role),
-    )
-    .map(toSale);
-  // The user opened the CRM, so they can edit it, but an editor through a
-  // group, a domain or a link has no permission of their own
-  if (!team.some((sale) => sale.id === me.permissionId)) {
-    team.push(
-      toSale({
-        id: me.permissionId,
-        type: "user",
-        role: "writer",
-        emailAddress: me.emailAddress,
-        displayName: me.displayName,
-        photoLink: me.photoLink,
-      }),
-    );
+    return { members: [user], complete: false };
   }
-  return team;
+};
+
+/**
+ * The sales: the team, plus the former members saved in the sales tab, so that
+ * their records keep their name. A former member lost their access: they are
+ * disabled, like a disabled user of the Supabase edition.
+ */
+export const mergeTeam = (
+  saved: Sale[],
+  { members, complete }: TeamRead,
+): Sale[] => {
+  const memberIds = new Set(members.map((member) => member.id));
+  const formerMembers = saved
+    .filter((sale) => !memberIds.has(sale.id))
+    .map((sale) => ({
+      ...sale,
+      user_id: String(sale.id),
+      administrator: false,
+      // Unknown when Drive refused the sharing list
+      disabled: complete,
+      secondary_emails: [],
+    }));
+  return [...members, ...formerMembers];
 };

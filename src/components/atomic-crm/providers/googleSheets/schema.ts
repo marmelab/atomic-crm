@@ -3,9 +3,10 @@
  * names, then one row per record. Columns mirror the tables of
  * supabase/schemas/01_tables.sql. The fields computed by the database views
  * (nb_contacts, nb_deals, nb_tasks, company_name) are not stored: they are
- * recomputed after each load (see serialization.ts). There is no sales tab:
- * the team is the people the spreadsheet is shared with (see team.ts), and the
- * sales_id columns hold their Drive permission id.
+ * recomputed after each load (see serialization.ts). The team is the people
+ * the spreadsheet is shared with (see team.ts): the sales tab only keeps the
+ * name of everyone who was in it, and sale ids (in sales_id columns too) are
+ * Drive permission ids.
  *
  * When adding a field to a resource, add its column here too.
  */
@@ -93,6 +94,14 @@ export const TABS = {
     date: "string",
     sales_id: "string",
     attachments: "array",
+  },
+  /** No administrator or disabled column: they come from Drive (see team.ts) */
+  sales: {
+    id: "string",
+    first_name: "string",
+    last_name: "string",
+    email: "string",
+    avatar: "json",
   },
   tags: {
     id: "number",

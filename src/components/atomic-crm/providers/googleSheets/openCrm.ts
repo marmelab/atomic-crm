@@ -1,6 +1,5 @@
 import type { AuthProvider } from "ra-core";
 
-import type { Sale } from "../../types";
 import type { CrmDataProvider } from "../types";
 import { createSheetsAuthProvider } from "./authProvider";
 import {
@@ -15,6 +14,7 @@ import {
 } from "./sheetsClient";
 import { serializeConfigurationTab } from "./serialization";
 import {
+  IndirectAccessCrmError,
   NotACrmSpreadsheetError,
   openSpreadsheet,
   readSpreadsheet,
@@ -22,7 +22,7 @@ import {
   type Snapshot,
 } from "./spreadsheet";
 import { createSyncEngine, type SyncEngine } from "./syncEngine";
-import { readTeam } from "./team";
+import { readTeam, type TeamRead } from "./team";
 import { createWriteQueue, type WriteQueue } from "./writeQueue";
 
 export interface OpenedCrm {
@@ -75,10 +75,19 @@ export const openCrm = async ({
   // access later shows when saving (see the permission-denied status).
   if (!file.capabilities?.canEdit) throw new ViewOnlyCrmError();
   const readCrmTeam = () => readTeam(client, spreadsheetId, me);
-  let [snapshot, team]: [Snapshot, Sale[]] = await Promise.all([
+  let [snapshot, team]: [Snapshot, TeamRead] = await Promise.all([
     openSpreadsheet(client, spreadsheetId),
     readCrmTeam(),
   ]);
+  // Like the Supabase edition, where each user is invited, the CRM only
+  // accepts people shared with by email: Drive doesn't tell who is behind a
+  // group, a domain or a link, nor when someone leaves a group
+  if (
+    team.complete &&
+    !team.members.some((member) => member.id === me.permissionId)
+  ) {
+    throw new IndirectAccessCrmError();
+  }
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((listener) => listener());
 
@@ -105,6 +114,7 @@ export const openCrm = async ({
   sheets = createSheetsDataProvider({
     snapshot,
     team,
+    userId: me.permissionId,
     queue,
     client,
     getIdentity: () => authProvider.getIdentity!(),

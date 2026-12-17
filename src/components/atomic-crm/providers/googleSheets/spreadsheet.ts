@@ -32,6 +32,17 @@ export class ViewOnlyCrmError extends Error {
   }
 }
 
+/**
+ * The user has access through a group, a domain or a link, which Drive doesn't
+ * tell apart from a removed teammate: the CRM needs them shared by email
+ */
+export class IndirectAccessCrmError extends Error {
+  constructor() {
+    super("Atomic CRM needs this spreadsheet shared with you by email");
+    this.name = "IndirectAccessCrmError";
+  }
+}
+
 export interface TabState {
   /** The numeric id of the tab, needed to delete rows */
   sheetId: number;
