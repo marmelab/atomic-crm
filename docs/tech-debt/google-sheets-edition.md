@@ -18,12 +18,14 @@ Other limits of a team read from Drive sharing:
 - A teammate whose access was revoked leaves the team: their records show no account manager.
 - When only owners can share, Drive may refuse the sharing list to editors: they only see themselves in the team.
 - Someone who edits through a group, a domain or a link has no permission of their own: only they see themselves in the team.
+- Unlike in the Supabase edition, members can't edit their profile (name, photo, secondary emails): it is their Google account, so the profile page is read-only (`READ_ONLY_RESOURCES` in `authProvider.ts`).
 
 Leads to explore, from cheapest to most expensive:
 
 - **Protect the `configuration` tab** with a Sheets protected range limited to the owner.
   - To check: that an editor not listed in a protection can't remove it or add themselves to it.
 - **Turn team management into Drive sharing,** so that the Users page adds and removes members through the Drive API.
+- **Add a `profiles` tab** keyed by Drive permission id, whose names and photos override the Google ones, to let members edit their profile as in the Supabase edition.
 
 ## 2. No conflict resolution between teammates
 

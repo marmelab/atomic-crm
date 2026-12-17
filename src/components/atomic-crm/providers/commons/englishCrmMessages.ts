@@ -572,6 +572,8 @@ export const englishCrmMessages = {
       add_secondary_email: "Add an email",
       email_taken: "%{email} is already used by another user",
       no_secondary_emails: "None",
+      read_only:
+        "Your profile comes from the account you sign in with, and can't be changed here.",
       secondary_email_invalid: "%{email} is not a valid email address",
       secondary_email_is_primary: "%{email} is already your main address",
       secondary_email_taken: "%{email} is already used by another user",

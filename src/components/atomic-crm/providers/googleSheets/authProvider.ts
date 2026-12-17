@@ -6,6 +6,11 @@ import type { CrmDataProvider } from "../types";
 import type { GoogleProfile } from "./googleSession";
 
 const READ_ACTIONS = ["list", "show", "export"];
+// The team is the sharing of the spreadsheet in Google Drive, and the profiles
+// are the Google accounts: neither changes in the CRM.
+// ponytail: unlike in the Supabase edition, members can't edit their profile.
+// Store overrides in a profiles tab if it matters (see the tech debt doc).
+const READ_ONLY_RESOURCES = ["sales", "profile"];
 
 /**
  * Auth provider of the Google Sheets edition. Signing in happens before the CRM
@@ -53,7 +58,12 @@ export const createSheetsAuthProvider = ({
       };
     },
     canAccess: async ({ action, resource, record }) => {
-      if (resource === "sales" && !READ_ACTIONS.includes(action)) return false;
+      if (
+        READ_ONLY_RESOURCES.includes(resource) &&
+        !READ_ACTIONS.includes(action)
+      ) {
+        return false;
+      }
       const sale = await getSale();
       return canAccess(sale.administrator ? "admin" : "user", {
         action,

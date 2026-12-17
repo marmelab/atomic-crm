@@ -76,6 +76,19 @@ describe("Google Sheets authProvider", () => {
     }
   });
 
+  it("never lets users edit their profile, which is their Google account", async () => {
+    const authProvider = createSheetsAuthProvider({
+      dataProvider: setup([admin]),
+      profile,
+      saleId: 1,
+      signOut: vi.fn(),
+    });
+
+    expect(
+      await authProvider.canAccess!({ action: "edit", resource: "profile" }),
+    ).toBe(false);
+  });
+
   it("identifies the user as their team member, whose id records are saved with", async () => {
     const authProvider = createSheetsAuthProvider({
       dataProvider: setup([admin]),
