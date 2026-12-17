@@ -82,6 +82,7 @@ const setup = async ({ me = FAKE_ME, movedSpreadsheet = false } = {}) => {
       fullName: me.displayName,
     }),
     crmFolderId: movedSpreadsheet ? "work-folder" : folderId,
+    crmName: "Acme",
     invitationLink: INVITATION_LINK,
   });
   // Opening saved the user to the sales tab
@@ -433,6 +434,7 @@ describe("Google Sheets dataProvider", () => {
         emailMessage: expect.stringContaining(INVITATION_LINK),
       },
     ]);
+    expect(fake.invitations[0].emailMessage).toContain('"Acme"');
     expect(rowsOf(fake.read("sales"))).toContainEqual(
       expect.objectContaining({
         id: bob.id,

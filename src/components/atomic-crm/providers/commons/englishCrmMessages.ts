@@ -684,7 +684,7 @@ export const englishCrmMessages = {
         "Some changes are not saved yet, and signing out drops them. Sign out anyway?",
       share: {
         invitation_email:
-          "Open the CRM with this link, and sign in with this Google account: %{link}",
+          'You\'ve been invited to the CRM "%{name}", powered by Google Sheets.\n\nTo access it, open this link in your browser, then sign in with the Google account that received this email:\n%{link}\n\nBookmark the link to come back to the CRM later.',
       },
       sync: {
         session_expiring: "Your Google session expires in a few minutes.",

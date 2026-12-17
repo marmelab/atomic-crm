@@ -697,7 +697,7 @@ export const frenchCrmMessages = {
         "Certaines modifications ne sont pas encore enregistrées, et la déconnexion les supprime. Se déconnecter quand même ?",
       share: {
         invitation_email:
-          "Ouvrez le CRM avec ce lien, en vous connectant avec ce compte Google : %{link}",
+          "Vous avez reçu une invitation au CRM « %{name} », qui fonctionne avec Google Sheets.\n\nPour y accéder, ouvrez ce lien dans votre navigateur, puis connectez-vous avec le compte Google qui a reçu cet e-mail :\n%{link}\n\nAjoutez le lien à vos favoris pour revenir au CRM plus tard.",
       },
       sync: {
         session_expiring: "Votre session Google expire dans quelques minutes.",

@@ -74,6 +74,7 @@ export const openCrm = async ({
   // Like the Supabase edition, the CRM has no read-only users. Losing edit
   // access later shows when saving (see the permission-denied status).
   if (!file.capabilities?.canEdit) throw new ViewOnlyCrmError();
+  const name = file.name ?? "Atomic CRM";
   const readCrmTeam = () => readTeam(client, spreadsheetId, me);
   let [snapshot, team]: [Snapshot, TeamRead] = await Promise.all([
     openSpreadsheet(client, spreadsheetId),
@@ -119,6 +120,7 @@ export const openCrm = async ({
     client,
     getIdentity: () => authProvider.getIdentity!(),
     crmFolderId: file.parents?.[0],
+    crmName: name,
     invitationLink,
   });
 
@@ -151,7 +153,7 @@ export const openCrm = async ({
 
   return {
     spreadsheetId,
-    name: file.name ?? "Atomic CRM",
+    name,
     dataProvider: sheets.dataProvider,
     authProvider,
     queue,

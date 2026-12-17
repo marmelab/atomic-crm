@@ -55,7 +55,8 @@ export interface SheetsDataProviderOptions {
   getIdentity: () => Promise<UserIdentity | undefined>;
   /** The Drive folder holding the spreadsheet, undefined when unknown */
   crmFolderId?: string;
-  /** The link that opens the CRM, sent to new teammates */
+  /** The name of the CRM and the link that opens it, sent to new teammates */
+  crmName: string;
   invitationLink: string;
 }
 
@@ -73,6 +74,7 @@ export const createSheetsDataProvider = ({
   client,
   getIdentity,
   crmFolderId,
+  crmName,
   invitationLink,
 }: SheetsDataProviderOptions) => {
   let tabs = snapshot.tabs;
@@ -336,6 +338,7 @@ export const createSheetsDataProvider = ({
       await getCrmFolderId(),
       email,
       i18nProvider.translate("crm.google_sheets.share.invitation_email", {
+        name: crmName,
         link: invitationLink,
       }),
     );
