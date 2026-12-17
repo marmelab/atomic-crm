@@ -29,7 +29,7 @@ export const HotContacts = () => {
       sort: { field: "last_seen", order: "DESC" },
       filter: { status: "hot", sales_id: identity?.id },
     },
-    { enabled: Number.isInteger(identity?.id) },
+    { enabled: identity?.id != null },
   );
 
   return (

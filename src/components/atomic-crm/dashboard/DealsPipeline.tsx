@@ -26,7 +26,7 @@ export const DealsPipeline = () => {
       sort: { field: "last_seen", order: "DESC" },
       filter: { "stage@neq": "lost", sales_id: identity?.id },
     },
-    { enabled: Number.isInteger(identity?.id) },
+    { enabled: identity?.id != null },
   );
 
   const getOrderedDeals = (data?: Deal[]): Deal[] | undefined => {

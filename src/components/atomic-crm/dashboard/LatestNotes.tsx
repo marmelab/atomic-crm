@@ -17,7 +17,7 @@ export const LatestNotes = () => {
       sort: { field: "date", order: "DESC" },
       filter: { sales_id: identity?.id },
     },
-    { enabled: Number.isInteger(identity?.id) },
+    { enabled: identity?.id != null },
   );
   const { data: dealNotesData, isPending: dealNotesLoading } = useGetList(
     "deal_notes",
@@ -26,7 +26,7 @@ export const LatestNotes = () => {
       sort: { field: "date", order: "DESC" },
       filter: { sales_id: identity?.id },
     },
-    { enabled: Number.isInteger(identity?.id) },
+    { enabled: identity?.id != null },
   );
   if (contactNotesLoading || dealNotesLoading) {
     return null;
