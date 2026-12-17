@@ -252,17 +252,23 @@ export const CrmChooser = ({
   onCreate,
   onOpen,
   onOpenShared,
+  onDropInvitation,
   onRetry,
+  lastCrm,
   onSignOut,
 }: {
   error?: string;
   busy: boolean;
   onCreate: (name: string) => void;
   onOpen: () => void;
-  /** Set when an invitation link pre-selects a shared CRM */
+  /** Set when an invitation link pre-selects a shared CRM: the only choice then */
   onOpenShared?: () => void;
+  /** Drops the invitation, to choose another CRM */
+  onDropInvitation: () => void;
   /** Set when the CRM failed to open for a passing reason, e.g. offline */
   onRetry?: () => void;
+  /** The CRM the user opened last, offered first */
+  lastCrm?: { name: string; onOpen: () => void };
   onSignOut: () => void;
 }) => {
   const translate = useTranslate();
@@ -284,6 +290,12 @@ export const CrmChooser = ({
         <Button className="w-full" disabled={busy} onClick={onOpenShared}>
           {translate("crm.google_sheets.chooser.open_shared")}
         </Button>
+      ) : lastCrm ? (
+        <Button className="w-full" disabled={busy} onClick={lastCrm.onOpen}>
+          {translate("crm.google_sheets.chooser.open_last", {
+            name: lastCrm.name,
+          })}
+        </Button>
       ) : null}
       <ErrorMessage>{error}</ErrorMessage>
       {onRetry ? (
@@ -292,35 +304,49 @@ export const CrmChooser = ({
         </Button>
       ) : null}
       {busy ? <Spinner /> : null}
-      <Form
-        className="flex items-end gap-2"
-        defaultValues={{ name: DEFAULT_CRM_NAME }}
-        onSubmit={(values: FieldValues) =>
-          onCreate(values.name?.trim() || DEFAULT_CRM_NAME)
-        }
-      >
-        <TextInput
-          source="name"
-          label="crm.google_sheets.chooser.create_label"
-          className="flex-1"
-        />
+      {onOpenShared ? (
+        // A way out when the CRM of the invitation is gone, or shared with
+        // another account
         <Button
-          type="submit"
-          variant={onOpenShared || onRetry ? "outline" : "default"}
+          variant="ghost"
+          className="w-full"
           disabled={busy}
+          onClick={onDropInvitation}
         >
-          {translate("crm.google_sheets.chooser.create")}
+          {translate("crm.google_sheets.chooser.choose_another")}
         </Button>
-      </Form>
-      {/* Also with an invitation: its CRM may be gone, or not shared with this account */}
-      <Button
-        variant="outline"
-        className="w-full"
-        disabled={busy}
-        onClick={onOpen}
-      >
-        {translate("crm.google_sheets.chooser.open_existing")}
-      </Button>
+      ) : (
+        <>
+          <Form
+            className="flex items-end gap-2"
+            defaultValues={{ name: DEFAULT_CRM_NAME }}
+            onSubmit={(values: FieldValues) =>
+              onCreate(values.name?.trim() || DEFAULT_CRM_NAME)
+            }
+          >
+            <TextInput
+              source="name"
+              label="crm.google_sheets.chooser.create_label"
+              className="flex-1"
+            />
+            <Button
+              type="submit"
+              variant={onRetry || lastCrm ? "outline" : "default"}
+              disabled={busy}
+            >
+              {translate("crm.google_sheets.chooser.create")}
+            </Button>
+          </Form>
+          <Button
+            variant="outline"
+            className="w-full"
+            disabled={busy}
+            onClick={onOpen}
+          >
+            {translate("crm.google_sheets.chooser.open_existing")}
+          </Button>
+        </>
+      )}
       <Button variant="ghost" className="w-full" onClick={onSignOut}>
         {translate("crm.google_sheets.sign_out")}
       </Button>

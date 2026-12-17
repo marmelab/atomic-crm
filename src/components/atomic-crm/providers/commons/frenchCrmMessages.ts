@@ -678,6 +678,8 @@ export const frenchCrmMessages = {
         title_invited: "Ouvrir le CRM partagé avec vous",
         description: "Chaque CRM est une feuille de calcul dans Google Drive.",
         open_shared: "Ouvrir le CRM partagé",
+        open_last: "Ouvrir %{name}",
+        choose_another: "Choisir un autre CRM",
         create_label: "Créer un nouveau CRM",
         create: "Créer",
         open_existing: "Ouvrir un CRM existant",

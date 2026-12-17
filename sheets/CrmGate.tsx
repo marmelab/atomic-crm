@@ -12,9 +12,9 @@ import {
   type GoogleSession,
 } from "@/components/atomic-crm/providers/googleSheets/googleSession";
 import {
-  forgetLastSpreadsheetId,
-  getLastSpreadsheetId,
-  setLastSpreadsheetId,
+  forgetLastSpreadsheet,
+  getLastSpreadsheet,
+  setLastSpreadsheet,
 } from "@/components/atomic-crm/providers/googleSheets/lastSpreadsheet";
 import {
   openCrm,
@@ -61,7 +61,11 @@ export const CrmGate = ({
     () => createSheetsClient(session.getToken),
     [session],
   );
-  const invitedId = getInvitedSpreadsheetId();
+  const [invitedId, setInvitedId] = useState(getInvitedSpreadsheetId);
+  const dropInvitation = () => {
+    clearInvitedSpreadsheetId();
+    setInvitedId(null);
+  };
 
   useEffect(() => {
     fetchGoogleProfile(session.getToken()!).then(setProfile, (reason: Error) =>
@@ -69,10 +73,12 @@ export const CrmGate = ({
     );
   }, [session]);
 
-  // Which CRM: the one of an invitation, else the last one used
+  // Which CRM: the one of an invitation, else the last one used, unless the
+  // user signed out of it
   useEffect(() => {
     if (!profile || selection !== undefined) return;
-    const id = invitedId ?? getLastSpreadsheetId(client.clientId, profile.sub);
+    const last = getLastSpreadsheet(client.clientId, profile.sub);
+    const id = invitedId ?? (last?.signedOut ? undefined : last?.id);
     setSelection(id ? { id } : null);
   }, [profile, selection, invitedId, client.clientId]);
 
@@ -86,9 +92,16 @@ export const CrmGate = ({
       profile,
       spreadsheetId: selection.id,
       invitationLink: buildInvitationLink(selection.id, client),
-      // An explicit sign-out lets the user choose their CRM at the next sign-in
+      // An explicit sign-out lets the user choose their CRM at the next
+      // sign-in, the last one first
       signOut: () => {
-        forgetLastSpreadsheetId(client.clientId, profile.sub);
+        const last = getLastSpreadsheet(client.clientId, profile.sub);
+        if (last) {
+          setLastSpreadsheet(client.clientId, profile.sub, {
+            ...last,
+            signedOut: true,
+          });
+        }
         session.signOut();
       },
       confirmSignOut: () =>
@@ -101,8 +114,11 @@ export const CrmGate = ({
         opened = result;
         setCrm(result);
         setError(undefined);
-        clearInvitedSpreadsheetId();
-        setLastSpreadsheetId(client.clientId, profile.sub, selection.id);
+        dropInvitation();
+        setLastSpreadsheet(client.clientId, profile.sub, {
+          id: selection.id,
+          name: result.name,
+        });
       })
       .catch((reason) => {
         if (cancelled) return;
@@ -115,10 +131,10 @@ export const CrmGate = ({
           isPermissionError(reason);
         setRetryId(isGone ? undefined : selection.id);
         if (isGone && selection.id !== invitedId) {
-          forgetLastSpreadsheetId(client.clientId, profile.sub);
+          forgetLastSpreadsheet(client.clientId, profile.sub);
         } else if (reason instanceof NotACrmSpreadsheetError) {
           // The Picker can't fix it: the next visit reopens the last CRM
-          clearInvitedSpreadsheetId();
+          dropInvitation();
         }
         setSelection(null);
       })
@@ -128,7 +144,7 @@ export const CrmGate = ({
       opened?.dispose();
       setCrm(undefined);
     };
-    // invitedId is read from storage on each render: only a new selection reopens
+    // Only a new selection reopens, not a dropped invitation
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, selection, session, sheetsClient, client.clientId]);
 
@@ -167,6 +183,7 @@ export const CrmGate = ({
       }).catch((reason: Error) => setError(reason.message));
       if (picked) setSelection({ id: picked.id });
     };
+    const last = getLastSpreadsheet(client.clientId, profile.sub);
     return (
       <CrmChooser
         error={error}
@@ -190,7 +207,17 @@ export const CrmGate = ({
         }}
         onOpen={() => pick()}
         onOpenShared={invitedId ? () => pick(invitedId) : undefined}
+        onDropInvitation={() => {
+          setError(undefined);
+          setRetryId(undefined);
+          dropInvitation();
+        }}
         onRetry={retryId ? () => setSelection({ id: retryId }) : undefined}
+        lastCrm={
+          last && last.id !== retryId
+            ? { name: last.name, onOpen: () => setSelection({ id: last.id }) }
+            : undefined
+        }
       />
     );
   }

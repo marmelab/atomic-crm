@@ -665,6 +665,8 @@ export const englishCrmMessages = {
         title_invited: "Open the CRM shared with you",
         description: "Each CRM is a spreadsheet in Google Drive.",
         open_shared: "Open the shared CRM",
+        open_last: "Open %{name}",
+        choose_another: "Choose another CRM",
         create_label: "Create a new CRM",
         create: "Create",
         open_existing: "Open an existing CRM",

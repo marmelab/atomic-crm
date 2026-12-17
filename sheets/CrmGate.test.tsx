@@ -8,8 +8,8 @@ import {
 } from "@/components/atomic-crm/providers/googleSheets/clientConfig";
 import type { GoogleSession } from "@/components/atomic-crm/providers/googleSheets/googleSession";
 import {
-  getLastSpreadsheetId,
-  setLastSpreadsheetId,
+  getLastSpreadsheet,
+  setLastSpreadsheet,
 } from "@/components/atomic-crm/providers/googleSheets/lastSpreadsheet";
 import {
   openCrm,
@@ -48,6 +48,10 @@ const session = {
   signOut: () => {},
 } as unknown as GoogleSession;
 
+/** The CRM the user opened last */
+const rememberCrm = (id: string) =>
+  setLastSpreadsheet(client.clientId, ANN.sub, { id, name: "Acme CRM" });
+
 const renderGate = () =>
   render(
     <I18nContextProvider value={testI18nProvider}>
@@ -67,7 +71,7 @@ describe("CrmGate", () => {
   });
 
   it("opens the CRM of an invitation link, and reopens it at the next visit", async () => {
-    setLastSpreadsheetId(client.clientId, ANN.sub, "acme-sheet");
+    rememberCrm("acme-sheet");
     window.history.replaceState(null, "", "?sheet=shared-sheet");
     consumeInvitation();
     vi.mocked(openCrm).mockResolvedValue({
@@ -79,18 +83,20 @@ describe("CrmGate", () => {
 
     await expect.element(screen.getByText("CRM shared-sheet")).toBeVisible();
     expect(getInvitedSpreadsheetId()).toBeNull();
-    expect(getLastSpreadsheetId(client.clientId, ANN.sub)).toBe("shared-sheet");
+    expect(getLastSpreadsheet(client.clientId, ANN.sub)?.id).toBe(
+      "shared-sheet",
+    );
   });
 
   it("keeps the last CRM when it can't be reached, and lets the user try again", async () => {
-    setLastSpreadsheetId(client.clientId, ANN.sub, "acme-sheet");
+    rememberCrm("acme-sheet");
     vi.mocked(openCrm).mockRejectedValue(
       new GoogleApiError("Failed to fetch", 0),
     );
 
     const screen = await renderGate();
     await expect.element(screen.getByText("Failed to fetch")).toBeVisible();
-    expect(getLastSpreadsheetId(client.clientId, ANN.sub)).toBe("acme-sheet");
+    expect(getLastSpreadsheet(client.clientId, ANN.sub)?.id).toBe("acme-sheet");
     vi.mocked(openCrm).mockResolvedValue({
       spreadsheetId: "acme-sheet",
       dispose: () => {},
@@ -101,7 +107,7 @@ describe("CrmGate", () => {
   });
 
   it("closes a CRM that finishes opening after the user left", async () => {
-    setLastSpreadsheetId(client.clientId, ANN.sub, "acme-sheet");
+    rememberCrm("acme-sheet");
     let finishOpening!: (crm: OpenedCrm) => void;
     vi.mocked(openCrm).mockReturnValue(
       new Promise((resolve) => {
@@ -133,17 +139,31 @@ describe("CrmGate", () => {
     await expect
       .element(screen.getByRole("button", { name: "Open the shared CRM" }))
       .toBeVisible();
-    // The link may also point to a CRM that is gone
-    await expect
-      .element(screen.getByRole("button", { name: "Open an existing CRM" }))
-      .toBeVisible();
+    expect(screen.getByRole("button", { name: "Create" }).query()).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Open an existing CRM" }).query(),
+    ).toBeNull();
     await expect
       .element(screen.getByText("This CRM can't be opened", { exact: false }))
       .not.toBeInTheDocument();
   });
 
+  it("lets the user drop an invitation whose CRM they can't open, to choose another one", async () => {
+    window.history.replaceState(null, "", "?sheet=gone-sheet");
+    consumeInvitation();
+    vi.mocked(openCrm).mockRejectedValue(new GoogleApiError("Not found", 404));
+    const screen = await renderGate();
+
+    await screen.getByRole("button", { name: "Choose another CRM" }).click();
+
+    await expect
+      .element(screen.getByRole("button", { name: "Open an existing CRM" }))
+      .toBeVisible();
+    expect(getInvitedSpreadsheetId()).toBeNull();
+  });
+
   it("drops an invitation link to a spreadsheet that isn't a CRM, so the next visit reopens the last CRM", async () => {
-    setLastSpreadsheetId(client.clientId, ANN.sub, "acme-sheet");
+    rememberCrm("acme-sheet");
     window.history.replaceState(null, "", "?sheet=budget-sheet");
     consumeInvitation();
     vi.mocked(openCrm).mockRejectedValue(new NotACrmSpreadsheetError());
@@ -167,7 +187,7 @@ describe("CrmGate", () => {
   });
 
   it("goes back to the CRM chooser when the last CRM can't be opened, and says why", async () => {
-    setLastSpreadsheetId(client.clientId, ANN.sub, "deleted-sheet");
+    rememberCrm("deleted-sheet");
     vi.mocked(openCrm).mockRejectedValue(new GoogleApiError("Not found", 404));
 
     const screen = await renderGate();
@@ -181,7 +201,7 @@ describe("CrmGate", () => {
   });
 
   it("explains that the picked spreadsheet is not a CRM", async () => {
-    setLastSpreadsheetId(client.clientId, ANN.sub, "budget-sheet");
+    rememberCrm("budget-sheet");
     vi.mocked(openCrm).mockRejectedValue(new NotACrmSpreadsheetError());
 
     const screen = await renderGate();
@@ -196,7 +216,7 @@ describe("CrmGate", () => {
   });
 
   it("asks a user who can only view the CRM for edit access, and lets them retry once they have it", async () => {
-    setLastSpreadsheetId(client.clientId, ANN.sub, "acme-sheet");
+    rememberCrm("acme-sheet");
     vi.mocked(openCrm).mockRejectedValue(new ViewOnlyCrmError());
 
     const screen = await renderGate();
@@ -215,7 +235,7 @@ describe("CrmGate", () => {
   });
 
   it("asks a user with access through a group or a link to be shared with by email", async () => {
-    setLastSpreadsheetId(client.clientId, ANN.sub, "acme-sheet");
+    rememberCrm("acme-sheet");
     vi.mocked(openCrm).mockRejectedValue(new IndirectAccessCrmError());
 
     const screen = await renderGate();
@@ -228,15 +248,23 @@ describe("CrmGate", () => {
       .toBeVisible();
   });
 
-  it("lets the user choose their CRM at the next sign-in after signing out", async () => {
-    setLastSpreadsheetId(client.clientId, ANN.sub, "acme-sheet");
+  it("lets the user choose their CRM at the next sign-in after signing out, the last one first", async () => {
+    rememberCrm("acme-sheet");
     // Stays open: the sign-out comes from the CRM's user menu
     vi.mocked(openCrm).mockReturnValue(new Promise(() => {}));
-
-    await renderGate();
-    await vi.waitFor(() => expect(openCrm).toHaveBeenCalled());
+    const first = await renderGate();
+    await vi.waitFor(() => expect(openCrm).toHaveBeenCalledTimes(1));
     vi.mocked(openCrm).mock.lastCall![0].signOut();
+    await first.unmount();
 
-    expect(getLastSpreadsheetId(client.clientId, ANN.sub)).toBeNull();
+    const screen = await renderGate();
+    await screen.getByRole("button", { name: "Open Acme CRM" }).click();
+
+    await vi.waitFor(() =>
+      expect(openCrm).toHaveBeenLastCalledWith(
+        expect.objectContaining({ spreadsheetId: "acme-sheet" }),
+      ),
+    );
+    expect(openCrm).toHaveBeenCalledTimes(2);
   });
 });
