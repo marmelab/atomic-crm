@@ -2,10 +2,7 @@ import type { AuthProvider } from "ra-core";
 
 import type { Sale } from "../../types";
 import type { CrmDataProvider } from "../types";
-import {
-  createSheetsAuthProvider,
-  findOrCreateCurrentSale,
-} from "./authProvider";
+import { createSheetsAuthProvider } from "./authProvider";
 import {
   createSheetsDataProvider,
   type SheetsDataProvider,
@@ -24,6 +21,7 @@ import {
   type Snapshot,
 } from "./spreadsheet";
 import { createSyncEngine, type SyncEngine } from "./syncEngine";
+import { readTeam } from "./team";
 import { createWriteQueue, type WriteQueue } from "./writeQueue";
 
 export interface OpenedCrm {
@@ -37,8 +35,6 @@ export interface OpenedCrm {
   queue: WriteQueue;
   sync: SyncEngine;
   client: SheetsClient;
-  /** Undefined for a viewer who is not a team member */
-  sale: Sale | undefined;
   canEdit: () => boolean;
   /** Called when the data was read again from the spreadsheet, or edit rights changed */
   subscribe: (listener: () => void) => () => void;
@@ -65,17 +61,22 @@ export const openCrm = async ({
   confirmSignOut: () => boolean;
 }): Promise<OpenedCrm> => {
   const client = createSheetsClient(session.getToken);
-  const file = await client.getFile(
-    spreadsheetId,
-    "id,name,mimeType,version,capabilities(canEdit),webViewLink,parents",
-  );
+  const [file, me] = await Promise.all([
+    client.getFile(
+      spreadsheetId,
+      "id,name,mimeType,version,capabilities(canEdit),webViewLink,parents",
+    ),
+    client.getAbout(),
+  ]);
   if (file.mimeType !== SPREADSHEET_MIME_TYPE) {
     throw new NotACrmSpreadsheetError();
   }
   let canEdit = file.capabilities?.canEdit ?? false;
-  let snapshot: Snapshot = await openSpreadsheet(client, spreadsheetId, {
-    canEdit,
-  });
+  const readCrmTeam = () => readTeam(client, spreadsheetId, me, canEdit);
+  let [snapshot, team]: [Snapshot, Sale[]] = await Promise.all([
+    openSpreadsheet(client, spreadsheetId, { canEdit }),
+    readCrmTeam(),
+  ]);
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((listener) => listener());
 
@@ -101,6 +102,7 @@ export const openCrm = async ({
 
   sheets = createSheetsDataProvider({
     snapshot,
+    team,
     queue,
     client,
     getIdentity: () => authProvider.getIdentity!(),
@@ -113,8 +115,11 @@ export const openCrm = async ({
     spreadsheetId,
     version: file.version,
     reload: async () => {
-      snapshot = await readSpreadsheet(client, spreadsheetId);
-      sheets.replaceData(snapshot);
+      [snapshot, team] = await Promise.all([
+        readSpreadsheet(client, spreadsheetId),
+        readCrmTeam(),
+      ]);
+      sheets.replaceData(snapshot, team);
       notify();
     },
     whenIdle: queue.idle,
@@ -125,15 +130,10 @@ export const openCrm = async ({
     },
   });
 
-  const sale = await findOrCreateCurrentSale(
-    sheets.dataProvider,
-    profile,
-    canEdit,
-  );
   const authProvider = createSheetsAuthProvider({
     dataProvider: sheets.dataProvider,
     profile,
-    saleId: sale?.id,
+    saleId: team.find((sale) => sale.id === me.permissionId)?.id,
     canEdit: () => canEdit,
     // Saves the pending changes first, while the token is still valid
     signOut: async () => {
@@ -156,7 +156,6 @@ export const openCrm = async ({
     queue,
     sync,
     client,
-    sale,
     canEdit: () => canEdit,
     subscribe: (listener) => {
       listeners.add(listener);

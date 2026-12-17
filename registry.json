@@ -264,6 +264,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/atomic-crm/providers/googleSheets/team.ts",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/atomic-crm/providers/googleSheets/syncEngine.ts",
           "type": "registry:component"
         },

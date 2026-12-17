@@ -202,18 +202,4 @@ describe("CrmGate", () => {
 
     expect(getLastSpreadsheetId(client.clientId, ANN.sub)).toBeNull();
   });
-
-  it("lets a disabled member choose another CRM after signing out", async () => {
-    setLastSpreadsheetId(client.clientId, ANN.sub, "acme-sheet");
-    vi.mocked(openCrm).mockResolvedValue({
-      spreadsheetId: "acme-sheet",
-      sale: { disabled: true },
-      dispose: () => {},
-    } as unknown as OpenedCrm);
-
-    const screen = await renderGate();
-    await screen.getByRole("button", { name: "Sign out" }).click();
-
-    expect(getLastSpreadsheetId(client.clientId, ANN.sub)).toBeNull();
-  });
 });

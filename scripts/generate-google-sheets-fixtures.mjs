@@ -1,13 +1,13 @@
 /**
- * Writes the FakeRest demo data (sales, tags, companies, contacts, notes,
- * deals, tasks) as an .xlsx file laid out like a Google Sheets CRM, one sheet
- * per tab, to test that edition with a realistic volume of records.
+ * Writes the FakeRest demo data (tags, companies, contacts, notes, deals,
+ * tasks) as an .xlsx file laid out like a Google Sheets CRM, one sheet per tab,
+ * to test that edition with a realistic volume of records.
  *
- *   node scripts/generate-google-sheets-fixtures.mjs [your-google-email] [attachments-folder-id]
- *   make generate-sheets-fixtures EMAIL=<your-google-email> ATTACHMENTS_FOLDER=<attachments-folder-id>
+ *   node scripts/generate-google-sheets-fixtures.mjs [attachments-folder-id]
+ *   make generate-sheets-fixtures ATTACHMENTS_FOLDER=<attachments-folder-id>
  *
- * The email goes on the administrator sales row, so that the app makes you the
- * administrator of the CRM.
+ * The team is the people the CRM is shared with in Google Drive, so the records
+ * have no account manager: the fake sales match no Google account.
  *
  * Then, in a CRM created by the app, File > Import > Upload the file and choose
  * "Replace spreadsheet". That replaces the configuration tab too: pass the id
@@ -57,11 +57,12 @@ const [
 
 // The generator mixes Date objects and ISO strings: make them all ISO strings
 const data = JSON.parse(JSON.stringify(generateData()));
-const [administrator] = data.sales;
-const [email, attachmentsFolderId] = process.argv.slice(2);
-if (email) administrator.email = email;
-// The fake ids would never match a Google account: the app links the rows on sign-in
-data.sales.forEach((sale) => (sale.user_id = null));
+const [attachmentsFolderId] = process.argv.slice(2);
+TAB_NAMES.forEach((tab) =>
+  data[tab].forEach((record) => {
+    if ("sales_id" in record) record.sales_id = null;
+  }),
+);
 
 /** [tab name, rows] in the layout of createSpreadsheet */
 const sheets = [
@@ -197,5 +198,4 @@ writeFileSync(OUTPUT_FILE, zip(files));
 // eslint-disable-next-line no-console
 console.log(
   `${OUTPUT_FILE}: ${sheets.map(([name, rows]) => `${name} ${rows.length - 1}`).join(", ")}`,
-  `\nAdministrator: ${administrator.email}`,
 );

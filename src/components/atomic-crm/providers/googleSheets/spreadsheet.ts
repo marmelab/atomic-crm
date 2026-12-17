@@ -1,7 +1,6 @@
 import type { Identifier, RaRecord } from "ra-core";
 
 import type { ConfigurationContextValue } from "../../root/ConfigurationContext";
-import type { GoogleProfile } from "./googleSession";
 import {
   CONFIGURATION_TAB,
   SCHEMA_VERSION,
@@ -14,7 +13,6 @@ import {
   parseConfigurationTab,
   parseTab,
   serializeConfigurationTab,
-  serializeRow,
   type SpreadsheetMeta,
 } from "./serialization";
 import type { RowUpdate, SheetsClient } from "./sheetsClient";
@@ -198,27 +196,14 @@ const toRowData = (rows: RowUpdate[]) =>
 /**
  * Creates a new CRM in the user's Drive: a folder holding the spreadsheet and
  * an Attachments folder (sharing the folder shares the whole CRM). The user
- * becomes the administrator of the CRM.
+ * owns it, which makes them the administrator of the CRM (see team.ts).
  */
 export const createSpreadsheet = async (
   client: SheetsClient,
   name: string,
-  user: GoogleProfile,
 ): Promise<{ spreadsheetId: string; folderId: string }> => {
   const folder = await client.createFolder(name);
   const attachments = await client.createFolder("Attachments", folder.id);
-  const salesHeaders = Object.keys(TABS.sales);
-  const administrator = {
-    id: 1,
-    first_name: user.given_name ?? user.name,
-    last_name: user.family_name ?? "",
-    email: user.email,
-    administrator: true,
-    user_id: user.sub,
-    avatar: user.picture ? { src: user.picture } : null,
-    disabled: false,
-    secondary_emails: [],
-  };
   const { spreadsheetId } = await client.createSpreadsheet({
     properties: { title: name },
     sheets: [
@@ -240,19 +225,7 @@ export const createSpreadsheet = async (
       },
       ...TAB_NAMES.map((tab) => ({
         properties: { title: tab },
-        data: [
-          {
-            rowData:
-              tab === "sales"
-                ? [
-                    headerRow(salesHeaders),
-                    ...toRowData([
-                      serializeRow("sales", salesHeaders, administrator),
-                    ]),
-                  ]
-                : [headerRow(Object.keys(TABS[tab]))],
-          },
-        ],
+        data: [{ rowData: [headerRow(Object.keys(TABS[tab]))] }],
       })),
     ],
   });

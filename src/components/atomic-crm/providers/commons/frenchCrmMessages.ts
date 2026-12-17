@@ -685,11 +685,6 @@ export const frenchCrmMessages = {
         no_access:
           "Impossible d'ouvrir ce CRM : il a été supprimé, ou vous n'y avez plus accès. Ouvrez-le à nouveau.",
       },
-      disabled: {
-        title: "Votre compte est désactivé",
-        message:
-          "Un administrateur de ce CRM a désactivé votre compte. Demandez-lui de le réactiver.",
-      },
       sign_out_with_unsaved_changes:
         "Certaines modifications ne sont pas encore enregistrées, et la déconnexion les supprime. Se déconnecter quand même ?",
       share: {
@@ -720,6 +715,8 @@ export const frenchCrmMessages = {
       errors: {
         read_only:
           "Vous pouvez seulement consulter ce CRM. Demandez à son propriétaire de vous partager la feuille de calcul en tant qu'éditeur.",
+        team_in_drive:
+          "L'équipe se gère dans Google Drive : partagez le dossier du CRM pour ajouter un membre, ou arrêtez de le partager pour en retirer un. Les noms et photos viennent des comptes Google.",
         attachment_too_large:
           "%{title} dépasse 5 Mo, la taille maximale d'une pièce jointe",
         attachments_folder_outside:

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createFakeSheetsClient } from "@/test/fakeSheetsClient";
+import { createFakeSheetsClient, FAKE_ME } from "@/test/fakeSheetsClient";
 import {
   createSheetsDataProvider,
   type SheetsDataProvider,
@@ -13,31 +13,25 @@ import {
   readSpreadsheet,
   type Snapshot,
 } from "./spreadsheet";
+import { readTeam } from "./team";
 import { createWriteQueue } from "./writeQueue";
-
-const user = {
-  sub: "google-ann",
-  email: "ann@acme.com",
-  name: "Ann Smith",
-  given_name: "Ann",
-  family_name: "Smith",
-};
 
 const setup = async ({ canEdit = true } = {}) => {
   const fake = createFakeSheetsClient();
   const { spreadsheetId, folderId } = await createSpreadsheet(
     fake.client,
     "Acme",
-    user,
   );
   let snapshot: Snapshot = await openSpreadsheet(fake.client, spreadsheetId, {
     canEdit: true,
   });
+  const readCrmTeam = () =>
+    readTeam(fake.client, spreadsheetId, FAKE_ME, canEdit);
   // eslint-disable-next-line prefer-const
   let sheets: SheetsDataProvider;
   const reload = async () => {
     snapshot = await readSpreadsheet(fake.client, spreadsheetId);
-    sheets.replaceData(snapshot);
+    sheets.replaceData(snapshot, await readCrmTeam());
   };
   const queue = createWriteQueue({
     client: fake.client,
@@ -53,9 +47,13 @@ const setup = async ({ canEdit = true } = {}) => {
   });
   sheets = createSheetsDataProvider({
     snapshot,
+    team: await readCrmTeam(),
     queue,
     client: fake.client,
-    getIdentity: async () => ({ id: 1, fullName: "Ann Smith" }),
+    getIdentity: async () => ({
+      id: FAKE_ME.permissionId,
+      fullName: FAKE_ME.displayName,
+    }),
     canEdit: () => canEdit,
     crmFolderId: folderId,
   });
@@ -378,6 +376,83 @@ describe("Google Sheets dataProvider", () => {
     });
     expect(tags).toEqual([]);
     expect(writeRequests()).toBe(0);
+  });
+
+  it("lists the people the spreadsheet is shared with as the sales", async () => {
+    const { fake, reload, dataProvider } = await setup();
+    const listSales = async () =>
+      (
+        await dataProvider.getList("sales", {
+          pagination: { page: 1, perPage: 10 },
+          sort: { field: "first_name", order: "ASC" },
+          filter: {},
+        })
+      ).data;
+    expect(await listSales()).toMatchObject([
+      { id: "me", first_name: "Jane", last_name: "Doe", administrator: true },
+    ]);
+
+    fake.setPermissions([
+      { id: "me", type: "user", role: "owner", displayName: "Jane Doe" },
+      { id: "bob", type: "user", role: "writer", displayName: "Bob Smith" },
+    ]);
+    await reload();
+
+    expect(await listSales()).toMatchObject([
+      { id: "bob", first_name: "Bob", administrator: false },
+      { id: "me", first_name: "Jane", administrator: true },
+    ]);
+  });
+
+  it("refuses changes to the team, which is shared in Google Drive", async () => {
+    const { dataProvider, writeRequests, queue } = await setup();
+    const { data: me } = await dataProvider.getOne("sales", { id: "me" });
+
+    await expect(
+      dataProvider.salesCreate({
+        email: "bob@acme.com",
+        first_name: "Bob",
+        last_name: "Smith",
+        administrator: false,
+        disabled: false,
+      }),
+    ).rejects.toThrow("The team is managed in Google Drive");
+    await expect(
+      dataProvider.update("sales", {
+        id: "me",
+        data: { first_name: "Janet" },
+        previousData: me,
+      }),
+    ).rejects.toThrow("The team is managed in Google Drive");
+    await queue.flush();
+
+    const { data: after } = await dataProvider.getOne("sales", { id: "me" });
+    expect(after.first_name).toBe("Jane");
+    expect(writeRequests()).toBe(0);
+  });
+
+  it("saves the account manager as their Drive permission id", async () => {
+    const { fake, queue, reload, dataProvider } = await setup();
+    const permissionId = "07465812343210987654";
+    fake.setPermissions([
+      { id: permissionId, type: "user", role: "writer", displayName: "Bob" },
+    ]);
+    await reload();
+
+    const { data: contact } = await dataProvider.create("contacts", {
+      data: { first_name: "Ann", sales_id: permissionId, tags: [] },
+    });
+    await queue.flush();
+    await reload();
+
+    expect(rowsOf(fake.read("contacts"))[0].sales_id).toBe(permissionId);
+    const { data: saved } = await dataProvider.getOne("contacts", {
+      id: contact.id,
+    });
+    const { data: sales } = await dataProvider.getMany("sales", {
+      ids: [saved.sales_id],
+    });
+    expect(sales.map((sale) => sale.first_name)).toEqual(["Bob"]);
   });
 
   it("keeps unsaved changes when the spreadsheet is read again", async () => {

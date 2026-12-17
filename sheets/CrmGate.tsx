@@ -176,7 +176,6 @@ export const CrmGate = ({
             const { spreadsheetId } = await createSpreadsheet(
               sheetsClient,
               name,
-              profile,
             );
             setSelection({ id: spreadsheetId });
           } catch (reason) {
@@ -188,18 +187,6 @@ export const CrmGate = ({
         onOpen={() => pick()}
         onOpenShared={invitedId ? () => pick(invitedId) : undefined}
         onRetry={retryId ? () => setSelection({ id: retryId }) : undefined}
-      />
-    );
-  }
-  if (crm.sale?.disabled) {
-    return (
-      <BlockedScreen
-        title={translate("crm.google_sheets.disabled.title")}
-        message={translate("crm.google_sheets.disabled.message")}
-        onSignOut={() => {
-          forgetLastSpreadsheetId(client.clientId, profile.sub);
-          session.signOut();
-        }}
       />
     );
   }

@@ -1,6 +1,8 @@
 import {
   GoogleApiError,
   type CellValue,
+  type DrivePermission,
+  type DriveUser,
   type Row,
   type RowUpdate,
   type SheetsClient,
@@ -13,10 +15,33 @@ import {
  * append inserts rows after the last block of
  * rows with a value in column A (as Sheets does for the range A:A), the Drive
  * version increases on every change, and every call is logged in `calls`.
+ * The signed-in user is `me`, the owner of the spreadsheet unless `permissions`
+ * says otherwise.
  */
+export const FAKE_ME: DriveUser = {
+  permissionId: "me",
+  emailAddress: "jane@example.com",
+  displayName: "Jane Doe",
+};
+
 export const createFakeSheetsClient = ({
   canEdit = true,
-}: { canEdit?: boolean } = {}) => {
+  me = FAKE_ME,
+  permissions: initialPermissions = [
+    {
+      id: me.permissionId,
+      type: "user",
+      role: "owner",
+      emailAddress: me.emailAddress,
+      displayName: me.displayName,
+    },
+  ],
+}: {
+  canEdit?: boolean;
+  me?: DriveUser;
+  permissions?: DrivePermission[];
+} = {}) => {
+  let permissions = initialPermissions;
   const tabs = new Map<string, { sheetId: number; rows: CellValue[][] }>();
   const files = new Map<
     string,
@@ -211,6 +236,14 @@ export const createFakeSheetsClient = ({
       });
       return { id, webViewLink: `https://drive.google.com/file/d/${id}/view` };
     },
+    listPermissions: async () => {
+      log("listPermissions");
+      return structuredClone(permissions);
+    },
+    getAbout: async () => {
+      log("getAbout");
+      return me;
+    },
   };
 
   return {
@@ -231,6 +264,10 @@ export const createFakeSheetsClient = ({
       tabs.delete(title);
       version++;
       lastModifiedByMe = false;
+    },
+    /** Simulates a change of the sharing of the spreadsheet */
+    setPermissions: (next: DrivePermission[]) => {
+      permissions = next;
     },
     /** The next calls fail with these errors, in order */
     failNext: (...errors: GoogleApiError[]) => failures.push(...errors),

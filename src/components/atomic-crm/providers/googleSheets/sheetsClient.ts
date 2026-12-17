@@ -8,6 +8,7 @@ import { i18nProvider } from "../commons/i18nProvider";
 
 const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets";
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
+const DRIVE_ABOUT = "https://www.googleapis.com/drive/v3/about";
 const DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
 
 // ponytail: the limit of multipart uploads. Switch uploadFile to
@@ -79,6 +80,31 @@ export interface SheetProperties {
   sheetId: number;
   title: string;
 }
+
+/** Who a file is shared with, and how */
+export interface DrivePermission {
+  /** For a user, the same on every file: their permissionId */
+  id: string;
+  type: "user" | "group" | "domain" | "anyone";
+  role:
+    "owner" | "organizer" | "fileOrganizer" | "writer" | "commenter" | "reader";
+  emailAddress?: string;
+  displayName?: string;
+  photoLink?: string;
+  /** The Google account was deleted */
+  deleted?: boolean;
+}
+
+/** The Google account of the signed-in user, as Drive sees it */
+export interface DriveUser {
+  permissionId: string;
+  emailAddress: string;
+  displayName: string;
+  photoLink?: string;
+}
+
+const PERMISSION_FIELDS =
+  "nextPageToken,permissions(id,type,role,emailAddress,displayName,photoLink,deleted)";
 
 export const createSheetsClient = (getToken: () => string | undefined) => {
   const request = async (url: string, init: RequestInit = {}) => {
@@ -220,6 +246,35 @@ export const createSheetsClient = (getToken: () => string | undefined) => {
         `${DRIVE_UPLOAD}?uploadType=multipart&fields=id,webViewLink`,
         { method: "POST", body: multipart(metadata, content) },
       ),
+
+    /** Every permission of the file, including the ones of its folders */
+    listPermissions: async (fileId: string): Promise<DrivePermission[]> => {
+      const permissions: DrivePermission[] = [];
+      let pageToken: string | undefined;
+      do {
+        const params = new URLSearchParams({
+          supportsAllDrives: "true",
+          // A shared drive returns at most 100 per page
+          pageSize: "100",
+          fields: PERMISSION_FIELDS,
+          ...(pageToken ? { pageToken } : {}),
+        });
+        const page = await json<{
+          permissions?: DrivePermission[];
+          nextPageToken?: string;
+        }>(`${DRIVE}/${fileId}/permissions?${params}`);
+        permissions.push(...(page.permissions ?? []));
+        pageToken = page.nextPageToken;
+      } while (pageToken);
+      return permissions;
+    },
+
+    getAbout: async (): Promise<DriveUser> =>
+      (
+        await json<{ user: DriveUser }>(
+          `${DRIVE_ABOUT}?fields=${encodeURIComponent("user(permissionId,emailAddress,displayName,photoLink)")}`,
+        )
+      ).user,
   };
 };
 

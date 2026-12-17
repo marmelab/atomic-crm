@@ -12,14 +12,6 @@ import {
   openSpreadsheet,
 } from "./spreadsheet";
 
-const user = {
-  sub: "google-ann",
-  email: "ann@acme.com",
-  name: "Ann Smith",
-  given_name: "Ann",
-  family_name: "Smith",
-};
-
 const addTabs = (fake: FakeSheetsClient, ...titles: string[]) =>
   fake.client.batchUpdate(
     "spreadsheet-1",
@@ -31,14 +23,10 @@ describe("spreadsheet", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
   });
 
-  it("creates a CRM with every tab, and its creator as administrator", async () => {
+  it("creates a CRM with every tab, and no sales tab", async () => {
     const fake = createFakeSheetsClient();
 
-    const { spreadsheetId } = await createSpreadsheet(
-      fake.client,
-      "Acme CRM",
-      user,
-    );
+    const { spreadsheetId } = await createSpreadsheet(fake.client, "Acme CRM");
     const snapshot = await openSpreadsheet(fake.client, spreadsheetId, {
       canEdit: true,
     });
@@ -46,15 +34,8 @@ describe("spreadsheet", () => {
     expect(snapshot.config.title).toBe("Acme CRM");
     expect(snapshot.meta.schemaVersion).toBe(1);
     expect(snapshot.meta.attachmentsFolderId).toMatch(/^folder-/);
-    expect(snapshot.data.sales).toEqual([
-      expect.objectContaining({
-        id: 1,
-        email: "ann@acme.com",
-        first_name: "Ann",
-        administrator: true,
-        user_id: "google-ann",
-      }),
-    ]);
+    // The team is the sharing of the spreadsheet (see team.ts)
+    expect(() => fake.read("sales")).toThrow();
     TAB_NAMES.forEach((tab) =>
       expect(snapshot.tabs[tab].headers).toEqual(Object.keys(TABS[tab])),
     );
@@ -107,7 +88,7 @@ describe("spreadsheet", () => {
 
   it("adds a column a user deleted, leaving the settings as they are", async () => {
     const fake = createFakeSheetsClient();
-    await createSpreadsheet(fake.client, "Acme CRM", user);
+    await createSpreadsheet(fake.client, "Acme CRM");
     const settings = [
       ...fake.read("configuration"),
       // A setting broken by hand reads as empty: rewriting it would lose it

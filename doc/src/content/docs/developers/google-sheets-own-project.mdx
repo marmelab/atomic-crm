@@ -67,6 +67,8 @@ Each CRM is a Google Drive folder holding the spreadsheet and an _Attachments_ f
 1. Share the CRM folder in Google Drive with your teammates as **Editors** (Viewers get a read-only CRM).
 2. Send them the invitation link. They sign in with their own Google account and pick the CRM once in the Google Picker, which grants the app access to it.
 
+The team (the _Users_ page and the account manager choices) is the people the CRM is shared with as Editors, with the names and photos of their Google accounts. The Drive owner of the CRM, or the Managers of a shared drive, are its administrators. To add or remove a teammate, change the sharing of the folder in Google Drive.
+
 With your own project, the link also carries the three Google values, and the app asks teammates to confirm them. Only accept such links from people you trust: the link decides which Google project you sign in with.
 
 Teammates see each other's changes within 30 seconds (a few minutes when idle). There is no conflict resolution: when two teammates save the same record at nearly the same time, the last save overwrites the whole row. More rarely, a teammate who deletes rows or sorts a tab in Google Sheets while your save is in progress can make it overwrite or delete another record, so use filter views rather than sorting the tabs.
@@ -74,7 +76,7 @@ Teammates see each other's changes within 30 seconds (a few minutes when idle). 
 ## Security Model
 
 - **Google Drive sharing is the only access control.** Any editor of the spreadsheet can change any data, through the app or in Google Sheets.
-- **Administrator and disabled flags only adapt the UI.** They live in the `sales` tab, so any editor can change them. To remove someone, revoke their access to the folder in Google Drive.
+- **The team comes from Google Drive sharing.** Administrators are the Drive owner (or shared drive Managers), so an editor can't make themselves one. The administrator role only adapts the UI: an editor can still change the settings in the `configuration` tab. To remove someone, revoke their access to the folder in Google Drive.
 - **The app only sees its own files.** The `drive.file` scope limits it to files it created or the user opened with it.
 - **The CRM needs an origin of its own** (scheme, host and port). Any page on the same origin can read the access token and change the Google project the CRM signs in with. Use a dedicated host like `crm.example.com`, never a shared one like `my-org.github.io`.
 - **The access token stays in the browser.** It lasts about an hour, lives in the tab's `sessionStorage` (shared with other CRM tabs signed in with the same account), and is only sent to Google.

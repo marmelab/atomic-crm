@@ -673,11 +673,6 @@ export const englishCrmMessages = {
         no_access:
           "This CRM can't be opened: it was deleted, or you no longer have access to it. Open it again.",
       },
-      disabled: {
-        title: "Your account is disabled",
-        message:
-          "An administrator of this CRM disabled your account. Ask them to enable it again.",
-      },
       sign_out_with_unsaved_changes:
         "Some changes are not saved yet, and signing out drops them. Sign out anyway?",
       share: {
@@ -706,6 +701,8 @@ export const englishCrmMessages = {
       errors: {
         read_only:
           "You can only view this CRM. Ask its owner to share the spreadsheet with you as an editor.",
+        team_in_drive:
+          "The team is managed in Google Drive: share the CRM folder to add a teammate, or stop sharing it to remove one. Names and photos come from Google accounts.",
         attachment_too_large:
           "%{title} is larger than 5 MB, the maximum for an attachment",
         attachments_folder_outside:

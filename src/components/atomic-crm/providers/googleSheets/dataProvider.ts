@@ -8,7 +8,7 @@ import {
 import fakeRestDataProvider from "ra-data-fakerest";
 
 import type { ConfigurationContextValue } from "../../root/ConfigurationContext";
-import type { AttachmentNote } from "../../types";
+import type { AttachmentNote, Sale } from "../../types";
 import { i18nProvider } from "../commons/i18nProvider";
 import { createInMemoryDataProvider } from "../commons/inMemory/createInMemoryDataProvider";
 import type { CrmDataProvider } from "../types";
@@ -43,6 +43,8 @@ type Data = Snapshot["data"];
 
 export interface SheetsDataProviderOptions {
   snapshot: Snapshot;
+  /** The sales, read from the sharing of the spreadsheet (see team.ts) */
+  team: Sale[];
   queue: WriteQueue;
   /** Stores the note attachments in the Drive folder of the CRM */
   client: SheetsClient;
@@ -61,6 +63,7 @@ export interface SheetsDataProviderOptions {
  */
 export const createSheetsDataProvider = ({
   snapshot,
+  team,
   queue,
   client,
   getIdentity,
@@ -69,10 +72,21 @@ export const createSheetsDataProvider = ({
 }: SheetsDataProviderOptions) => {
   let tabs = snapshot.tabs;
   let meta = snapshot.meta;
-  let store = fakeRestDataProvider(structuredClone(snapshot.data), false, 0);
+  let store = fakeRestDataProvider(
+    structuredClone({ ...snapshot.data, sales: team }),
+    false,
+    0,
+  );
   let maxIds = computeMaxIds(snapshot.data);
 
-  const assertCanEdit = () => {
+  const assertCanEdit = (resource: string) => {
+    // The team is the sharing of the spreadsheet: it changes in Google Drive
+    if (resource === "sales") {
+      throw new HttpError(
+        i18nProvider.translate("crm.google_sheets.errors.team_in_drive"),
+        403,
+      );
+    }
     if (!canEdit())
       throw new HttpError(
         i18nProvider.translate("crm.google_sheets.errors.read_only"),
@@ -224,7 +238,7 @@ export const createSheetsDataProvider = ({
     getManyReference: (resource, params) =>
       store.getManyReference(resource, params),
     create: async (resource, params) => {
-      assertCanEdit();
+      assertCanEdit(resource);
       const data = await prepare(resource, {
         ...params.data,
         id: params.data.id ?? nextId(resource),
@@ -235,7 +249,7 @@ export const createSheetsDataProvider = ({
       return result;
     },
     update: async (resource, params) => {
-      assertCanEdit();
+      assertCanEdit(resource);
       const data = await prepare(resource, params.data, params.id);
       // Read again: the spreadsheet may have been read again during the upload
       const [previous] = await getPrevious(resource, [params.id]);
@@ -245,7 +259,7 @@ export const createSheetsDataProvider = ({
       return result;
     },
     updateMany: async (resource, params) => {
-      assertCanEdit();
+      assertCanEdit(resource);
       const previous = await getPrevious(resource, params.ids);
       previous.forEach((record) =>
         checkRow(resource, { ...record, ...params.data }),
@@ -262,13 +276,13 @@ export const createSheetsDataProvider = ({
       return result;
     },
     delete: async (resource, params) => {
-      assertCanEdit();
+      assertCanEdit(resource);
       const result = await store.delete(resource, params);
       if (isTabName(resource)) queue.enqueue(resource, params.id, null);
       return result;
     },
     deleteMany: async (resource, params) => {
-      assertCanEdit();
+      assertCanEdit(resource);
       const result = await store.deleteMany(resource, params);
       if (isTabName(resource)) {
         params.ids.forEach((id) => queue.enqueue(resource, id, null));
@@ -299,12 +313,16 @@ export const createSheetsDataProvider = ({
      * Replaces the data with a fresh read of the spreadsheet, keeping the local
      * changes not saved yet on top of it.
      */
-    replaceData: (next: Snapshot) => {
+    replaceData: (next: Snapshot, nextTeam: Sale[]) => {
       tabs = next.tabs;
       meta = next.meta;
       const data = applyPending(structuredClone(next.data), queue);
       maxIds = computeMaxIds(data);
-      store = fakeRestDataProvider(data, false, 0);
+      store = fakeRestDataProvider(
+        { ...data, sales: structuredClone(nextTeam) },
+        false,
+        0,
+      );
     },
     getTabs: () => tabs,
   };

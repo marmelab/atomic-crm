@@ -2,10 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createDataProvider } from "../fakerest/dataProvider";
 import type { Db } from "../fakerest/dataGenerator/types";
-import {
-  createSheetsAuthProvider,
-  findOrCreateCurrentSale,
-} from "./authProvider";
+import { createSheetsAuthProvider } from "./authProvider";
 
 const profile = {
   sub: "google-bob",
@@ -32,44 +29,6 @@ const setup = (sales: object[]) =>
   });
 
 describe("Google Sheets authProvider", () => {
-  it("adds a Google user opening a shared CRM to the team, as a regular user", async () => {
-    const dataProvider = setup([admin]);
-
-    const sale = await findOrCreateCurrentSale(dataProvider, profile, true);
-
-    expect(sale).toMatchObject({
-      first_name: "Bob",
-      email: "Bob@Acme.com",
-      administrator: false,
-      user_id: "google-bob",
-    });
-  });
-
-  it("recognizes a team member added by email before their first sign-in", async () => {
-    const dataProvider = setup([
-      admin,
-      { id: 2, first_name: "Bob", email: "bob@acme.com", administrator: true },
-    ]);
-
-    const sale = await findOrCreateCurrentSale(dataProvider, profile, true);
-
-    expect(sale).toMatchObject({ id: 2, user_id: "google-bob" });
-    const { total } = await dataProvider.getList("sales", {
-      pagination: { page: 1, perPage: 10 },
-      sort: { field: "id", order: "ASC" },
-      filter: {},
-    });
-    expect(total).toBe(2);
-  });
-
-  it("doesn't add a user who can only view the CRM", async () => {
-    const dataProvider = setup([admin]);
-
-    expect(
-      await findOrCreateCurrentSale(dataProvider, profile, false),
-    ).toBeUndefined();
-  });
-
   it("only lets administrators manage the team and the settings", async () => {
     const dataProvider = setup([
       admin,
@@ -97,6 +56,26 @@ describe("Google Sheets authProvider", () => {
         resource: "configuration",
       }),
     ).toBe(true);
+  });
+
+  it("shows the team to administrators, but never lets them change it", async () => {
+    const authProvider = createSheetsAuthProvider({
+      dataProvider: setup([admin]),
+      profile,
+      saleId: 1,
+      canEdit: () => true,
+      signOut: vi.fn(),
+    });
+
+    // The team is the sharing of the spreadsheet, changed in Google Drive
+    expect(
+      await authProvider.canAccess!({ action: "list", resource: "sales" }),
+    ).toBe(true);
+    for (const action of ["create", "edit", "delete"]) {
+      expect(await authProvider.canAccess!({ action, resource: "sales" })).toBe(
+        false,
+      );
+    }
   });
 
   it("lets a viewer browse the CRM, but not change it", async () => {

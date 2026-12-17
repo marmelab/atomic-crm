@@ -3,7 +3,9 @@
  * names, then one row per record. Columns mirror the tables of
  * supabase/schemas/01_tables.sql. The fields computed by the database views
  * (nb_contacts, nb_deals, nb_tasks, company_name) are not stored: they are
- * recomputed after each load (see serialization.ts).
+ * recomputed after each load (see serialization.ts). There is no sales tab:
+ * the team is the people the spreadsheet is shared with (see team.ts), and the
+ * sales_id columns hold their Drive permission id.
  *
  * When adding a field to a resource, add its column here too.
  */
@@ -32,7 +34,7 @@ export const TABS = {
     city: "string",
     state_abbr: "string",
     country: "string",
-    sales_id: "number",
+    sales_id: "string",
     context_links: "array",
     description: "string",
     revenue: "string",
@@ -53,7 +55,7 @@ export const TABS = {
     status: "string",
     tags: "array",
     company_id: "number",
-    sales_id: "number",
+    sales_id: "string",
     linkedin_url: "string",
     email_jsonb: "array",
     phone_jsonb: "array",
@@ -63,7 +65,7 @@ export const TABS = {
     contact_id: "number",
     text: "string",
     date: "string",
-    sales_id: "number",
+    sales_id: "string",
     status: "string",
     attachments: "array",
   },
@@ -80,7 +82,7 @@ export const TABS = {
     updated_at: "string",
     archived_at: "string",
     expected_closing_date: "string",
-    sales_id: "number",
+    sales_id: "string",
     index: "number",
   },
   deal_notes: {
@@ -89,20 +91,8 @@ export const TABS = {
     type: "string",
     text: "string",
     date: "string",
-    sales_id: "number",
+    sales_id: "string",
     attachments: "array",
-  },
-  sales: {
-    id: "number",
-    first_name: "string",
-    last_name: "string",
-    email: "string",
-    administrator: "boolean",
-    /** The Google account id (sub) of the user, set on their first sign-in */
-    user_id: "string",
-    avatar: "json",
-    disabled: "boolean",
-    secondary_emails: "array",
   },
   tags: {
     id: "number",
@@ -116,7 +106,7 @@ export const TABS = {
     text: "string",
     due_date: "string",
     done_date: "string",
-    sales_id: "number",
+    sales_id: "string",
     created_at: "string",
   },
 } as const satisfies Record<string, Record<string, FieldType>>;
