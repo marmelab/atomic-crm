@@ -257,12 +257,14 @@ export const createSpreadsheet = async (
   // Like in the Supabase edition, only the administrator changes the settings:
   // the configuration tab is protected, only its creator (and the Drive owner)
   // can edit it
-  const [configuration] = sheets; // The first tab of the request
+  const { properties: configuration } = sheets.find(
+    ({ properties }) => properties.title === CONFIGURATION_TAB,
+  )!;
   await client.batchUpdate(spreadsheetId, [
     {
       addProtectedRange: {
         protectedRange: {
-          range: { sheetId: configuration.properties.sheetId },
+          range: { sheetId: configuration.sheetId },
           description: "Atomic CRM settings: only the administrator edits them",
           editors: { users: [me.emailAddress] },
         },
