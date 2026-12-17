@@ -75,8 +75,8 @@ Teammates see each other's changes within 30 seconds (a few minutes when idle). 
 
 ## Security Model
 
-- **Google Drive sharing is the only access control.** Any editor of the spreadsheet can change any data, through the app or in Google Sheets.
-- **The team comes from Google Drive sharing.** Administrators are the Drive owner (or shared drive Managers), so an editor can't make themselves one. The administrator role only adapts the UI: an editor can still change the settings in the `configuration` tab. To remove someone, revoke their access to the folder in Google Drive.
+- **Google Drive sharing is the main access control.** Any editor of the spreadsheet can change any data, through the app or in Google Sheets, except the settings.
+- **The team comes from Google Drive sharing.** Administrators are the Drive owner (or shared drive Managers), so an editor can't make themselves one. Only the creator of the CRM, its owner, can change the settings: the app protects the `configuration` tab when it creates the CRM. Don't remove that protection in Google Sheets, or any editor can change them. To remove someone, revoke their access to the folder in Google Drive.
 - **The app only sees its own files.** The `drive.file` scope limits it to files it created or the user opened with it.
 - **The CRM needs an origin of its own** (scheme, host and port). Any page on the same origin can read the access token and change the Google project the CRM signs in with. Use a dedicated host like `crm.example.com`, never a shared one like `my-org.github.io`.
 - **The access token stays in the browser.** It lasts about an hour, lives in the tab's `sessionStorage` (shared with other CRM tabs signed in with the same account), and is only sent to Google.

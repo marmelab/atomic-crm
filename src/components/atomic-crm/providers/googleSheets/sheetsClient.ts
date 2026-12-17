@@ -216,7 +216,10 @@ export const createSheetsClient = (getToken: () => string | undefined) => {
       post(`${SHEETS}/${spreadsheetId}:batchUpdate`, { requests }),
 
     createSpreadsheet: (body: object) =>
-      post<{ spreadsheetId: string }>(SHEETS, body),
+      post<{
+        spreadsheetId: string;
+        sheets: { properties: SheetProperties }[];
+      }>(SHEETS, body),
 
     // --- Drive ---
 

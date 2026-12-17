@@ -2,16 +2,16 @@
 
 Both items are deliberate limits of the first version, marked by `ponytail:` comments in the code. They come from the same design choice: the edition has no server, every browser reads and writes the spreadsheet directly, and Google only enforces Drive sharing (view or edit) on the whole file.
 
-## 1. The administrator role is not enforced
+## 1. The administrator role is only enforced on the settings
 
-The team is the sharing of the spreadsheet in Google Drive (`team.ts`): the Drive owner, or the Managers of a shared drive, are the administrators, the other editors are users. An editor can't make themselves an administrator, and revoking someone's access in Drive removes them. The app reads the role to hide the settings screen from non-admins (`canAccess` in `authProvider.ts`), but Google only enforces edit access to the whole file.
+The team is the sharing of the spreadsheet in Google Drive (`team.ts`): the Drive owner, or the Managers of a shared drive, are the administrators, the other editors are users. An editor can't make themselves an administrator, and revoking someone's access in Drive removes them. The app reads the role to hide the settings screen from non-admins (`canAccess` in `authProvider.ts`), and protects the `configuration` tab when it creates a CRM, so that only its creator, the owner, can edit the settings (`createSpreadsheet` in `spreadsheet.ts`). Otherwise Google only enforces edit access to the whole file: any editor can open the spreadsheet in Google Sheets and change any row. Edit access is full access to the data. The Supabase edition enforces the administrator role on the server, through row level security.
 
-Any editor can open the spreadsheet in Google Sheets and:
+The protection lists the creator, not the administrators:
 
-- edit the settings, including `attachments_folder_id`, which decides where teammates' attachments are uploaded;
-- change any row.
-
-Edit access is full access to the data. The Supabase edition enforces the administrator role on the server, through row level security.
+- After an ownership transfer, the new owner can edit the settings (an owner always can), and so can the former one, now a plain editor.
+- In a shared drive, the Managers are administrators, but only the creator is sure to be able to save the settings.
+  - To check: whether a Manager can edit a protected range they aren't listed in.
+- The owner can remove the protection in Google Sheets.
 
 Other limits of a team read from Drive sharing:
 
@@ -21,8 +21,6 @@ Other limits of a team read from Drive sharing:
 
 Leads to explore, from cheapest to most expensive:
 
-- **Protect the `configuration` tab** with a Sheets protected range limited to the owner.
-  - To check: that an editor not listed in a protection can't remove it or add themselves to it.
 - **Turn team management into Drive sharing,** so that the Users page adds and removes members through the Drive API.
 - **Let members edit their row of the `sales` tab,** overriding their Google name and photo, to edit their profile as in the Supabase edition.
 

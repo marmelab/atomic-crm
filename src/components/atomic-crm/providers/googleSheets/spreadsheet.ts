@@ -180,7 +180,11 @@ const upgradeSpreadsheet = async (
           ];
     }),
     // Only for a new layout: rewriting the settings would also replace the
-    // ones a user broke by hand, which read as empty
+    // ones a user broke by hand, which read as empty.
+    // ponytail: unreachable until SCHEMA_VERSION is bumped. The configuration
+    // tab is protected (see createSpreadsheet), so this write then fails for a
+    // teammate opening the CRM first: skip it for them (requestingUserCanEdit
+    // of its protected range), and let the administrator record the version.
     ...((snapshot.meta.schemaVersion ?? 0) < SCHEMA_VERSION
       ? [
           {
@@ -220,9 +224,12 @@ export const createSpreadsheet = async (
   client: SheetsClient,
   name: string,
 ): Promise<{ spreadsheetId: string; folderId: string }> => {
-  const folder = await client.createFolder(name);
+  const [folder, me] = await Promise.all([
+    client.createFolder(name),
+    client.getAbout(),
+  ]);
   const attachments = await client.createFolder("Attachments", folder.id);
-  const { spreadsheetId } = await client.createSpreadsheet({
+  const { spreadsheetId, sheets } = await client.createSpreadsheet({
     properties: { title: name },
     sheets: [
       {
@@ -247,6 +254,21 @@ export const createSpreadsheet = async (
       })),
     ],
   });
+  // Like in the Supabase edition, only the administrator changes the settings:
+  // the configuration tab is protected, only its creator (and the Drive owner)
+  // can edit it
+  const [configuration] = sheets; // The first tab of the request
+  await client.batchUpdate(spreadsheetId, [
+    {
+      addProtectedRange: {
+        protectedRange: {
+          range: { sheetId: configuration.properties.sheetId },
+          description: "Atomic CRM settings: only the administrator edits them",
+          editors: { users: [me.emailAddress] },
+        },
+      },
+    },
+  ]);
   const { parents = [] } = await client.getFile(spreadsheetId, "parents");
   await client.moveFile(spreadsheetId, folder.id, parents);
   return { spreadsheetId, folderId: folder.id };

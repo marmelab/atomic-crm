@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   createFakeSheetsClient,
+  FAKE_ME,
   type FakeSheetsClient,
 } from "@/test/fakeSheetsClient";
 import { TAB_NAMES, TABS } from "./schema";
@@ -36,6 +37,15 @@ describe("spreadsheet", () => {
       expect(snapshot.tabs[tab].headers).toEqual(Object.keys(TABS[tab])),
     );
     expect(fake.calls).toContain("moveFile");
+  });
+
+  it("lets only the creator of a CRM, its administrator, edit its settings", async () => {
+    const fake = createFakeSheetsClient();
+
+    await createSpreadsheet(fake.client, "Acme CRM");
+
+    expect(fake.editorsOf("configuration")).toEqual([FAKE_ME.emailAddress]);
+    TAB_NAMES.forEach((tab) => expect(fake.editorsOf(tab)).toBeUndefined());
   });
 
   it("refuses a spreadsheet that is not a CRM", async () => {

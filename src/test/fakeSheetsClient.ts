@@ -40,7 +40,10 @@ export const createFakeSheetsClient = ({
   permissions?: DrivePermission[];
 } = {}) => {
   let permissions = initialPermissions;
-  const tabs = new Map<string, { sheetId: number; rows: CellValue[][] }>();
+  const tabs = new Map<
+    string,
+    { sheetId: number; rows: CellValue[][]; editors?: string[] }
+  >();
   const files = new Map<
     string,
     { name: string; content?: Blob; parents?: string[] }
@@ -174,6 +177,13 @@ export const createFakeSheetsClient = ({
           );
           if (!tab) throw new GoogleApiError("No grid with id", 400);
           tab.rows.splice(startIndex, endIndex - startIndex);
+        } else if (request.addProtectedRange) {
+          const { range, editors } = request.addProtectedRange.protectedRange;
+          const tab = [...tabs.values()].find(
+            (candidate) => candidate.sheetId === range.sheetId,
+          );
+          if (!tab) throw new GoogleApiError("No grid with id", 400);
+          tab.editors = editors.users;
         }
       }
       changed();
@@ -194,7 +204,12 @@ export const createFakeSheetsClient = ({
         });
       });
       changed();
-      return { spreadsheetId: "spreadsheet-1" };
+      return {
+        spreadsheetId: "spreadsheet-1",
+        sheets: [...tabs].map(([title, { sheetId }]) => ({
+          properties: { title, sheetId },
+        })),
+      };
     },
     getFile: async (fileId) => {
       log("getFile");
@@ -249,6 +264,8 @@ export const createFakeSheetsClient = ({
     calls,
     /** The rows of a tab, as the Sheets API would return them */
     read: (title: string) => trimmed(getTab(title).rows),
+    /** Who can edit a protected tab, undefined for a tab any editor can edit */
+    editorsOf: (title: string) => getTab(title).editors,
     /** The content of an uploaded file */
     readFile: (fileId: string) => files.get(fileId)?.content,
     /** Simulates an edit by a teammate, or directly in the spreadsheet */
@@ -309,6 +326,12 @@ interface SheetRequest {
   addSheet?: { properties: { title: string } };
   deleteDimension?: {
     range: { sheetId: number; startIndex: number; endIndex: number };
+  };
+  addProtectedRange?: {
+    protectedRange: {
+      range: { sheetId: number };
+      editors: { users: string[] };
+    };
   };
 }
 

@@ -101,9 +101,10 @@ export const createSheetsDataProvider = ({
     }
   };
 
-  // The id of the Attachments folder is a cell any editor can change, e.g. to
-  // collect the files of teammates in a folder of their own: the folder must
-  // be in the CRM folder.
+  // The id of the Attachments folder is a cell of the configuration tab, which
+  // its creator protects, but can unprotect: then any editor could change it,
+  // e.g. to collect the files of teammates in a folder of their own. The
+  // folder must be in the CRM folder.
   // ponytail: a folder the app can't read passes, as the drive.file scope may
   // hide the CRM's own folder from teammates. Refuse it too if they can read it.
   const getAttachmentsFolderId = async () => {

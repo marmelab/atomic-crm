@@ -13,7 +13,7 @@
  * "Replace spreadsheet". That replaces the configuration tab too: pass the id
  * of the CRM's Attachments folder (the end of its Drive URL) to keep it. Reload
  * the app afterwards. Without that id, the attachments land at the root of your
- * Drive.
+ * Drive. The new configuration tab isn't protected: any teammate can edit it.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
