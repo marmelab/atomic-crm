@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/tooltip";
 
 import { SimpleList } from "../simple-list/SimpleList";
+import { isIdentifier } from "../misc/isIdentifier";
 import { Avatar } from "../contacts/Avatar";
 import type { Contact } from "../types";
 
@@ -29,7 +30,7 @@ export const HotContacts = () => {
       sort: { field: "last_seen", order: "DESC" },
       filter: { status: "hot", sales_id: identity?.id },
     },
-    { enabled: identity?.id != null },
+    { enabled: isIdentifier(identity?.id) },
   );
 
   return (

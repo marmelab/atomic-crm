@@ -41,8 +41,9 @@ const renderAs = (saleId: string | number) => {
 };
 
 describe("HotContacts", () => {
-  // Supabase sale ids are numbers, Google Sheets ones are Drive permission ids
-  it.each([1, "06512338104926271537"])(
+  // Supabase sale ids are numbers, the FakeRest demo user's is 0, and Google
+  // Sheets ones are Drive permission ids
+  it.each([1, 0, "06512338104926271537"])(
     "lists the hot contacts of the user whose sale id is %o",
     async (saleId) => {
       const screen = await renderAs(saleId);

@@ -9,6 +9,7 @@ import { ReferenceInput } from "@/components/admin/reference-input";
 import { ToggleFilterButton } from "@/components/admin/toggle-filter-button";
 import { useIsMobile } from "@/hooks/use-mobile";
 
+import { isIdentifier } from "../misc/isIdentifier";
 import type { Sale } from "../types";
 
 const MAX_DISPLAYED_SALES = 10;
@@ -59,7 +60,7 @@ export const AccountManagerFilter = ({
       sort: { field: "last_name", order: "ASC" },
       filter: { "disabled@neq": true, "id@neq": identity?.id },
     },
-    { enabled: canAccess === true && identity?.id != null },
+    { enabled: canAccess === true && isIdentifier(identity?.id) },
   );
 
   if (!canAccess || !sales?.length) return null;
