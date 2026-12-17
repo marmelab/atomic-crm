@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { DataProvider } from "ra-core";
 
 import { createFakeSheetsClient, FAKE_ME } from "@/test/fakeSheetsClient";
 import {
@@ -16,7 +17,18 @@ import {
 import { readTeam } from "./team";
 import { createWriteQueue } from "./writeQueue";
 
-const setup = async ({ me = FAKE_ME } = {}) => {
+const INVITATION_LINK = "https://crm.example.com/?sheet=spreadsheet-1";
+
+const BOB = {
+  email: "bob@acme.com",
+  first_name: "Bob",
+  last_name: "Smith",
+  administrator: false,
+  disabled: false,
+};
+
+/** movedSpreadsheet: the owner moved the spreadsheet out of the CRM folder */
+const setup = async ({ me = FAKE_ME, movedSpreadsheet = false } = {}) => {
   const fake = createFakeSheetsClient({ me });
   const { spreadsheetId, folderId } = await createSpreadsheet(
     fake.client,
@@ -52,7 +64,8 @@ const setup = async ({ me = FAKE_ME } = {}) => {
       id: me.permissionId,
       fullName: me.displayName,
     }),
-    crmFolderId: folderId,
+    crmFolderId: movedSpreadsheet ? "work-folder" : folderId,
+    invitationLink: INVITATION_LINK,
   });
   // Opening saved the user to the sales tab
   await queue.flush();
@@ -63,12 +76,22 @@ const setup = async ({ me = FAKE_ME } = {}) => {
     fake.countCalls("batchUpdate");
   return {
     fake,
+    folderId,
     queue,
     reload,
     dataProvider: sheets.dataProvider,
     writeRequests,
   };
 };
+
+const listSales = async (dataProvider: DataProvider) =>
+  (
+    await dataProvider.getList("sales", {
+      pagination: { page: 1, perPage: 10 },
+      sort: { field: "first_name", order: "ASC" },
+      filter: {},
+    })
+  ).data;
 
 /** The rows of a tab as objects, keyed by header */
 const rowsOf = (rows: (string | number | boolean)[][]) => {
@@ -364,15 +387,7 @@ describe("Google Sheets dataProvider", () => {
 
   it("lists the people the spreadsheet is shared with as the sales", async () => {
     const { fake, reload, dataProvider } = await setup();
-    const listSales = async () =>
-      (
-        await dataProvider.getList("sales", {
-          pagination: { page: 1, perPage: 10 },
-          sort: { field: "first_name", order: "ASC" },
-          filter: {},
-        })
-      ).data;
-    expect(await listSales()).toMatchObject([
+    expect(await listSales(dataProvider)).toMatchObject([
       { id: "me", first_name: "Jane", last_name: "Doe", administrator: true },
     ]);
 
@@ -382,25 +397,93 @@ describe("Google Sheets dataProvider", () => {
     ]);
     await reload();
 
-    expect(await listSales()).toMatchObject([
+    expect(await listSales(dataProvider)).toMatchObject([
       { id: "bob", first_name: "Bob", administrator: false },
       { id: "me", first_name: "Jane", administrator: true },
     ]);
   });
 
-  it("refuses changes to the team, which is shared in Google Drive", async () => {
+  it("adds a teammate by sharing the CRM folder with them, with the invitation link", async () => {
+    const { fake, folderId, queue, reload, dataProvider } = await setup();
+
+    const bob = await dataProvider.salesCreate(BOB);
+    await queue.flush();
+
+    expect(fake.invitations).toEqual([
+      {
+        fileId: folderId,
+        emailAddress: "bob@acme.com",
+        emailMessage: expect.stringContaining(INVITATION_LINK),
+      },
+    ]);
+    expect(rowsOf(fake.read("sales"))).toContainEqual(
+      expect.objectContaining({
+        id: bob.id,
+        first_name: "Bob",
+        last_name: "Smith",
+        email: "bob@acme.com",
+      }),
+    );
+    await reload();
+    expect(await listSales(dataProvider)).toMatchObject([
+      { id: bob.id, first_name: "Bob", administrator: false, disabled: false },
+      { id: "me", first_name: "Jane", administrator: true },
+    ]);
+  });
+
+  it("brings back a former teammate added again, with their id", async () => {
+    const { fake, reload, dataProvider } = await setup();
+    const owner = FAKE_ME.permissionId;
+    fake.setPermissions([
+      { id: owner, type: "user", role: "owner", displayName: "Jane Doe" },
+      {
+        id: "bob",
+        type: "user",
+        role: "writer",
+        displayName: "Bob Smith",
+        emailAddress: "bob@acme.com",
+      },
+    ]);
+    await reload();
+    fake.setPermissions([
+      { id: owner, type: "user", role: "owner", displayName: "Jane Doe" },
+    ]);
+    await reload();
+
+    const bob = await dataProvider.salesCreate(BOB);
+
+    expect(bob.id).toBe("bob");
+    expect(await listSales(dataProvider)).toMatchObject([
+      { id: "bob", first_name: "Bob", disabled: false },
+      { id: owner, first_name: "Jane" },
+    ]);
+  });
+
+  it("never makes a new teammate an administrator or disabled, which Google Drive decides", async () => {
+    const { fake, dataProvider } = await setup();
+
+    await expect(
+      dataProvider.salesCreate({ ...BOB, administrator: true }),
+    ).rejects.toThrow("The administrator is the owner of the CRM");
+    await expect(
+      dataProvider.salesCreate({ ...BOB, disabled: true }),
+    ).rejects.toThrow("The administrator is the owner of the CRM");
+    expect(fake.invitations).toEqual([]);
+  });
+
+  it("refuses to share the folder holding the spreadsheet when it isn't the CRM folder", async () => {
+    const { fake, dataProvider } = await setup({ movedSpreadsheet: true });
+
+    await expect(dataProvider.salesCreate(BOB)).rejects.toThrow(
+      "Teammates can't be added",
+    );
+    expect(fake.invitations).toEqual([]);
+  });
+
+  it("refuses to change or remove a teammate, which happens in Google Drive", async () => {
     const { dataProvider, writeRequests, queue } = await setup();
     const { data: me } = await dataProvider.getOne("sales", { id: "me" });
 
-    await expect(
-      dataProvider.salesCreate({
-        email: "bob@acme.com",
-        first_name: "Bob",
-        last_name: "Smith",
-        administrator: false,
-        disabled: false,
-      }),
-    ).rejects.toThrow("The team is managed in Google Drive");
     await expect(
       dataProvider.update("sales", {
         id: "me",

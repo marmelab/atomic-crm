@@ -302,7 +302,7 @@ export const frenchCrmMessages = {
         error:
           "Une erreur s'est produite lors de la création de l'utilisateur.",
         success:
-          "Utilisateur créé. Ils recevront prochainement un email pour définir leur mot de passe.",
+          "Utilisateur créé. Ils recevront prochainement un email d'invitation.",
         title: "Créer un nouvel utilisateur",
       },
       edit: {
@@ -694,15 +694,8 @@ export const frenchCrmMessages = {
       sign_out_with_unsaved_changes:
         "Certaines modifications ne sont pas encore enregistrées, et la déconnexion les supprime. Se déconnecter quand même ?",
       share: {
-        title: "Partager avec mon équipe",
-        description:
-          "Vos coéquipiers se connectent avec leur compte Google. C'est Google Drive qui décide qui peut ouvrir ce CRM.",
-        share_folder:
-          "Dans Google Drive, partagez le dossier du CRM avec l'adresse e-mail de chaque coéquipier, en tant qu'éditeur. Un partage avec un groupe ou un lien ne donne pas accès au CRM.",
-        open_folder: "Ouvrir le dossier",
-        send_link:
-          "Envoyez-leur ce lien d'invitation. Ils se connectent, puis confirment le CRM à ouvrir.",
-        invitation_link: "Lien d'invitation",
+        invitation_email:
+          "Ouvrez le CRM avec ce lien, en vous connectant avec ce compte Google : %{link}",
       },
       sync: {
         session_expiring: "Votre session Google expire dans quelques minutes.",
@@ -718,7 +711,11 @@ export const frenchCrmMessages = {
       },
       errors: {
         team_in_drive:
-          "L'équipe se gère dans Google Drive : partagez le dossier du CRM pour ajouter un membre, ou arrêtez de le partager pour en retirer un. Les noms et photos viennent des comptes Google.",
+          "L'équipe se gère dans Google Drive : arrêtez d'y partager le dossier du CRM pour retirer un membre. Les noms et photos viennent des comptes Google.",
+        team_role_in_drive:
+          "L'administrateur est le propriétaire du CRM dans Google Drive, et un membre est désactivé en arrêtant de partager le dossier du CRM avec lui : ajoutez l'utilisateur sans Admin ni Désactivé.",
+        crm_folder_moved:
+          "Impossible d'ajouter un membre : la feuille de calcul n'est plus dans le dossier du CRM, à côté de son dossier Attachments (attachments_folder_id dans l'onglet configuration). Remettez-la à sa place dans Google Drive.",
         attachment_too_large:
           "%{title} dépasse 5 Mo, la taille maximale d'une pièce jointe",
         attachments_folder_outside:

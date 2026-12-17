@@ -43,6 +43,9 @@ describe("Google Sheets authProvider", () => {
       });
 
     const user = authProviderFor(2);
+    expect(await user.canAccess!({ action: "create", resource: "sales" })).toBe(
+      false,
+    );
     expect(await user.canAccess!({ action: "edit", resource: "sales" })).toBe(
       false,
     );
@@ -57,7 +60,7 @@ describe("Google Sheets authProvider", () => {
     ).toBe(true);
   });
 
-  it("shows the team to administrators, but never lets them change it", async () => {
+  it("lets administrators add teammates, but not change or remove them", async () => {
     const authProvider = createSheetsAuthProvider({
       dataProvider: setup([admin]),
       profile,
@@ -65,11 +68,14 @@ describe("Google Sheets authProvider", () => {
       signOut: vi.fn(),
     });
 
-    // The team is the sharing of the spreadsheet, changed in Google Drive
-    expect(
-      await authProvider.canAccess!({ action: "list", resource: "sales" }),
-    ).toBe(true);
-    for (const action of ["create", "edit", "delete"]) {
+    // The team is the sharing of the CRM folder: adding a teammate shares it,
+    // the rest happens in Google Drive
+    for (const action of ["list", "create"]) {
+      expect(await authProvider.canAccess!({ action, resource: "sales" })).toBe(
+        true,
+      );
+    }
+    for (const action of ["edit", "delete"]) {
       expect(await authProvider.canAccess!({ action, resource: "sales" })).toBe(
         false,
       );

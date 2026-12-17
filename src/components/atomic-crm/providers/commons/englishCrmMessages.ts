@@ -296,8 +296,7 @@ export const englishCrmMessages = {
       },
       create: {
         error: "An error occurred while creating the user.",
-        success:
-          "User created. They will soon receive an email to set their password.",
+        success: "User created. They will soon receive an invitation email.",
         title: "Create a new user",
       },
       edit: {
@@ -682,15 +681,8 @@ export const englishCrmMessages = {
       sign_out_with_unsaved_changes:
         "Some changes are not saved yet, and signing out drops them. Sign out anyway?",
       share: {
-        title: "Share with my team",
-        description:
-          "Your teammates sign in with their Google account. Google Drive decides who can open this CRM.",
-        share_folder:
-          "In Google Drive, share the CRM folder with each teammate's email address, as an Editor. Sharing with a group or a link doesn't give access to the CRM.",
-        open_folder: "Open the folder",
-        send_link:
-          "Send them this invitation link. They sign in, then confirm the CRM to open.",
-        invitation_link: "Invitation link",
+        invitation_email:
+          "Open the CRM with this link, and sign in with this Google account: %{link}",
       },
       sync: {
         session_expiring: "Your Google session expires in a few minutes.",
@@ -704,7 +696,11 @@ export const englishCrmMessages = {
       },
       errors: {
         team_in_drive:
-          "The team is managed in Google Drive: share the CRM folder to add a teammate, or stop sharing it to remove one. Names and photos come from Google accounts.",
+          "The team is managed in Google Drive: stop sharing the CRM folder there to remove a teammate. Names and photos come from Google accounts.",
+        team_role_in_drive:
+          "The administrator is the owner of the CRM in Google Drive, and a teammate is disabled by no longer sharing the CRM folder with them: add the user without Admin or Disabled.",
+        crm_folder_moved:
+          "Teammates can't be added: the spreadsheet is no longer in the CRM folder, next to its Attachments folder (attachments_folder_id in the configuration tab). Move it back in Google Drive.",
         attachment_too_large:
           "%{title} is larger than 5 MB, the maximum for an attachment",
         attachments_folder_outside:

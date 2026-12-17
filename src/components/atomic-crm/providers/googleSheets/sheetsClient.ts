@@ -103,8 +103,8 @@ export interface DriveUser {
   photoLink?: string;
 }
 
-const PERMISSION_FIELDS =
-  "nextPageToken,permissions(id,type,role,emailAddress,displayName,photoLink,deleted)";
+const PERMISSION_PROPERTIES =
+  "id,type,role,emailAddress,displayName,photoLink,deleted";
 
 export const createSheetsClient = (getToken: () => string | undefined) => {
   const request = async (url: string, init: RequestInit = {}) => {
@@ -259,7 +259,7 @@ export const createSheetsClient = (getToken: () => string | undefined) => {
           supportsAllDrives: "true",
           // A shared drive returns at most 100 per page
           pageSize: "100",
-          fields: PERMISSION_FIELDS,
+          fields: `nextPageToken,permissions(${PERMISSION_PROPERTIES})`,
           ...(pageToken ? { pageToken } : {}),
         });
         const page = await json<{
@@ -270,6 +270,25 @@ export const createSheetsClient = (getToken: () => string | undefined) => {
         pageToken = page.nextPageToken;
       } while (pageToken);
       return permissions;
+    },
+
+    /** Shares a file with a user as an editor: Google emails them the message */
+    createPermission: (
+      fileId: string,
+      emailAddress: string,
+      emailMessage: string,
+    ): Promise<DrivePermission> => {
+      const params = new URLSearchParams({
+        supportsAllDrives: "true",
+        sendNotificationEmail: "true",
+        emailMessage,
+        fields: PERMISSION_PROPERTIES,
+      });
+      return post(`${DRIVE}/${fileId}/permissions?${params}`, {
+        type: "user",
+        role: "writer",
+        emailAddress,
+      });
     },
 
     getAbout: async (): Promise<DriveUser> =>

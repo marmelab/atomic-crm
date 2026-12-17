@@ -28,9 +28,6 @@ import { createWriteQueue, type WriteQueue } from "./writeQueue";
 export interface OpenedCrm {
   spreadsheetId: string;
   name: string;
-  /** The Drive link of the spreadsheet, and of the folder holding the CRM */
-  spreadsheetLink?: string;
-  folderLink?: string;
   dataProvider: CrmDataProvider;
   authProvider: AuthProvider;
   queue: WriteQueue;
@@ -50,12 +47,15 @@ export const openCrm = async ({
   session,
   profile,
   spreadsheetId,
+  invitationLink,
   signOut,
   confirmSignOut,
 }: {
   session: GoogleSession;
   profile: GoogleProfile;
   spreadsheetId: string;
+  /** The link that opens this CRM, sent to new teammates */
+  invitationLink: string;
   signOut: () => void;
   /** Asked when signing out while some changes can't be saved, which drops them */
   confirmSignOut: () => boolean;
@@ -64,7 +64,7 @@ export const openCrm = async ({
   const [file, me] = await Promise.all([
     client.getFile(
       spreadsheetId,
-      "id,name,mimeType,version,capabilities(canEdit),webViewLink,parents",
+      "id,name,mimeType,version,capabilities(canEdit),parents",
     ),
     client.getAbout(),
   ]);
@@ -119,6 +119,7 @@ export const openCrm = async ({
     client,
     getIdentity: () => authProvider.getIdentity!(),
     crmFolderId: file.parents?.[0],
+    invitationLink,
   });
 
   sync = createSyncEngine({
@@ -148,14 +149,9 @@ export const openCrm = async ({
     },
   });
 
-  const folderId = file.parents?.[0];
   return {
     spreadsheetId,
     name: file.name ?? "Atomic CRM",
-    spreadsheetLink: file.webViewLink,
-    folderLink: folderId
-      ? `https://drive.google.com/drive/folders/${folderId}`
-      : undefined,
     dataProvider: sheets.dataProvider,
     authProvider,
     queue,

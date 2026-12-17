@@ -1,6 +1,7 @@
 import { useTranslate, type TranslateFunction } from "ra-core";
 import { useEffect, useMemo, useState } from "react";
 import {
+  buildInvitationLink,
   clearInvitedSpreadsheetId,
   getInvitedSpreadsheetId,
   type GoogleClientConfig,
@@ -84,6 +85,7 @@ export const CrmGate = ({
       session,
       profile,
       spreadsheetId: selection.id,
+      invitationLink: buildInvitationLink(selection.id, client),
       // An explicit sign-out lets the user choose their CRM at the next sign-in
       signOut: () => {
         forgetLastSpreadsheetId(client.clientId, profile.sub);
@@ -197,7 +199,6 @@ export const CrmGate = ({
       key={crm.spreadsheetId}
       crm={crm}
       session={session}
-      client={client}
       profile={profile}
     />
   );

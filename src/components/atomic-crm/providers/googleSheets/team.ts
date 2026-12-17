@@ -14,8 +14,9 @@ const EDITOR_ROLES: DrivePermission["role"][] = [
 ];
 const ADMINISTRATOR_ROLES: DrivePermission["role"][] = ["owner", "organizer"];
 
-const toSale = (permission: DrivePermission): Sale => {
-  const name = permission.displayName ?? permission.emailAddress ?? "";
+/** Without a Google account behind the address, Drive gives no name (see mergeTeam) */
+export const toSale = (permission: DrivePermission): Sale => {
+  const name = permission.displayName ?? "";
   const space = name.indexOf(" ");
   return {
     id: permission.id,
@@ -25,7 +26,10 @@ const toSale = (permission: DrivePermission): Sale => {
     last_name: space === -1 ? "" : name.slice(space + 1),
     // A stored avatar, so without the rawFile of an upload
     avatar: permission.photoLink
-      ? ({ src: permission.photoLink, title: name } as RAFile)
+      ? ({
+          src: permission.photoLink,
+          title: name || permission.emailAddress,
+        } as RAFile)
       : undefined,
     administrator: ADMINISTRATOR_ROLES.includes(permission.role),
     disabled: permission.deleted ?? false,
@@ -86,6 +90,19 @@ export const mergeTeam = (
   saved: Sale[],
   { members, complete }: TeamRead,
 ): Sale[] => {
+  // A member Drive doesn't name keeps the name saved in the tab, the one typed
+  // when adding them, else shows their email
+  const named = members.map((member) => {
+    if (member.first_name) return member;
+    const previous = saved.find((sale) => sale.id === member.id);
+    return previous?.first_name
+      ? {
+          ...member,
+          first_name: previous.first_name,
+          last_name: previous.last_name,
+        }
+      : { ...member, first_name: member.email };
+  });
   const memberIds = new Set(members.map((member) => member.id));
   const formerMembers = saved
     .filter((sale) => !memberIds.has(sale.id))
@@ -97,5 +114,5 @@ export const mergeTeam = (
       disabled: complete,
       secondary_emails: [],
     }));
-  return [...members, ...formerMembers];
+  return [...named, ...formerMembers];
 };

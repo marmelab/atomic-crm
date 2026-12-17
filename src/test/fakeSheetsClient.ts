@@ -40,6 +40,14 @@ export const createFakeSheetsClient = ({
   permissions?: DrivePermission[];
 } = {}) => {
   let permissions = initialPermissions;
+  // Drive gives a user the same permission id on every file, and again after
+  // they lost their access
+  const permissionIds = new Map<string, string>();
+  const rememberIds = (list: DrivePermission[]) =>
+    list.forEach(({ id, emailAddress }) => {
+      if (emailAddress) permissionIds.set(emailAddress, id);
+    });
+  rememberIds(initialPermissions);
   const tabs = new Map<
     string,
     { sheetId: number; rows: CellValue[][]; editors?: string[] }
@@ -49,6 +57,11 @@ export const createFakeSheetsClient = ({
     { name: string; content?: Blob; parents?: string[] }
   >();
   const calls: string[] = [];
+  const invitations: {
+    fileId: string;
+    emailAddress: string;
+    emailMessage: string;
+  }[] = [];
   const failures: GoogleApiError[] = [];
   const lostResponses: string[] = [];
   let nextId = 1;
@@ -253,6 +266,24 @@ export const createFakeSheetsClient = ({
       log("listPermissions");
       return structuredClone(permissions);
     },
+    createPermission: async (fileId, emailAddress, emailMessage) => {
+      log("createPermission");
+      invitations.push({ fileId, emailAddress, emailMessage });
+      let permission = permissions.find(
+        (candidate) => candidate.emailAddress === emailAddress,
+      );
+      if (!permission) {
+        permission = {
+          id: permissionIds.get(emailAddress) ?? `permission-${nextId++}`,
+          type: "user",
+          role: "writer",
+          emailAddress,
+        };
+        permissions = [...permissions, permission];
+        rememberIds([permission]);
+      }
+      return structuredClone(permission);
+    },
     getAbout: async () => {
       log("getAbout");
       return me;
@@ -280,9 +311,12 @@ export const createFakeSheetsClient = ({
       version++;
       lastModifiedByMe = false;
     },
+    /** The files shared from the app, with the email Google sent */
+    invitations,
     /** Simulates a change of the sharing of the spreadsheet */
     setPermissions: (next: DrivePermission[]) => {
       permissions = next;
+      rememberIds(next);
     },
     /** The next calls fail with these errors, in order */
     failNext: (...errors: GoogleApiError[]) => failures.push(...errors),

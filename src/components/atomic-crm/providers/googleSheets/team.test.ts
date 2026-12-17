@@ -157,6 +157,30 @@ describe("mergeTeam", () => {
     expect(ann).toMatchObject({ first_name: "Ann", last_name: "Marie Smith" });
   });
 
+  it("names a member without a Google name as saved in the tab, else by their email", async () => {
+    const [, bob, cid] = await mergeWith(
+      [savedAnn, savedBob],
+      [
+        owner,
+        {
+          id: "bob",
+          type: "user",
+          role: "writer",
+          emailAddress: "bob@acme.com",
+        },
+        {
+          id: "cid",
+          type: "user",
+          role: "writer",
+          emailAddress: "cid@acme.com",
+        },
+      ],
+    );
+
+    expect(bob).toMatchObject({ first_name: "Bob", last_name: "Jones" });
+    expect(cid).toMatchObject({ first_name: "cid@acme.com", last_name: "" });
+  });
+
   it("keeps the saved teammates enabled when Drive refused the sharing list", async () => {
     const sales = await mergeWith([savedAnn, savedBob], [], false);
 

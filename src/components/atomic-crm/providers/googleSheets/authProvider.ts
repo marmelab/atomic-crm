@@ -6,18 +6,23 @@ import type { CrmDataProvider } from "../types";
 import type { GoogleProfile } from "./googleSession";
 
 const READ_ACTIONS = ["list", "show", "export"];
-// The team is the sharing of the spreadsheet in Google Drive, and the profiles
-// are the Google accounts: neither changes in the CRM.
+// The team is the sharing of the CRM folder in Google Drive: the CRM only adds
+// teammates, by sharing it (see salesCreate), and they are removed in Drive.
+// The profiles are the Google accounts, which never change in the CRM.
 // ponytail: unlike in the Supabase edition, members can't edit their profile.
 // Let them edit their row of the sales tab if it matters (see the tech debt doc).
-const READ_ONLY_RESOURCES = ["sales", "profile"];
+const ALLOWED_ACTIONS: Record<string, string[]> = {
+  sales: [...READ_ACTIONS, "create"],
+  profile: READ_ACTIONS,
+};
 
 /**
  * Auth provider of the Google Sheets edition. Signing in happens before the CRM
  * renders (see SheetsGate), so checkAuth always passes. Drive sharing is the only
  * access control: the team is the editors of the spreadsheet (a user who can
  * only view it can't open the CRM), and its owner is the administrator (see
- * team.ts). The team changes in Google Drive, never in the CRM.
+ * team.ts). The administrator adds teammates from the CRM, and removes them in
+ * Google Drive.
  */
 export const createSheetsAuthProvider = ({
   dataProvider,
@@ -58,12 +63,7 @@ export const createSheetsAuthProvider = ({
       };
     },
     canAccess: async ({ action, resource, record }) => {
-      if (
-        READ_ONLY_RESOURCES.includes(resource) &&
-        !READ_ACTIONS.includes(action)
-      ) {
-        return false;
-      }
+      if (ALLOWED_ACTIONS[resource]?.includes(action) === false) return false;
       const sale = await getSale();
       return canAccess(sale.administrator ? "admin" : "user", {
         action,

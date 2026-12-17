@@ -8,7 +8,7 @@ import {
 import fakeRestDataProvider from "ra-data-fakerest";
 
 import type { ConfigurationContextValue } from "../../root/ConfigurationContext";
-import type { AttachmentNote, Sale } from "../../types";
+import type { AttachmentNote, Sale, SalesFormData } from "../../types";
 import { i18nProvider } from "../commons/i18nProvider";
 import { createInMemoryDataProvider } from "../commons/inMemory/createInMemoryDataProvider";
 import type { CrmDataProvider } from "../types";
@@ -25,7 +25,7 @@ import {
   type SheetsClient,
 } from "./sheetsClient";
 import type { Snapshot } from "./spreadsheet";
-import { mergeTeam, type TeamRead } from "./team";
+import { mergeTeam, toSale, type TeamRead } from "./team";
 import type { WriteQueue } from "./writeQueue";
 
 // IDs are numbers so that the app behaves as with the Supabase backend.
@@ -54,6 +54,8 @@ export interface SheetsDataProviderOptions {
   getIdentity: () => Promise<UserIdentity | undefined>;
   /** The Drive folder holding the spreadsheet, undefined when unknown */
   crmFolderId?: string;
+  /** The link that opens the CRM, sent to new teammates */
+  invitationLink: string;
 }
 
 /**
@@ -70,6 +72,7 @@ export const createSheetsDataProvider = ({
   client,
   getIdentity,
   crmFolderId,
+  invitationLink,
 }: SheetsDataProviderOptions) => {
   let tabs = snapshot.tabs;
   let meta = snapshot.meta;
@@ -77,7 +80,8 @@ export const createSheetsDataProvider = ({
   let store: DataProvider;
   let maxIds: Map<string, number>;
 
-  // The team is the sharing of the spreadsheet: it changes in Google Drive
+  // The team is the sharing of the spreadsheet: it changes in Google Drive,
+  // except for adding a teammate (see salesCreate)
   const refuseTeamChanges = (resource: string) => {
     if (resource === "sales") {
       throw new HttpError(
@@ -101,6 +105,16 @@ export const createSheetsDataProvider = ({
     }
   };
 
+  // The parents of a folder, undefined when the app can't read it
+  const readParents = (folderId: string) =>
+    client.getFile(folderId, "parents").then(
+      (folder) => folder.parents ?? [],
+      (error: unknown) => {
+        if (isPermissionError(error)) return undefined;
+        throw error;
+      },
+    );
+
   // The id of the Attachments folder is a cell of the configuration tab, which
   // its creator protects, but can unprotect: then any editor could change it,
   // e.g. to collect the files of teammates in a folder of their own. The
@@ -110,13 +124,7 @@ export const createSheetsDataProvider = ({
   const getAttachmentsFolderId = async () => {
     const folderId = meta.attachmentsFolderId;
     if (!folderId || !crmFolderId) return folderId;
-    const parents = await client.getFile(folderId, "parents").then(
-      (folder) => folder.parents ?? [],
-      (error: unknown) => {
-        if (isPermissionError(error)) return undefined;
-        throw error;
-      },
-    );
+    const parents = await readParents(folderId);
     if (parents && !parents.includes(crmFolderId)) {
       throw new HttpError(
         i18nProvider.translate(
@@ -316,6 +324,69 @@ export const createSheetsDataProvider = ({
     },
     updatePassword: async () => {
       throw new Error("Google accounts have no password in Atomic CRM");
+    },
+    // Adding a teammate shares the CRM folder with them as an editor, and
+    // Google emails them the invitation link, like the Supabase edition which
+    // invites new users by email
+    salesCreate: async ({
+      email,
+      first_name,
+      last_name,
+      administrator,
+      disabled,
+    }: SalesFormData): Promise<Sale> => {
+      // The administrator is the Drive owner, the only one, and a teammate is
+      // disabled by no longer sharing the folder with them
+      if (administrator || disabled) {
+        throw new HttpError(
+          i18nProvider.translate("crm.google_sheets.errors.team_role_in_drive"),
+          400,
+        );
+      }
+      // The folder holding the spreadsheet is the CRM folder only if it holds
+      // the Attachments folder too: the owner may have moved the spreadsheet
+      // to a folder of their own, which must not be shared
+      const attachmentsFolderId = meta.attachmentsFolderId;
+      const parents = attachmentsFolderId
+        ? await readParents(attachmentsFolderId)
+        : undefined;
+      if (!crmFolderId || !parents?.includes(crmFolderId)) {
+        throw new HttpError(
+          i18nProvider.translate("crm.google_sheets.errors.crm_folder_moved"),
+          400,
+        );
+      }
+      const permission = await client.createPermission(
+        crmFolderId,
+        email,
+        i18nProvider.translate("crm.google_sheets.share.invitation_email", {
+          link: invitationLink,
+        }),
+      );
+      // Drive names a Google account, the typed name covers other addresses
+      const sale = {
+        ...toSale(permission),
+        ...(permission.displayName ? {} : { first_name, last_name }),
+      };
+      // A former teammate keeps their id, and becomes active again
+      const {
+        data: [previous],
+      } = await store.getList<Sale>("sales", {
+        filter: { id: sale.id },
+        pagination: { page: 1, perPage: 1 },
+        sort: { field: "id", order: "ASC" },
+      });
+      if (previous) {
+        await store.update("sales", {
+          id: sale.id,
+          data: sale,
+          previousData: previous,
+        });
+      } else {
+        await store.create("sales", { data: sale });
+      }
+      mirror("sales", sale, previous);
+      return sale;
     },
   };
 
