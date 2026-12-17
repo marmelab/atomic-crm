@@ -24,6 +24,19 @@ const readTeamOf = async (permissions: DrivePermission[]) =>
   ).members;
 
 describe("readTeam", () => {
+  it("names the user by their own Google profile, whatever Drive shows others", async () => {
+    const [user] = await readTeamOf([
+      {
+        id: FAKE_ME.permissionId,
+        type: "user",
+        role: "writer",
+        displayName: "jane",
+      },
+    ]);
+
+    expect(user).toMatchObject({ first_name: "Jane", last_name: "Doe" });
+  });
+
   it("makes the owner an administrator, and the editors regular users", async () => {
     const team = await readTeamOf([
       owner,
@@ -151,23 +164,21 @@ describe("mergeTeam", () => {
     expect(sales.find((sale) => sale.id === "bob")?.disabled).toBe(false);
   });
 
-  it("shows the members with their Google account, whatever the tab says", async () => {
-    const [ann] = await mergeWith([savedAnn], [owner]);
+  it("shows the members with the name saved in the tab, which their own session keeps up to date", async () => {
+    // Drive may only show others the start of their email
+    const [ann] = await mergeWith(
+      [savedAnn],
+      [{ ...owner, displayName: "ann" }],
+    );
 
-    expect(ann).toMatchObject({ first_name: "Ann", last_name: "Marie Smith" });
+    expect(ann).toMatchObject({ first_name: "Ann", last_name: "Smith" });
   });
 
-  it("names a member without a Google name as saved in the tab, else by their email", async () => {
-    const [, bob, cid] = await mergeWith(
-      [savedAnn, savedBob],
+  it("names a member without a saved name by their Google name, else by their email", async () => {
+    const [dan, cid] = await mergeWith(
+      [],
       [
-        owner,
-        {
-          id: "bob",
-          type: "user",
-          role: "writer",
-          emailAddress: "bob@acme.com",
-        },
+        { id: "dan", type: "user", role: "writer", displayName: "Dan Brown" },
         {
           id: "cid",
           type: "user",
@@ -177,7 +188,7 @@ describe("mergeTeam", () => {
       ],
     );
 
-    expect(bob).toMatchObject({ first_name: "Bob", last_name: "Jones" });
+    expect(dan).toMatchObject({ first_name: "Dan", last_name: "Brown" });
     expect(cid).toMatchObject({ first_name: "cid@acme.com", last_name: "" });
   });
 

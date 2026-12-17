@@ -713,11 +713,13 @@ export const frenchCrmMessages = {
       },
       errors: {
         team_in_drive:
-          "L'équipe se gère dans Google Drive : arrêtez d'y partager le dossier du CRM pour retirer un membre. Les noms et photos viennent des comptes Google.",
+          "Les noms et adresses e-mail viennent des comptes Google, et l'administrateur est le propriétaire du CRM dans Google Drive : seul Désactivé peut être modifié ici.",
         team_role_in_drive:
           "L'administrateur est le propriétaire du CRM dans Google Drive, et un membre est désactivé en arrêtant de partager le dossier du CRM avec lui : ajoutez l'utilisateur sans Admin ni Désactivé.",
+        administrator_disabled:
+          "L'administrateur, propriétaire du CRM dans Google Drive, ne peut pas être désactivé.",
         crm_folder_moved:
-          "Impossible d'ajouter un membre : la feuille de calcul n'est plus dans le dossier du CRM, à côté de son dossier Attachments (attachments_folder_id dans l'onglet configuration). Remettez-la à sa place dans Google Drive.",
+          "Impossible de modifier l'équipe : l'onglet configuration doit indiquer le dossier Attachments du CRM (attachments_folder_id), dans le dossier qui contient la feuille de calcul. Vérifiez cette cellule, et que la feuille de calcul est toujours dans le dossier du CRM.",
         attachment_too_large:
           "%{title} dépasse 5 Mo, la taille maximale d'une pièce jointe",
         attachments_folder_outside:

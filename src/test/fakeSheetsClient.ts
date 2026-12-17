@@ -62,6 +62,7 @@ export const createFakeSheetsClient = ({
     emailAddress: string;
     emailMessage: string;
   }[] = [];
+  const revocations: { fileId: string; permissionId: string }[] = [];
   const failures: GoogleApiError[] = [];
   const lostResponses: string[] = [];
   let nextId = 1;
@@ -284,6 +285,14 @@ export const createFakeSheetsClient = ({
       }
       return structuredClone(permission);
     },
+    deletePermission: async (fileId, permissionId) => {
+      log("deletePermission");
+      if (!permissions.some(({ id }) => id === permissionId)) {
+        throw new GoogleApiError("Permission not found", 404);
+      }
+      revocations.push({ fileId, permissionId });
+      permissions = permissions.filter(({ id }) => id !== permissionId);
+    },
     getAbout: async () => {
       log("getAbout");
       return me;
@@ -313,6 +322,8 @@ export const createFakeSheetsClient = ({
     },
     /** The files shared from the app, with the email Google sent */
     invitations,
+    /** The files the app stopped sharing */
+    revocations,
     /** Simulates a change of the sharing of the spreadsheet */
     setPermissions: (next: DrivePermission[]) => {
       permissions = next;

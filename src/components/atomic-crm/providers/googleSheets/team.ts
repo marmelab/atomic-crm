@@ -62,7 +62,19 @@ export const readTeam = async (
         (permission) =>
           permission.type === "user" && EDITOR_ROLES.includes(permission.role),
       )
-      .map(toSale);
+      // The user's own Google profile names them: Drive may only show others
+      // the start of their email (see mergeTeam)
+      .map((permission) =>
+        toSale(
+          permission.id === me.permissionId
+            ? {
+                ...permission,
+                displayName: me.displayName,
+                photoLink: me.photoLink ?? permission.photoLink,
+              }
+            : permission,
+        ),
+      );
     return { members, complete: true };
   } catch (error) {
     if (!isPermissionError(error)) throw error;
@@ -90,18 +102,21 @@ export const mergeTeam = (
   saved: Sale[],
   { members, complete }: TeamRead,
 ): Sale[] => {
-  // A member Drive doesn't name keeps the name saved in the tab, the one typed
-  // when adding them, else shows their email
+  // The name saved in the tab wins: each member's own session saves their
+  // Google name there (see the dataProvider), while Drive may only show others
+  // the start of their email. Before they open the CRM, it is the name typed
+  // when adding them. Without one, Drive's name, else their email.
   const named = members.map((member) => {
-    if (member.first_name) return member;
     const previous = saved.find((sale) => sale.id === member.id);
-    return previous?.first_name
-      ? {
-          ...member,
-          first_name: previous.first_name,
-          last_name: previous.last_name,
-        }
-      : { ...member, first_name: member.email };
+    if (previous?.first_name) {
+      return {
+        ...member,
+        first_name: previous.first_name,
+        last_name: previous.last_name,
+        avatar: previous.avatar ?? member.avatar,
+      };
+    }
+    return member.first_name ? member : { ...member, first_name: member.email };
   });
   const memberIds = new Set(members.map((member) => member.id));
   const formerMembers = saved

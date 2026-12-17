@@ -291,6 +291,17 @@ export const createSheetsClient = (getToken: () => string | undefined) => {
       });
     },
 
+    /** Stops sharing a file with a user (their permission id) */
+    deletePermission: async (
+      fileId: string,
+      permissionId: string,
+    ): Promise<void> => {
+      await request(
+        `${DRIVE}/${fileId}/permissions/${permissionId}?supportsAllDrives=true`,
+        { method: "DELETE" },
+      );
+    },
+
     getAbout: async (): Promise<DriveUser> =>
       (
         await json<{ user: DriveUser }>(

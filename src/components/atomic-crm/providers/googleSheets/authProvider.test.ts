@@ -43,12 +43,9 @@ describe("Google Sheets authProvider", () => {
       });
 
     const user = authProviderFor(2);
-    expect(await user.canAccess!({ action: "create", resource: "sales" })).toBe(
-      false,
-    );
-    expect(await user.canAccess!({ action: "edit", resource: "sales" })).toBe(
-      false,
-    );
+    for (const action of ["create", "edit"]) {
+      expect(await user.canAccess!({ action, resource: "sales" })).toBe(false);
+    }
     expect(
       await user.canAccess!({ action: "edit", resource: "contacts" }),
     ).toBe(true);
@@ -60,7 +57,7 @@ describe("Google Sheets authProvider", () => {
     ).toBe(true);
   });
 
-  it("lets administrators add teammates, but not change or remove them", async () => {
+  it("lets administrators add, disable and enable teammates, but not delete them", async () => {
     const authProvider = createSheetsAuthProvider({
       dataProvider: setup([admin]),
       profile,
@@ -68,18 +65,16 @@ describe("Google Sheets authProvider", () => {
       signOut: vi.fn(),
     });
 
-    // The team is the sharing of the CRM folder: adding a teammate shares it,
-    // the rest happens in Google Drive
-    for (const action of ["list", "create"]) {
+    // The team is the sharing of the CRM folder: the user form shares and
+    // unshares it
+    for (const action of ["list", "create", "edit"]) {
       expect(await authProvider.canAccess!({ action, resource: "sales" })).toBe(
         true,
       );
     }
-    for (const action of ["edit", "delete"]) {
-      expect(await authProvider.canAccess!({ action, resource: "sales" })).toBe(
-        false,
-      );
-    }
+    expect(
+      await authProvider.canAccess!({ action: "delete", resource: "sales" }),
+    ).toBe(false);
   });
 
   it("never lets users edit their profile, which is their Google account", async () => {

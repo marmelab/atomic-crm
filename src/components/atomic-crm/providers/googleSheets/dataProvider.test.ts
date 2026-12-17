@@ -19,6 +19,23 @@ import { createWriteQueue } from "./writeQueue";
 
 const INVITATION_LINK = "https://crm.example.com/?sheet=spreadsheet-1";
 
+/** The owner and Bob, a teammate */
+const TEAM_WITH_BOB = [
+  {
+    id: FAKE_ME.permissionId,
+    type: "user",
+    role: "owner",
+    displayName: "Jane Doe",
+  },
+  {
+    id: "bob",
+    type: "user",
+    role: "writer",
+    displayName: "Bob Smith",
+    emailAddress: "bob@acme.com",
+  },
+] as const;
+
 const BOB = {
   email: "bob@acme.com",
   first_name: "Bob",
@@ -471,16 +488,143 @@ describe("Google Sheets dataProvider", () => {
     expect(fake.invitations).toEqual([]);
   });
 
-  it("refuses to share the folder holding the spreadsheet when it isn't the CRM folder", async () => {
-    const { fake, dataProvider } = await setup({ movedSpreadsheet: true });
+  it("never shares nor unshares the folder holding the spreadsheet when it isn't the CRM folder", async () => {
+    const { fake, reload, dataProvider } = await setup({
+      movedSpreadsheet: true,
+    });
+    fake.setPermissions([...TEAM_WITH_BOB]);
+    await reload();
+    const { data: bob } = await dataProvider.getOne("sales", { id: "bob" });
 
     await expect(dataProvider.salesCreate(BOB)).rejects.toThrow(
-      "Teammates can't be added",
+      "The team can't be changed",
     );
+    await expect(
+      dataProvider.salesUpdate("bob", { ...bob, disabled: true }),
+    ).rejects.toThrow("The team can't be changed");
     expect(fake.invitations).toEqual([]);
+    expect(fake.revocations).toEqual([]);
   });
 
-  it("refuses to change or remove a teammate, which happens in Google Drive", async () => {
+  it("disables a teammate by unsharing the CRM folder, and keeps their name", async () => {
+    const { fake, folderId, reload, dataProvider } = await setup();
+    fake.setPermissions([...TEAM_WITH_BOB]);
+    await reload();
+    const { data: bob } = await dataProvider.getOne("sales", { id: "bob" });
+
+    await dataProvider.salesUpdate("bob", { ...bob, disabled: true });
+
+    expect(fake.revocations).toEqual([
+      { fileId: folderId, permissionId: "bob" },
+    ]);
+    await reload();
+    expect(await listSales(dataProvider)).toMatchObject([
+      { id: "bob", first_name: "Bob", disabled: true },
+      { id: "me", first_name: "Jane", disabled: false },
+    ]);
+  });
+
+  it("keeps the name a teammate saved, which Drive may only show others as the start of their email", async () => {
+    const { fake, queue, reload, dataProvider } = await setup();
+    // As Bob's own session saves his Google name in the sales tab
+    fake.setPermissions([...TEAM_WITH_BOB]);
+    await reload();
+    await queue.flush();
+    fake.setPermissions([
+      TEAM_WITH_BOB[0],
+      { ...TEAM_WITH_BOB[1], displayName: "bob" },
+    ]);
+    await reload();
+    expect(await listSales(dataProvider)).toMatchObject([
+      { id: "bob", first_name: "Bob", last_name: "Smith", disabled: false },
+      { id: "me" },
+    ]);
+    const { data: bob } = await dataProvider.getOne("sales", { id: "bob" });
+
+    await dataProvider.salesUpdate("bob", { ...bob, disabled: true });
+    await queue.flush();
+    await reload();
+
+    expect(await listSales(dataProvider)).toMatchObject([
+      { id: "bob", first_name: "Bob", last_name: "Smith", disabled: true },
+      { id: "me" },
+    ]);
+  });
+
+  it("saves the typed name of a new teammate, whatever name Drive gives at first", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    const share = fake.client.createPermission;
+    // Drive may only name a newly shared account by the start of its email
+    fake.client.createPermission = async (...args) => ({
+      ...(await share(...args)),
+      displayName: "bob",
+    });
+
+    const bob = await dataProvider.salesCreate(BOB);
+    await queue.flush();
+
+    expect(rowsOf(fake.read("sales"))).toContainEqual(
+      expect.objectContaining({
+        id: bob.id,
+        first_name: "Bob",
+        last_name: "Smith",
+      }),
+    );
+  });
+
+  it("enables a disabled teammate again by sharing the CRM folder, with the invitation link", async () => {
+    const { fake, folderId, reload, dataProvider } = await setup();
+    fake.setPermissions([...TEAM_WITH_BOB]);
+    await reload();
+    const { data: bob } = await dataProvider.getOne("sales", { id: "bob" });
+    await dataProvider.salesUpdate("bob", { ...bob, disabled: true });
+
+    await dataProvider.salesUpdate("bob", { ...bob, disabled: false });
+
+    expect(fake.invitations).toEqual([
+      {
+        fileId: folderId,
+        emailAddress: "bob@acme.com",
+        emailMessage: expect.stringContaining(INVITATION_LINK),
+      },
+    ]);
+    await reload();
+    expect(await listSales(dataProvider)).toMatchObject([
+      { id: "bob", disabled: false },
+      { id: "me", disabled: false },
+    ]);
+  });
+
+  it("refuses to change the name, email or role of a teammate, which come from Google", async () => {
+    const { fake, reload, dataProvider } = await setup();
+    fake.setPermissions([...TEAM_WITH_BOB]);
+    await reload();
+    const { data: bob } = await dataProvider.getOne("sales", { id: "bob" });
+
+    for (const change of [
+      { first_name: "Robert" },
+      { email: "robert@acme.com" },
+      { administrator: true },
+    ]) {
+      await expect(
+        dataProvider.salesUpdate("bob", { ...bob, ...change }),
+      ).rejects.toThrow("come from Google accounts");
+    }
+    expect(fake.invitations).toEqual([]);
+    expect(fake.revocations).toEqual([]);
+  });
+
+  it("never disables the administrator, the owner of the CRM", async () => {
+    const { fake, dataProvider } = await setup();
+    const { data: me } = await dataProvider.getOne("sales", { id: "me" });
+
+    await expect(
+      dataProvider.salesUpdate("me", { ...me, disabled: true }),
+    ).rejects.toThrow("can't be disabled");
+    expect(fake.revocations).toEqual([]);
+  });
+
+  it("refuses other changes to the team, outside of the user form", async () => {
     const { dataProvider, writeRequests, queue } = await setup();
     const { data: me } = await dataProvider.getOne("sales", { id: "me" });
 
@@ -490,7 +634,7 @@ describe("Google Sheets dataProvider", () => {
         data: { first_name: "Janet" },
         previousData: me,
       }),
-    ).rejects.toThrow("The team is managed in Google Drive");
+    ).rejects.toThrow("come from Google accounts");
     await queue.flush();
 
     const { data: after } = await dataProvider.getOne("sales", { id: "me" });
@@ -531,13 +675,12 @@ describe("Google Sheets dataProvider", () => {
   it("updates the user's row of the sales tab in place, whatever the length of their id", async () => {
     // Drive permission ids are often 20 digits, more than a number holds
     const permissionId = "06512338104926271537";
-    const { fake, queue, reload } = await setup({
-      me: { ...FAKE_ME, permissionId },
-    });
+    const me = { ...FAKE_ME, permissionId };
+    const { fake, queue, reload } = await setup({ me });
+    fake.setPermissions([{ id: permissionId, type: "user", role: "owner" }]);
 
-    fake.setPermissions([
-      { id: permissionId, type: "user", role: "owner", displayName: "Jane Ro" },
-    ]);
+    // The user renamed their Google account
+    me.displayName = "Jane Ro";
     await reload();
     await queue.flush();
 

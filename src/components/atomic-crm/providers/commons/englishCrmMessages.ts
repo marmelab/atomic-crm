@@ -698,11 +698,13 @@ export const englishCrmMessages = {
       },
       errors: {
         team_in_drive:
-          "The team is managed in Google Drive: stop sharing the CRM folder there to remove a teammate. Names and photos come from Google accounts.",
+          "Names and email addresses come from Google accounts, and the administrator is the owner of the CRM in Google Drive: only Disabled can be changed here.",
         team_role_in_drive:
           "The administrator is the owner of the CRM in Google Drive, and a teammate is disabled by no longer sharing the CRM folder with them: add the user without Admin or Disabled.",
+        administrator_disabled:
+          "The administrator, the owner of the CRM in Google Drive, can't be disabled.",
         crm_folder_moved:
-          "Teammates can't be added: the spreadsheet is no longer in the CRM folder, next to its Attachments folder (attachments_folder_id in the configuration tab). Move it back in Google Drive.",
+          "The team can't be changed: the configuration tab must give the CRM's Attachments folder (attachments_folder_id), in the folder holding the spreadsheet. Check that cell, and that the spreadsheet is still in the CRM folder.",
         attachment_too_large:
           "%{title} is larger than 5 MB, the maximum for an attachment",
         attachments_folder_outside:
