@@ -8,7 +8,7 @@ import {
 import fakeRestDataProvider from "ra-data-fakerest";
 
 import type { ConfigurationContextValue } from "../../root/ConfigurationContext";
-import type { AttachmentNote, Sale, SalesFormData } from "../../types";
+import type { AttachmentNote, Sale } from "../../types";
 import { i18nProvider } from "../commons/i18nProvider";
 import { createInMemoryDataProvider } from "../commons/inMemory/createInMemoryDataProvider";
 import type { CrmDataProvider } from "../types";
@@ -20,13 +20,12 @@ import {
   serializeRow,
 } from "./serialization";
 import {
-  GoogleApiError,
   isPermissionError,
   MAX_UPLOAD_SIZE,
   type SheetsClient,
 } from "./sheetsClient";
 import type { Snapshot } from "./spreadsheet";
-import { mergeTeam, toSale, type TeamRead } from "./team";
+import { createTeamSharing, mergeTeam, type TeamRead } from "./team";
 import type { WriteQueue } from "./writeQueue";
 
 // IDs are numbers so that the app behaves as with the Supabase backend.
@@ -331,27 +330,6 @@ export const createSheetsDataProvider = ({
     return crmFolderId;
   };
 
-  // Shares the CRM folder with a teammate as an editor: Google emails them the
-  // invitation link
-  const shareCrmFolder = async (email: string) =>
-    client.createPermission(
-      await getCrmFolderId(),
-      email,
-      i18nProvider.translate("crm.google_sheets.share.invitation_email", {
-        name: crmName,
-        link: invitationLink,
-      }),
-    );
-
-  const findSale = async (id: Identifier) =>
-    (
-      await store.getList<Sale>("sales", {
-        filter: { id },
-        pagination: { page: 1, perPage: 1 },
-        sort: { field: "id", order: "ASC" },
-      })
-    ).data[0] as Sale | undefined;
-
   const engine = createInMemoryDataProvider({
     baseDataProvider: mirroredStore,
     getIdentity,
@@ -366,104 +344,14 @@ export const createSheetsDataProvider = ({
     updatePassword: async () => {
       throw new Error("Google accounts have no password in Atomic CRM");
     },
-    // Adding a teammate shares the CRM folder with them as an editor, and
-    // Google emails them the invitation link, like the Supabase edition which
-    // invites new users by email
-    salesCreate: async ({
-      email,
-      first_name,
-      last_name,
-      administrator,
-      disabled,
-    }: SalesFormData): Promise<Sale> => {
-      // The administrator is the Drive owner, the only one, and a teammate is
-      // disabled by no longer sharing the folder with them
-      if (administrator || disabled) {
-        throw new HttpError(
-          i18nProvider.translate("crm.google_sheets.errors.team_role_in_drive"),
-          400,
-        );
-      }
-      const permission = await shareCrmFolder(email);
-      // Their Google name, as Drive gives it. Drive may only know an account
-      // outside the user's contacts or domain by the start of its email: the
-      // typed name then stands in, until they open the CRM and save their own.
-      const driveName = permission.displayName?.toLowerCase();
-      const sale =
-        driveName && !email.toLowerCase().startsWith(driveName)
-          ? toSale(permission)
-          : { ...toSale(permission), first_name, last_name };
-      // A former teammate keeps their id, and becomes active again
-      const previous = await findSale(sale.id);
-      if (previous) {
-        await store.update("sales", {
-          id: sale.id,
-          data: sale,
-          previousData: previous,
-        });
-      } else {
-        await store.create("sales", { data: sale });
-      }
-      mirror("sales", sale, previous);
-      return sale;
-    },
-    // Disabling a teammate stops sharing the CRM folder with them, enabling
-    // them again shares it back, with the invitation email. The rest comes
-    // from Google: names, email addresses, and the administrator, the owner.
-    salesUpdate: async (
-      id: Identifier,
-      data: Partial<Omit<SalesFormData, "password">>,
-    ): Promise<Sale> => {
-      const previous = await findSale(id);
-      if (!previous) throw new Error("User not found");
-      // The form sends every field: only refuse the ones that changed
-      const fields = [
-        "first_name",
-        "last_name",
-        "email",
-        "administrator",
-      ] as const;
-      if (
-        fields.some(
-          (field) =>
-            data[field] !== undefined && data[field] !== previous[field],
-        )
-      ) {
-        throw new HttpError(
-          i18nProvider.translate("crm.google_sheets.errors.team_in_drive"),
-          403,
-        );
-      }
-      const disabled = data.disabled ?? previous.disabled;
-      if (disabled && !previous.disabled) {
-        if (previous.administrator) {
-          throw new HttpError(
-            i18nProvider.translate(
-              "crm.google_sheets.errors.administrator_disabled",
-            ),
-            400,
-          );
-        }
-        // ponytail: Drive removes their access to the spreadsheet a few seconds
-        // later, so a read of the team meanwhile still lists them as active.
-        // A teammate the spreadsheet itself was shared with by hand stays
-        // active: unshare it in Drive. Delete that permission too, once Drive
-        // tells it apart from the inherited one (it refuses to delete those).
-        await client
-          .deletePermission(await getCrmFolderId(), String(id))
-          .catch((error: unknown) => {
-            // Not shared through the folder (anymore): nothing to unshare
-            if (!(error instanceof GoogleApiError && error.status === 404)) {
-              throw error;
-            }
-          });
-      } else if (!disabled && previous.disabled) {
-        await shareCrmFolder(previous.email);
-      }
-      const sale = { ...previous, disabled };
-      await store.update("sales", { id, data: sale, previousData: previous });
-      return sale;
-    },
+    ...createTeamSharing({
+      client,
+      getStore: () => store,
+      mirror,
+      getCrmFolderId,
+      crmName,
+      invitationLink,
+    }),
   };
 
   return {
