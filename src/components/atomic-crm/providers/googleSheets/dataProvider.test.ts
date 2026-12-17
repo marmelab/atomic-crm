@@ -524,6 +524,26 @@ describe("Google Sheets dataProvider", () => {
     ]);
   });
 
+  it("disables a teammate with a one-word name, which the sales tab keeps as is", async () => {
+    const { fake, queue, reload, dataProvider } = await setup();
+    fake.setPermissions([
+      TEAM_WITH_BOB[0],
+      { ...TEAM_WITH_BOB[1], displayName: "Bob" },
+    ]);
+    await reload();
+    await queue.flush();
+    const { data: bob } = await dataProvider.getOne("sales", { id: "bob" });
+    expect(bob).toMatchObject({ first_name: "Bob", last_name: "bob@acme.com" });
+
+    // As the user form submits it
+    await dataProvider.salesUpdate("bob", { ...bob, disabled: true });
+    await queue.flush();
+
+    expect(rowsOf(fake.read("sales"))).toContainEqual(
+      expect.objectContaining({ id: "bob", first_name: "Bob", last_name: "" }),
+    );
+  });
+
   it("keeps the name a teammate saved, which Drive may only show others as the start of their email", async () => {
     const { fake, queue, reload, dataProvider } = await setup();
     // As Bob's own session saves his Google name in the sales tab

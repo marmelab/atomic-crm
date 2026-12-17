@@ -105,18 +105,17 @@ export const mergeTeam = (
   // The name saved in the tab wins: each member's own session saves their
   // Google name there (see the dataProvider), while Drive may only show others
   // the start of their email. Before they open the CRM, it is the name typed
-  // when adding them. Without one, Drive's name, else their email.
+  // when adding them. Without one, Drive's name.
   const named = members.map((member) => {
     const previous = saved.find((sale) => sale.id === member.id);
-    if (previous?.first_name) {
-      return {
-        ...member,
-        first_name: previous.first_name,
-        last_name: previous.last_name,
-        avatar: previous.avatar ?? member.avatar,
-      };
-    }
-    return member.first_name ? member : { ...member, first_name: member.email };
+    return previous?.first_name
+      ? {
+          ...member,
+          first_name: previous.first_name,
+          last_name: previous.last_name,
+          avatar: previous.avatar ?? member.avatar,
+        }
+      : member;
   });
   const memberIds = new Set(members.map((member) => member.id));
   const formerMembers = saved
@@ -129,5 +128,16 @@ export const mergeTeam = (
       disabled: complete,
       secondary_emails: [],
     }));
-  return [...named, ...formerMembers];
+  return [...named, ...formerMembers].map(withNames);
 };
+
+/**
+ * The user form requires both names, while a Google account may have a
+ * one-word name, or none: the email stands in, so that the teammate can still
+ * be disabled or enabled. Only shown: the sales tab keeps the real name.
+ */
+const withNames = (sale: Sale): Sale => ({
+  ...sale,
+  first_name: sale.first_name || sale.email.split("@")[0],
+  last_name: sale.last_name || sale.email,
+});

@@ -174,11 +174,26 @@ describe("mergeTeam", () => {
     expect(ann).toMatchObject({ first_name: "Ann", last_name: "Smith" });
   });
 
-  it("names a member without a saved name by their Google name, else by their email", async () => {
-    const [dan, cid] = await mergeWith(
+  it("names a member without a saved name by their Google name", async () => {
+    const [dan] = await mergeWith(
       [],
+      [{ id: "dan", type: "user", role: "writer", displayName: "Dan Brown" }],
+    );
+
+    expect(dan).toMatchObject({ first_name: "Dan", last_name: "Brown" });
+  });
+
+  it("fills a missing name with the email, as the user form requires both", async () => {
+    const sales = await mergeWith(
+      [{ ...savedBob, last_name: "" }],
       [
-        { id: "dan", type: "user", role: "writer", displayName: "Dan Brown" },
+        {
+          id: "eve",
+          type: "user",
+          role: "writer",
+          displayName: "Eve",
+          emailAddress: "eve@acme.com",
+        },
         {
           id: "cid",
           type: "user",
@@ -188,8 +203,12 @@ describe("mergeTeam", () => {
       ],
     );
 
-    expect(dan).toMatchObject({ first_name: "Dan", last_name: "Brown" });
-    expect(cid).toMatchObject({ first_name: "cid@acme.com", last_name: "" });
+    expect(sales).toMatchObject([
+      { id: "eve", first_name: "Eve", last_name: "eve@acme.com" },
+      { id: "cid", first_name: "cid", last_name: "cid@acme.com" },
+      // A former member
+      { id: "bob", first_name: "Bob", last_name: "bob@acme.com" },
+    ]);
   });
 
   it("keeps the saved teammates enabled when Drive refused the sharing list", async () => {
