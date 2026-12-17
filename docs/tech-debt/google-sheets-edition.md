@@ -16,7 +16,7 @@ Edit access is full access to the data. The Supabase edition enforces the admini
 Other limits of a team read from Drive sharing:
 
 - A teammate whose access was revoked leaves the team: their records show no account manager.
-- Drive may refuse the sharing list to viewers and, when only owners can share, to editors: they only see themselves in the team.
+- When only owners can share, Drive may refuse the sharing list to editors: they only see themselves in the team.
 - Someone who edits through a group, a domain or a link has no permission of their own: only they see themselves in the team.
 
 Leads to explore, from cheapest to most expensive:

@@ -39,7 +39,6 @@ describe("Google Sheets authProvider", () => {
         dataProvider,
         profile,
         saleId,
-        canEdit: () => true,
         signOut: vi.fn(),
       });
 
@@ -63,7 +62,6 @@ describe("Google Sheets authProvider", () => {
       dataProvider: setup([admin]),
       profile,
       saleId: 1,
-      canEdit: () => true,
       signOut: vi.fn(),
     });
 
@@ -78,24 +76,17 @@ describe("Google Sheets authProvider", () => {
     }
   });
 
-  it("lets a viewer browse the CRM, but not change it", async () => {
+  it("identifies the user as their team member, whose id records are saved with", async () => {
     const authProvider = createSheetsAuthProvider({
       dataProvider: setup([admin]),
       profile,
-      saleId: undefined,
-      canEdit: () => false,
+      saleId: 1,
       signOut: vi.fn(),
     });
 
-    expect(
-      await authProvider.canAccess!({ action: "list", resource: "contacts" }),
-    ).toBe(true);
-    expect(
-      await authProvider.canAccess!({ action: "create", resource: "contacts" }),
-    ).toBe(false);
     expect(await authProvider.getIdentity!()).toMatchObject({
-      id: "google-bob",
-      fullName: "Bob Doe",
+      id: 1,
+      fullName: "Ann Smith",
     });
   });
 
@@ -105,7 +96,6 @@ describe("Google Sheets authProvider", () => {
       dataProvider: setup([admin]),
       profile,
       saleId: 1,
-      canEdit: () => true,
       signOut,
     });
 
@@ -118,7 +108,6 @@ describe("Google Sheets authProvider", () => {
       dataProvider: setup([admin]),
       profile,
       saleId: 1,
-      canEdit: () => true,
       signOut: async () => false,
     });
 

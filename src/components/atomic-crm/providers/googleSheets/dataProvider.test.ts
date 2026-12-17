@@ -16,17 +16,14 @@ import {
 import { readTeam } from "./team";
 import { createWriteQueue } from "./writeQueue";
 
-const setup = async ({ canEdit = true } = {}) => {
+const setup = async () => {
   const fake = createFakeSheetsClient();
   const { spreadsheetId, folderId } = await createSpreadsheet(
     fake.client,
     "Acme",
   );
-  let snapshot: Snapshot = await openSpreadsheet(fake.client, spreadsheetId, {
-    canEdit: true,
-  });
-  const readCrmTeam = () =>
-    readTeam(fake.client, spreadsheetId, FAKE_ME, canEdit);
+  let snapshot: Snapshot = await openSpreadsheet(fake.client, spreadsheetId);
+  const readCrmTeam = () => readTeam(fake.client, spreadsheetId, FAKE_ME);
   // eslint-disable-next-line prefer-const
   let sheets: SheetsDataProvider;
   const reload = async () => {
@@ -54,7 +51,6 @@ const setup = async ({ canEdit = true } = {}) => {
       id: FAKE_ME.permissionId,
       fullName: FAKE_ME.displayName,
     }),
-    canEdit: () => canEdit,
     crmFolderId: folderId,
   });
   fake.calls.length = 0;
@@ -361,21 +357,6 @@ describe("Google Sheets dataProvider", () => {
     expect(queue.hasPending()).toBe(false);
     expect(queue.getStatus()).toBe("saved");
     expect(fake.read("tags")).toHaveLength(1);
-  });
-
-  it("refuses any change when the user can only view the CRM", async () => {
-    const { dataProvider, writeRequests } = await setup({ canEdit: false });
-
-    await expect(
-      dataProvider.create("tags", { data: { name: "vip", color: "#000" } }),
-    ).rejects.toThrow("You can only view this CRM");
-    const { data: tags } = await dataProvider.getList("tags", {
-      pagination: { page: 1, perPage: 10 },
-      sort: { field: "id", order: "ASC" },
-      filter: {},
-    });
-    expect(tags).toEqual([]);
-    expect(writeRequests()).toBe(0);
   });
 
   it("lists the people the spreadsheet is shared with as the sales", async () => {

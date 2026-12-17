@@ -10,29 +10,25 @@ const READ_ACTIONS = ["list", "show", "export"];
 /**
  * Auth provider of the Google Sheets edition. Signing in happens before the CRM
  * renders (see SheetsGate), so checkAuth always passes. Drive sharing is the only
- * access control: the team is the editors of the spreadsheet, its owner is the
- * administrator (see team.ts), and a user who can only view the spreadsheet gets
- * a read-only CRM. The team changes in Google Drive, never in the CRM.
+ * access control: the team is the editors of the spreadsheet (a user who can
+ * only view it can't open the CRM), and its owner is the administrator (see
+ * team.ts). The team changes in Google Drive, never in the CRM.
  */
 export const createSheetsAuthProvider = ({
   dataProvider,
   profile,
   saleId,
-  canEdit,
   signOut,
 }: {
   dataProvider: CrmDataProvider;
   profile: GoogleProfile;
-  /** Undefined for a user who is not a team member, e.g. a viewer */
-  saleId: Identifier | undefined;
-  canEdit: () => boolean;
+  /** The Drive permission id of the user, always in the team (see team.ts) */
+  saleId: Identifier;
   /** Resolves to false when the user chose to stay, to keep unsaved changes */
   signOut: () => Promise<boolean>;
 }): AuthProvider => {
   const getSale = async () =>
-    saleId === undefined
-      ? undefined
-      : (await dataProvider.getOne<Sale>("sales", { id: saleId })).data;
+    (await dataProvider.getOne<Sale>("sales", { id: saleId })).data;
 
   return {
     login: async () => {},
@@ -51,20 +47,15 @@ export const createSheetsAuthProvider = ({
     getIdentity: async () => {
       const sale = await getSale();
       return {
-        id: sale?.id ?? profile.sub,
-        fullName: sale ? `${sale.first_name} ${sale.last_name}` : profile.name,
-        avatar: sale?.avatar?.src ?? profile.picture,
+        id: sale.id,
+        fullName: `${sale.first_name} ${sale.last_name}`,
+        avatar: sale.avatar?.src ?? profile.picture,
       };
     },
     canAccess: async ({ action, resource, record }) => {
-      if (
-        (!canEdit() || resource === "sales") &&
-        !READ_ACTIONS.includes(action)
-      ) {
-        return false;
-      }
+      if (resource === "sales" && !READ_ACTIONS.includes(action)) return false;
       const sale = await getSale();
-      return canAccess(sale?.administrator ? "admin" : "user", {
+      return canAccess(sale.administrator ? "admin" : "user", {
         action,
         resource,
         record,

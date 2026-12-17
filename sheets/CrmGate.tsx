@@ -27,6 +27,7 @@ import {
 import {
   createSpreadsheet,
   NotACrmSpreadsheetError,
+  ViewOnlyCrmError,
 } from "@/components/atomic-crm/providers/googleSheets/spreadsheet";
 import { BlockedScreen, CrmChooser, LoadingScreen } from "./screens";
 import { SheetsCrm } from "./SheetsCrm";
@@ -208,6 +209,9 @@ const openErrorMessage = (
 ) => {
   if (error instanceof NotACrmSpreadsheetError) {
     return translate("crm.google_sheets.chooser.not_a_crm");
+  }
+  if (error instanceof ViewOnlyCrmError) {
+    return translate("crm.google_sheets.chooser.view_only");
   }
   if (isPermissionError(error)) {
     // With the drive.file scope, a CRM shared by a teammate must be picked once

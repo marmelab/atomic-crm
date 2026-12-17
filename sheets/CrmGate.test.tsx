@@ -16,7 +16,10 @@ import {
   type OpenedCrm,
 } from "@/components/atomic-crm/providers/googleSheets/openCrm";
 import { GoogleApiError } from "@/components/atomic-crm/providers/googleSheets/sheetsClient";
-import { NotACrmSpreadsheetError } from "@/components/atomic-crm/providers/googleSheets/spreadsheet";
+import {
+  NotACrmSpreadsheetError,
+  ViewOnlyCrmError,
+} from "@/components/atomic-crm/providers/googleSheets/spreadsheet";
 import { testI18nProvider } from "@/components/atomic-crm/providers/commons/i18nProvider";
 import {
   ANN,
@@ -189,6 +192,25 @@ describe("CrmGate", () => {
         }),
       )
       .toBeVisible();
+  });
+
+  it("asks a user who can only view the CRM for edit access, and lets them retry once they have it", async () => {
+    setLastSpreadsheetId(client.clientId, ANN.sub, "acme-sheet");
+    vi.mocked(openCrm).mockRejectedValue(new ViewOnlyCrmError());
+
+    const screen = await renderGate();
+    await expect
+      .element(
+        screen.getByText("Atomic CRM needs edit access", { exact: false }),
+      )
+      .toBeVisible();
+    vi.mocked(openCrm).mockResolvedValue({
+      spreadsheetId: "acme-sheet",
+      dispose: () => {},
+    } as unknown as OpenedCrm);
+    await screen.getByRole("button", { name: "Retry" }).click();
+
+    await expect.element(screen.getByText("CRM acme-sheet")).toBeVisible();
   });
 
   it("lets the user choose their CRM at the next sign-in after signing out", async () => {

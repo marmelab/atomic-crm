@@ -37,7 +37,7 @@ const toSale = (permission: DrivePermission): Sale => {
  * The team of a CRM: the Google accounts its spreadsheet is shared with as
  * editors, directly or through its folder. Their Drive permission id is their
  * sale id. The Drive owner (or the managers of a shared drive) are the
- * administrators. Viewers are not team members: they can't write.
+ * administrators. Viewers are not team members: they can't open the CRM.
  *
  * ponytail: a teammate whose access was revoked leaves the team, so their
  * records show no account manager. Keep their names in the spreadsheet if it
@@ -47,10 +47,9 @@ export const readTeam = async (
   client: SheetsClient,
   spreadsheetId: string,
   me: DriveUser,
-  canEdit: boolean,
 ): Promise<Sale[]> => {
-  // ponytail: Drive may refuse the sharing list to viewers and, when only
-  // owners can share, to editors: they only see themselves in the team.
+  // ponytail: when only owners can share, Drive may refuse the sharing list to
+  // editors: they only see themselves in the team.
   const permissions = await client
     .listPermissions(spreadsheetId)
     .catch((error: unknown) => {
@@ -63,8 +62,9 @@ export const readTeam = async (
         permission.type === "user" && EDITOR_ROLES.includes(permission.role),
     )
     .map(toSale);
-  // An editor through a group, a domain or a link has no permission of their own
-  if (canEdit && !team.some((sale) => sale.id === me.permissionId)) {
+  // The user opened the CRM, so they can edit it, but an editor through a
+  // group, a domain or a link has no permission of their own
+  if (!team.some((sale) => sale.id === me.permissionId)) {
     team.push(
       toSale({
         id: me.permissionId,

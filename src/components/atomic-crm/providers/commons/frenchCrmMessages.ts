@@ -684,6 +684,8 @@ export const frenchCrmMessages = {
           "Cette feuille de calcul n'est pas un Atomic CRM. Choisissez-en une autre, ou créez un nouveau CRM.",
         no_access:
           "Impossible d'ouvrir ce CRM : il a été supprimé, ou vous n'y avez plus accès. Ouvrez-le à nouveau.",
+        view_only:
+          "Vous pouvez seulement consulter ce CRM, et Atomic CRM a besoin d'un accès en modification. Demandez à son propriétaire de vous le partager en tant qu'éditeur, puis réessayez.",
       },
       sign_out_with_unsaved_changes:
         "Certaines modifications ne sont pas encore enregistrées, et la déconnexion les supprime. Se déconnecter quand même ?",
@@ -703,8 +705,6 @@ export const frenchCrmMessages = {
         session_expired:
           "Votre session Google a expiré. Vos modifications sont conservées jusqu'à votre reconnexion.",
         stay_signed_in: "Rester connecté",
-        view_only:
-          "Lecture seule : vous pouvez consulter ce CRM, mais pas le modifier. Demandez à son propriétaire de vous partager la feuille de calcul en tant qu'éditeur.",
         retrying:
           "Certaines modifications ne sont pas encore enregistrées. Nouvelle tentative…",
         permission_denied:
@@ -713,8 +713,6 @@ export const frenchCrmMessages = {
           "Certaines modifications n'ont pas pu être enregistrées : %{error}",
       },
       errors: {
-        read_only:
-          "Vous pouvez seulement consulter ce CRM. Demandez à son propriétaire de vous partager la feuille de calcul en tant qu'éditeur.",
         team_in_drive:
           "L'équipe se gère dans Google Drive : partagez le dossier du CRM pour ajouter un membre, ou arrêtez de le partager pour en retirer un. Les noms et photos viennent des comptes Google.",
         attachment_too_large:

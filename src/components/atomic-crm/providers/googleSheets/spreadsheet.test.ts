@@ -27,9 +27,7 @@ describe("spreadsheet", () => {
     const fake = createFakeSheetsClient();
 
     const { spreadsheetId } = await createSpreadsheet(fake.client, "Acme CRM");
-    const snapshot = await openSpreadsheet(fake.client, spreadsheetId, {
-      canEdit: true,
-    });
+    const snapshot = await openSpreadsheet(fake.client, spreadsheetId);
 
     expect(snapshot.config.title).toBe("Acme CRM");
     expect(snapshot.meta.schemaVersion).toBe(1);
@@ -47,7 +45,7 @@ describe("spreadsheet", () => {
     await addTabs(fake, "Sheet1");
 
     await expect(
-      openSpreadsheet(fake.client, "spreadsheet-1", { canEdit: true }),
+      openSpreadsheet(fake.client, "spreadsheet-1"),
     ).rejects.toBeInstanceOf(NotACrmSpreadsheetError);
   });
 
@@ -57,7 +55,7 @@ describe("spreadsheet", () => {
     fake.editByTeammate("configuration", [["Budget", 1000]]);
 
     await expect(
-      openSpreadsheet(fake.client, "spreadsheet-1", { canEdit: true }),
+      openSpreadsheet(fake.client, "spreadsheet-1"),
     ).rejects.toBeInstanceOf(NotACrmSpreadsheetError);
   });
 
@@ -73,9 +71,7 @@ describe("spreadsheet", () => {
       ["vip", 1],
     ]);
 
-    const snapshot = await openSpreadsheet(fake.client, "spreadsheet-1", {
-      canEdit: true,
-    });
+    const snapshot = await openSpreadsheet(fake.client, "spreadsheet-1");
 
     expect(fake.read("tags")).toEqual([
       ["name", "id", "color"],
@@ -97,27 +93,10 @@ describe("spreadsheet", () => {
     fake.editByTeammate("configuration", settings);
     fake.editByTeammate("tags", [["id", "name"]]);
 
-    await openSpreadsheet(fake.client, "spreadsheet-1", { canEdit: true });
+    await openSpreadsheet(fake.client, "spreadsheet-1");
 
     expect(fake.read("tags")).toEqual([["id", "name", "color"]]);
     expect(fake.read("configuration")).toEqual(settings);
-  });
-
-  it("never writes to a CRM the user can only view", async () => {
-    const fake = createFakeSheetsClient({ canEdit: false });
-    await addTabs(fake, "configuration");
-    fake.editByTeammate("configuration", [
-      ["key", "value"],
-      ["schema_version", 0],
-    ]);
-    fake.calls.length = 0;
-
-    const snapshot = await openSpreadsheet(fake.client, "spreadsheet-1", {
-      canEdit: false,
-    });
-
-    expect(fake.calls).toEqual(["getSheets", "batchGet"]);
-    expect(snapshot.data.contacts).toEqual([]);
   });
 
   it("names columns like the spreadsheet does", () => {

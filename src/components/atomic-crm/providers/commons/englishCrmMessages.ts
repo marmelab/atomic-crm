@@ -672,6 +672,8 @@ export const englishCrmMessages = {
           "This spreadsheet is not an Atomic CRM. Pick another one, or create a new CRM.",
         no_access:
           "This CRM can't be opened: it was deleted, or you no longer have access to it. Open it again.",
+        view_only:
+          "You can only view this CRM, and Atomic CRM needs edit access. Ask its owner to share it with you as an editor, then retry.",
       },
       sign_out_with_unsaved_changes:
         "Some changes are not saved yet, and signing out drops them. Sign out anyway?",
@@ -691,16 +693,12 @@ export const englishCrmMessages = {
         session_expired:
           "Your Google session expired. Your changes are kept until you sign in again.",
         stay_signed_in: "Stay signed in",
-        view_only:
-          "View only: you can browse this CRM, but not change it. Ask its owner to share the spreadsheet with you as an editor.",
         retrying: "Some changes are not saved yet. Retrying…",
         permission_denied:
           "Your changes can't be saved: you no longer have edit access to the spreadsheet.",
         error: "Some changes could not be saved: %{error}",
       },
       errors: {
-        read_only:
-          "You can only view this CRM. Ask its owner to share the spreadsheet with you as an editor.",
         team_in_drive:
           "The team is managed in Google Drive: share the CRM folder to add a teammate, or stop sharing it to remove one. Names and photos come from Google accounts.",
         attachment_too_large:

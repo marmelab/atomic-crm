@@ -25,7 +25,6 @@ export const FAKE_ME: DriveUser = {
 };
 
 export const createFakeSheetsClient = ({
-  canEdit = true,
   me = FAKE_ME,
   permissions: initialPermissions = [
     {
@@ -37,7 +36,6 @@ export const createFakeSheetsClient = ({
     },
   ],
 }: {
-  canEdit?: boolean;
   me?: DriveUser;
   permissions?: DrivePermission[];
 } = {}) => {
@@ -203,7 +201,7 @@ export const createFakeSheetsClient = ({
       return {
         id: fileId,
         version: String(version),
-        capabilities: { canEdit },
+        capabilities: { canEdit: true },
         lastModifyingUser: { me: lastModifiedByMe },
         parents: files.get(fileId)?.parents ?? ["root"],
       };

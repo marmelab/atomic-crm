@@ -18,6 +18,7 @@ import {
   NotACrmSpreadsheetError,
   openSpreadsheet,
   readSpreadsheet,
+  ViewOnlyCrmError,
   type Snapshot,
 } from "./spreadsheet";
 import { createSyncEngine, type SyncEngine } from "./syncEngine";
@@ -35,8 +36,7 @@ export interface OpenedCrm {
   queue: WriteQueue;
   sync: SyncEngine;
   client: SheetsClient;
-  canEdit: () => boolean;
-  /** Called when the data was read again from the spreadsheet, or edit rights changed */
+  /** Called when the data was read again from the spreadsheet */
   subscribe: (listener: () => void) => () => void;
   dispose: () => void;
 }
@@ -71,10 +71,12 @@ export const openCrm = async ({
   if (file.mimeType !== SPREADSHEET_MIME_TYPE) {
     throw new NotACrmSpreadsheetError();
   }
-  let canEdit = file.capabilities?.canEdit ?? false;
-  const readCrmTeam = () => readTeam(client, spreadsheetId, me, canEdit);
+  // Like the Supabase edition, the CRM has no read-only users. Losing edit
+  // access later shows when saving (see the permission-denied status).
+  if (!file.capabilities?.canEdit) throw new ViewOnlyCrmError();
+  const readCrmTeam = () => readTeam(client, spreadsheetId, me);
   let [snapshot, team]: [Snapshot, Sale[]] = await Promise.all([
-    openSpreadsheet(client, spreadsheetId, { canEdit }),
+    openSpreadsheet(client, spreadsheetId),
     readCrmTeam(),
   ]);
   const listeners = new Set<() => void>();
@@ -106,7 +108,6 @@ export const openCrm = async ({
     queue,
     client,
     getIdentity: () => authProvider.getIdentity!(),
-    canEdit: () => canEdit,
     crmFolderId: file.parents?.[0],
   });
 
@@ -123,18 +124,12 @@ export const openCrm = async ({
       notify();
     },
     whenIdle: queue.idle,
-    onCanEditChange: (value) => {
-      if (value === canEdit) return;
-      canEdit = value;
-      notify();
-    },
   });
 
   const authProvider = createSheetsAuthProvider({
     dataProvider: sheets.dataProvider,
     profile,
-    saleId: team.find((sale) => sale.id === me.permissionId)?.id,
-    canEdit: () => canEdit,
+    saleId: me.permissionId,
     // Saves the pending changes first, while the token is still valid
     signOut: async () => {
       if (!(await queue.saveBeforeLeaving(confirmSignOut))) return false;
@@ -156,7 +151,6 @@ export const openCrm = async ({
     queue,
     sync,
     client,
-    canEdit: () => canEdit,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {

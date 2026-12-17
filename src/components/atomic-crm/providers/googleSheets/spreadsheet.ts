@@ -24,6 +24,14 @@ export class NotACrmSpreadsheetError extends Error {
   }
 }
 
+/** The user can only view the spreadsheet, and the CRM needs edit access */
+export class ViewOnlyCrmError extends Error {
+  constructor() {
+    super("Atomic CRM needs edit access to this spreadsheet");
+    this.name = "ViewOnlyCrmError";
+  }
+}
+
 export interface TabState {
   /** The numeric id of the tab, needed to delete rows */
   sheetId: number;
@@ -116,10 +124,9 @@ export const readSpreadsheet = async (
 export const openSpreadsheet = async (
   client: SheetsClient,
   spreadsheetId: string,
-  { canEdit }: { canEdit: boolean },
 ): Promise<Snapshot> => {
   const snapshot = await readSpreadsheet(client, spreadsheetId);
-  if (!canEdit || !needsUpgrade(snapshot)) return snapshot;
+  if (!needsUpgrade(snapshot)) return snapshot;
   await upgradeSpreadsheet(client, spreadsheetId, snapshot);
   return readSpreadsheet(client, spreadsheetId);
 };

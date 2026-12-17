@@ -49,8 +49,6 @@ export interface SheetsDataProviderOptions {
   /** Stores the note attachments in the Drive folder of the CRM */
   client: SheetsClient;
   getIdentity: () => Promise<UserIdentity | undefined>;
-  /** False when the user can only view the spreadsheet */
-  canEdit: () => boolean;
   /** The Drive folder holding the spreadsheet, undefined when unknown */
   crmFolderId?: string;
 }
@@ -67,7 +65,6 @@ export const createSheetsDataProvider = ({
   queue,
   client,
   getIdentity,
-  canEdit,
   crmFolderId,
 }: SheetsDataProviderOptions) => {
   let tabs = snapshot.tabs;
@@ -79,19 +76,14 @@ export const createSheetsDataProvider = ({
   );
   let maxIds = computeMaxIds(snapshot.data);
 
-  const assertCanEdit = (resource: string) => {
-    // The team is the sharing of the spreadsheet: it changes in Google Drive
+  // The team is the sharing of the spreadsheet: it changes in Google Drive
+  const refuseTeamChanges = (resource: string) => {
     if (resource === "sales") {
       throw new HttpError(
         i18nProvider.translate("crm.google_sheets.errors.team_in_drive"),
         403,
       );
     }
-    if (!canEdit())
-      throw new HttpError(
-        i18nProvider.translate("crm.google_sheets.errors.read_only"),
-        403,
-      );
   };
 
   // Validates the row (or the settings) before changing anything, so that the
@@ -238,7 +230,7 @@ export const createSheetsDataProvider = ({
     getManyReference: (resource, params) =>
       store.getManyReference(resource, params),
     create: async (resource, params) => {
-      assertCanEdit(resource);
+      refuseTeamChanges(resource);
       const data = await prepare(resource, {
         ...params.data,
         id: params.data.id ?? nextId(resource),
@@ -249,7 +241,7 @@ export const createSheetsDataProvider = ({
       return result;
     },
     update: async (resource, params) => {
-      assertCanEdit(resource);
+      refuseTeamChanges(resource);
       const data = await prepare(resource, params.data, params.id);
       // Read again: the spreadsheet may have been read again during the upload
       const [previous] = await getPrevious(resource, [params.id]);
@@ -259,7 +251,7 @@ export const createSheetsDataProvider = ({
       return result;
     },
     updateMany: async (resource, params) => {
-      assertCanEdit(resource);
+      refuseTeamChanges(resource);
       const previous = await getPrevious(resource, params.ids);
       previous.forEach((record) =>
         checkRow(resource, { ...record, ...params.data }),
@@ -276,13 +268,13 @@ export const createSheetsDataProvider = ({
       return result;
     },
     delete: async (resource, params) => {
-      assertCanEdit(resource);
+      refuseTeamChanges(resource);
       const result = await store.delete(resource, params);
       if (isTabName(resource)) queue.enqueue(resource, params.id, null);
       return result;
     },
     deleteMany: async (resource, params) => {
-      assertCanEdit(resource);
+      refuseTeamChanges(resource);
       const result = await store.deleteMany(resource, params);
       if (isTabName(resource)) {
         params.ids.forEach((id) => queue.enqueue(resource, id, null));

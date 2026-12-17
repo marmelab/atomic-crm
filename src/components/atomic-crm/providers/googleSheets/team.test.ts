@@ -13,12 +13,11 @@ const owner: DrivePermission = {
   photoLink: "https://example.com/ann.png",
 };
 
-const readTeamOf = (permissions: DrivePermission[], canEdit = true) =>
+const readTeamOf = (permissions: DrivePermission[]) =>
   readTeam(
     createFakeSheetsClient({ permissions }).client,
     "spreadsheet-1",
     FAKE_ME,
-    canEdit,
   );
 
 describe("readTeam", () => {
@@ -57,19 +56,16 @@ describe("readTeam", () => {
   });
 
   it("leaves out viewers, commenters, groups, domains and links", async () => {
-    const team = await readTeamOf(
-      [
-        owner,
-        { id: "eve", type: "user", role: "reader" },
-        { id: "fay", type: "user", role: "commenter" },
-        { id: "sales", type: "group", role: "writer" },
-        { id: "acme", type: "domain", role: "writer" },
-        { id: "anyoneWithLink", type: "anyone", role: "writer" },
-      ],
-      false,
-    );
+    const team = await readTeamOf([
+      owner,
+      { id: "eve", type: "user", role: "reader" },
+      { id: "fay", type: "user", role: "commenter" },
+      { id: "sales", type: "group", role: "writer" },
+      { id: "acme", type: "domain", role: "writer" },
+      { id: "anyoneWithLink", type: "anyone", role: "writer" },
+    ]);
 
-    expect(team.map((sale) => sale.id)).toEqual(["ann"]);
+    expect(team.map((sale) => sale.id)).toEqual(["ann", FAKE_ME.permissionId]);
   });
 
   it("shows a deleted Google account as disabled", async () => {
@@ -95,26 +91,11 @@ describe("readTeam", () => {
 
   it("falls back to the user alone when Drive refuses the sharing list", async () => {
     const fake = createFakeSheetsClient({ permissions: [owner] });
-    const refuse = () =>
-      fake.failNext(new GoogleApiError("Insufficient permissions", 403));
+    fake.failNext(new GoogleApiError("Insufficient permissions", 403));
 
-    refuse();
-    const asEditor = await readTeam(
-      fake.client,
-      "spreadsheet-1",
-      FAKE_ME,
-      true,
-    );
-    refuse();
-    const asViewer = await readTeam(
-      fake.client,
-      "spreadsheet-1",
-      FAKE_ME,
-      false,
-    );
+    const team = await readTeam(fake.client, "spreadsheet-1", FAKE_ME);
 
-    expect(asEditor.map((sale) => sale.id)).toEqual([FAKE_ME.permissionId]);
-    expect(asViewer).toEqual([]);
+    expect(team.map((sale) => sale.id)).toEqual([FAKE_ME.permissionId]);
   });
 
   it("fails on errors other than a refused access", async () => {
@@ -122,7 +103,7 @@ describe("readTeam", () => {
     fake.failNext(new GoogleApiError("Backend error", 500));
 
     await expect(
-      readTeam(fake.client, "spreadsheet-1", FAKE_ME, true),
+      readTeam(fake.client, "spreadsheet-1", FAKE_ME),
     ).rejects.toThrow("Backend error");
   });
 });
