@@ -237,7 +237,7 @@ export const createSheetsDataProvider = ({
     });
     maxIds = computeMaxIds(data);
     store = fakeRestDataProvider(
-      { ...data, sales: mergeTeam(saved, read) },
+      { ...data, sales: mergeTeam(saved, read, userId) },
       false,
       0,
     );
@@ -385,9 +385,14 @@ export const createSheetsDataProvider = ({
         );
       }
       const permission = await shareCrmFolder(email);
-      // The sales tab keeps the typed name, until they open the CRM and save
-      // their Google one: Drive may only give the start of their email.
-      const sale = { ...toSale(permission), first_name, last_name };
+      // Their Google name, as Drive gives it. Drive may only know an account
+      // outside the user's contacts or domain by the start of its email: the
+      // typed name then stands in, until they open the CRM and save their own.
+      const driveName = permission.displayName?.toLowerCase();
+      const sale =
+        driveName && !email.toLowerCase().startsWith(driveName)
+          ? toSale(permission)
+          : { ...toSale(permission), first_name, last_name };
       // A former teammate keeps their id, and becomes active again
       const previous = await findSale(sale.id);
       if (previous) {

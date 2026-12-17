@@ -135,10 +135,11 @@ describe("mergeTeam", () => {
     permissions: DrivePermission[],
     complete = true,
   ) =>
-    mergeTeam(saved as Sale[], {
-      members: await readTeamOf(permissions),
-      complete,
-    });
+    mergeTeam(
+      saved as Sale[],
+      { members: await readTeamOf(permissions), complete },
+      FAKE_ME.permissionId,
+    );
 
   it("keeps a teammate who lost their access, with their name, as disabled", async () => {
     const sales = await mergeWith([savedAnn, savedBob], [owner]);
@@ -172,6 +173,15 @@ describe("mergeTeam", () => {
     );
 
     expect(ann).toMatchObject({ first_name: "Ann", last_name: "Smith" });
+  });
+
+  it("names the user by their own Google profile, over the name given when adding them", async () => {
+    const [user] = await mergeWith(
+      [{ id: FAKE_ME.permissionId, first_name: "Jne", last_name: "Do" }],
+      [{ id: FAKE_ME.permissionId, type: "user", role: "writer" }],
+    );
+
+    expect(user).toMatchObject({ first_name: "Jane", last_name: "Doe" });
   });
 
   it("names a member without a saved name by their Google name", async () => {

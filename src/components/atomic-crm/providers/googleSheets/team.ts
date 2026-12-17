@@ -1,3 +1,5 @@
+import type { Identifier } from "ra-core";
+
 import type { RAFile, Sale } from "../../types";
 import {
   isPermissionError,
@@ -101,14 +103,16 @@ export const readTeam = async (
 export const mergeTeam = (
   saved: Sale[],
   { members, complete }: TeamRead,
+  userId: Identifier,
 ): Sale[] => {
   // The name saved in the tab wins: each member's own session saves their
   // Google name there (see the dataProvider), while Drive may only show others
-  // the start of their email. Before they open the CRM, it is the name typed
-  // when adding them. Without one, Drive's name.
+  // the start of their email. Before they open the CRM, it is the name given
+  // when adding them. Without one, Drive's name. The user's own profile always
+  // names them, as their session is about to save it.
   const named = members.map((member) => {
     const previous = saved.find((sale) => sale.id === member.id);
-    return previous?.first_name
+    return previous?.first_name && member.id !== userId
       ? {
           ...member,
           first_name: previous.first_name,

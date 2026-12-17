@@ -573,7 +573,32 @@ describe("Google Sheets dataProvider", () => {
     ]);
   });
 
-  it("saves the typed name of a new teammate, whatever name Drive gives at first", async () => {
+  it("saves the Google name of a new teammate, over a mistyped one", async () => {
+    const { fake, queue, dataProvider } = await setup();
+    const share = fake.client.createPermission;
+    fake.client.createPermission = async (...args) => ({
+      ...(await share(...args)),
+      displayName: "Bob Smith",
+    });
+
+    const bob = await dataProvider.salesCreate({
+      ...BOB,
+      first_name: "Bbo",
+      last_name: "Smiht",
+    });
+    await queue.flush();
+
+    expect(bob).toMatchObject({ first_name: "Bob", last_name: "Smith" });
+    expect(rowsOf(fake.read("sales"))).toContainEqual(
+      expect.objectContaining({
+        id: bob.id,
+        first_name: "Bob",
+        last_name: "Smith",
+      }),
+    );
+  });
+
+  it("saves the typed name of a new teammate whom Drive only knows by the start of their email", async () => {
     const { fake, queue, dataProvider } = await setup();
     const share = fake.client.createPermission;
     // Drive may only name a newly shared account by the start of its email
