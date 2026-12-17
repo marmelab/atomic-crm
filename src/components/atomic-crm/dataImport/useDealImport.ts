@@ -70,7 +70,6 @@ export function useDealImport(): ProcessImportBatch {
 
       const now = new Date().toISOString();
       return createEachRow(
-        // async, so a row that throws rejects its own promise only
         rows.map(async ({ row, companyName, stage }) =>
           dataProvider.create("deals", {
             data: {

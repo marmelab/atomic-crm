@@ -67,7 +67,6 @@ export function useContactImport() {
 
       return createEachRow(
         batch.map(
-          // async, so a row that throws rejects its own promise only
           async ({
             first_name,
             last_name,
