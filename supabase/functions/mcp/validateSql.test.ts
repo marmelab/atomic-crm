@@ -42,11 +42,6 @@ describe("validateReadOnly", () => {
       "UPDATE in string literal",
       "SELECT * FROM contacts WHERE note = 'Please UPDATE your info'",
     ],
-    [
-      "DROP in block comment",
-      "SELECT /* DROP TABLE contacts */ * FROM contacts",
-    ],
-    ["DROP in line comment", "SELECT * FROM contacts -- DROP TABLE contacts"],
     ["auth schema function", "SELECT * FROM tasks WHERE sales_id = auth.uid()"],
     ["pg_catalog schema function", "SELECT pg_catalog.now()"],
     ["public schema function", "SELECT public.search_query('john')"],
@@ -279,6 +274,64 @@ describe("validateReadOnly", () => {
     expect(validateReadOnly("SELECT * FROM net._http_response")).toMatch(
       /"net\._http_response" is not allowed/,
     );
+  });
+});
+
+describe("syntax the parser reads differently than Postgres", () => {
+  it.each([
+    ["comment markers in a string", "SELECT 'it''s -- not /* a $1 comment'"],
+    ["comment markers in a quoted identifier", 'SELECT 1 AS "a--b"'],
+    ["a trailing backslash in a string", "SELECT 'a\\', 'b'"],
+    ["non-ASCII text in quotes", "SELECT 'caf\xe9\xa0' AS \"pr\xe9nom\""],
+    ["a typed literal ending in e", "SELECT date'2024-01-01'"],
+    ["LIKE without a space", "SELECT id FROM contacts WHERE name LIKE'a%'"],
+    ["a double negation", "SELECT 1 - -1"],
+  ])("allows %s", (_label, sql) => {
+    expect(validateReadOnly(sql)).toBeNull();
+  });
+
+  it.each([
+    ["a line comment", "SELECT 1 -- note"],
+    ["a block comment", "SELECT 1 /* note */"],
+    [
+      "a call hidden by a nested comment",
+      "SELECT 1 /* /* */ -- */ , set_config('request.jwt.claims', '{}', true)",
+    ],
+    [
+      "a call hidden by quotes in comments",
+      "SELECT 1 /* ' */ , set_config('request.jwt.claims', '{}', true) /* ' */",
+    ],
+    [
+      "a call hidden by a Unicode line separator in a comment",
+      "SELECT 1 -- x\u{2028} || '\n , set_config(1) --'",
+    ],
+    ["an escape string", "SELECT E'\\'' , 2 --'"],
+    ["dollar quoting", "SELECT $$ -- $$"],
+    ["a parameter", "SELECT * FROM contacts WHERE id = $1"],
+  ])("refuses %s", (_label, sql) => {
+    expect(validateReadOnly(sql)).toMatch(/^Comments, escape strings/);
+  });
+
+  it.each([
+    [
+      "a Unicode-escaped identifier",
+      "SELECT U&\"\\0073\".ts_stat FROM concat('select 1') s",
+    ],
+    ["a Unicode-escaped string", "SELECT u&'\\0061'"],
+    [
+      "a no-break space outside quotes",
+      "SELECT \"as\xa0s\".ts_stat FROM concat('select 1') AS\xa0s",
+    ],
+  ])("refuses %s", (_label, sql) => {
+    expect(validateReadOnly(sql)).toMatch(/^Unicode escapes/);
+  });
+
+  it("refuses a call hidden by a nested comment in a write", () => {
+    expect(
+      validateWrite(
+        "INSERT INTO tasks (text) VALUES ('x') /* /* */ -- */ RETURNING set_config('request.jwt.claims', '{}', true)",
+      ),
+    ).toMatch(/^Comments, escape strings/);
   });
 });
 

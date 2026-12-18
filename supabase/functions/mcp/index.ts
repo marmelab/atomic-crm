@@ -23,10 +23,9 @@
 //    restricted to `public`, `pg_catalog`, `auth` and `information_schema`.
 //    It walks the raw AST so no syntactic position escapes it (DISTINCT ON
 //    and OVER once did). Columns of a function in FROM must be declared, as
-//    Postgres reads `s.ts_stat` as ts_stat(s). Comments are stripped first
-//    (stripComments.ts), as Postgres nests them and the parser does not, so a
-//    call hidden in one cannot pass; the stripped SQL is what is validated and
-//    what runs.
+//    Postgres reads `s.ts_stat` as ts_stat(s). Comments and
+//    the few other syntaxes the parser reads differently than Postgres are
+//    refused, as they could hide a call from the AST.
 //
 // 4. Postgres as the backstop for what the validator cannot know:
 //    - `SET LOCAL search_path = public`: the `http` (extensions schema) and
@@ -64,7 +63,6 @@ import {
 } from "npm:@supabase/server@1.9.1";
 import pg from "npm:pg@8.23.1";
 import { z } from "npm:zod@^4.3.6";
-import { stripComments } from "./stripComments.ts";
 import { validateReadOnly, validateWrite } from "./validateSql.ts";
 import {
   createRlsPostgres,
@@ -263,19 +261,15 @@ async function runValidatedSql(
 ): Promise<
   { success: true; data: unknown[] } | { success: false; error: string }
 > {
-  const stripped = stripComments(sql);
-  if ("error" in stripped) {
-    return { success: false, error: stripped.error };
-  }
   // validate() only accepts a single statement of an allowed type.
-  const validationError = validate(stripped.sql);
+  const validationError = validate(sql);
   if (validationError) {
     return { success: false, error: validationError };
   }
   try {
     return {
       success: true,
-      data: await postgres.query(stripped.sql, undefined, { readOnly }),
+      data: await postgres.query(sql, undefined, { readOnly }),
     };
   } catch (error) {
     return { success: false, error: errorMessage(error) };
@@ -339,6 +333,8 @@ Use this tool when the user asks about their CRM data such as:
 - Tasks and follow-ups
 - Custom fields and metadata
 
+Do not write comments in the SQL: they are refused.
+
 Row Level Security (RLS) is enforced - queries automatically return only data the authenticated user has permission to access.
 
 Use the *_summary views (contacts_summary, companies_summary) for queries that need aggregated data or search capabilities.
@@ -380,6 +376,8 @@ Use this tool for data modifications such as:
 - Creating new contacts, companies, deals, tasks, or notes
 - Updating existing records
 - Deleting records
+
+Do not write comments in the SQL: they are refused.
 
 Row Level Security (RLS) is enforced - mutations only affect data the authenticated user has permission to modify.
 

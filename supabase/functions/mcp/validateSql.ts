@@ -313,9 +313,29 @@ function collectStatementTypes(stmts: Statement[]): Set<string> {
   return types;
 }
 
+// Postgres and pgsql-ast-parser disagree on where some comments end, so a call
+// can hide in one: the parser reads `SELECT 1 /* /* */ -- */ , set_config(...)`
+// as `SELECT 1`. Comments are refused rather than interpreted. Quoted text is
+// blanked first, as it may contain comment markers; E'...' and $$...$$ are
+// refused because their quotes do not end where this regex thinks they do.
+function findAmbiguousSyntax(sql: string): string | null {
+  const withoutQuoted = sql.replace(/'[^']*'|"[^"]*"/g, "''");
+  if (/--|\/\*|\$|(?<![a-z_])e'/i.test(withoutQuoted)) {
+    return "Comments, escape strings (E'...') and $ are not supported.";
+  }
+  // The parser would read another identifier than Postgres does: U&"\0073" is
+  // s, and a no-break space is a letter for Postgres.
+  if (/u&'|[^\t-~]/i.test(withoutQuoted)) {
+    return "Unicode escapes (U&) and unquoted non-ASCII characters are not supported.";
+  }
+  return null;
+}
+
 function parseSingleStatement(
   sql: string,
 ): { stmts: Statement[] } | { error: string } {
+  const ambiguity = findAmbiguousSyntax(sql);
+  if (ambiguity) return { error: ambiguity };
   let stmts: Statement[];
   try {
     stmts = parse(sql);
