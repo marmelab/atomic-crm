@@ -22,8 +22,8 @@
 //    functions, and every schema-qualified reference (table, function, type)
 //    restricted to `public`, `pg_catalog`, `auth` and `information_schema`.
 //    It walks the raw AST so no syntactic position escapes it (DISTINCT ON
-//    and OVER once did). Columns of a function in FROM must be declared, as
-//    Postgres reads `s.ts_stat` as ts_stat(s). Comments and
+//    and OVER once did). Columns of a function in FROM cannot be qualified,
+//    as Postgres reads `s.ts_stat` as ts_stat(s). Comments and
 //    the few other syntaxes the parser reads differently than Postgres are
 //    refused, as they could hide a call from the AST.
 //
@@ -333,7 +333,7 @@ Use this tool when the user asks about their CRM data such as:
 - Tasks and follow-ups
 - Custom fields and metadata
 
-Do not write comments in the SQL: they are refused.
+Do not write comments in the SQL: they are refused. Do not prefix the columns of a function used in FROM: write "SELECT tag FROM contacts, unnest(tags) AS t(tag)", not "t.tag".
 
 Row Level Security (RLS) is enforced - queries automatically return only data the authenticated user has permission to access.
 
@@ -377,7 +377,7 @@ Use this tool for data modifications such as:
 - Updating existing records
 - Deleting records
 
-Do not write comments in the SQL: they are refused.
+Do not write comments in the SQL: they are refused. Do not prefix the columns of a function used in FROM: write "SELECT tag FROM contacts, unnest(tags) AS t(tag)", not "t.tag".
 
 Row Level Security (RLS) is enforced - mutations only affect data the authenticated user has permission to modify.
 

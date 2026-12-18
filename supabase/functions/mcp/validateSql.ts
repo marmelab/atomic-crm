@@ -161,24 +161,6 @@ const ALLOWED_SCHEMAS = new Set([
   "information_schema",
 ]);
 
-// Columns that functions usable in FROM return under a name of their own
-// (jsonb_each, jsonb_array_elements, WITH ORDINALITY, global_search). None may
-// be the name of a function that runs text as SQL.
-const FUNCTION_OUTPUT_COLUMNS = new Set([
-  "*",
-  "key",
-  "value",
-  "ordinality",
-  "resource",
-  "record_id",
-  "title",
-  "subtitle",
-  "contact_id",
-  "deal_id",
-  "date",
-  "content",
-]);
-
 // Postgres truncates longer identifiers, so two names that differ here could be
 // the same one there.
 const MAX_IDENTIFIER_BYTES = 63;
@@ -248,7 +230,7 @@ function* walk(node: unknown): Generator<object> {
 
 interface FromCall {
   function: { name: string };
-  alias?: { name: string; columns?: { name: string }[] };
+  alias?: { name: string };
 }
 
 function getFromCalls(node: object): FromCall[] {
@@ -262,13 +244,16 @@ function getFromCalls(node: object): FromCall[] {
 }
 
 // Postgres also calls a function through column syntax: in
-// `SELECT s.ts_stat FROM concat('select ...') s`, s has no ts_stat column, so
-// it runs ts_stat(s). The AST only shows a column, so a column of a function in
-// FROM must be a known output or declared in its alias. Scopes are ignored:
-// every function sharing the alias has to declare the column.
+// `SELECT s.ts_stat FROM concat('select ...') s`, it runs ts_stat(s). The AST
+// only shows a column, so a column of a function in FROM may not be qualified:
+// Postgres never reads a bare column name as a call. Scopes are ignored.
 function findFunctionAttribute(stmts: Statement[]): string | null {
   const nodes = [...walk(stmts)];
-  const fromCalls = nodes.flatMap(getFromCalls);
+  const functionAliases = new Set(
+    nodes
+      .flatMap(getFromCalls)
+      .map((call) => (call.alias ?? call.function).name),
+  );
   for (const node of nodes) {
     const { type, name, table } = node as {
       type?: unknown;
@@ -279,14 +264,8 @@ function findFunctionAttribute(stmts: Statement[]): string | null {
     if (new TextEncoder().encode(name).length > MAX_IDENTIFIER_BYTES) {
       return `Identifier "${name}" is too long: the limit is ${MAX_IDENTIFIER_BYTES} bytes.`;
     }
-    if (type !== "ref" || !table || FUNCTION_OUTPUT_COLUMNS.has(name)) continue;
-    const isUndeclared = fromCalls.some(
-      (call) =>
-        (call.alias ?? call.function).name === table.name &&
-        !call.alias?.columns?.some((column) => column.name === name),
-    );
-    if (isUndeclared) {
-      return `"${table.name}.${name}" is not allowed: declare the columns of a function used in FROM, e.g. "unnest(tags) AS t(tag)", then use "t.tag".`;
+    if (type === "ref" && table && functionAliases.has(table.name)) {
+      return `"${table.name}.${name}" is not allowed: do not prefix the columns of a function used in FROM. Name them in its alias, e.g. "unnest(tags) AS t(tag)", then use "tag".`;
     }
   }
   return null;

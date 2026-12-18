@@ -70,16 +70,16 @@ describe("validateReadOnly", () => {
     ],
     ["EXTRACT", "SELECT extract(year FROM created_at) FROM deals"],
     [
-      "known output columns of a function in FROM",
-      "SELECT c.first_name, e.value->>'email' FROM contacts c, jsonb_array_elements(c.email_jsonb) e",
+      "unqualified output column of a function in FROM",
+      "SELECT c.first_name, value->>'email' FROM contacts c, jsonb_array_elements(c.email_jsonb) e",
     ],
     [
       "declared column of a function in FROM",
-      "SELECT c.id, t.tag FROM contacts c CROSS JOIN LATERAL unnest(c.tags) AS t(tag)",
+      "SELECT c.id, tag FROM contacts c CROSS JOIN LATERAL unnest(c.tags) AS t(tag)",
     ],
     [
       "global_search columns",
-      "SELECT s.title, s.record_id FROM global_search('john') s",
+      "SELECT title, record_id FROM global_search('john') s",
     ],
   ])("allows %s", (_label, sql) => {
     expect(validateReadOnly(sql)).toBeNull();
@@ -228,6 +228,10 @@ describe("validateReadOnly", () => {
       "SELECT s.\"ts_stat\" FROM concat('select 1') s",
     ],
     [
+      "a declared column, when qualified",
+      "SELECT t.tag FROM contacts c, unnest(c.tags) AS t(tag)",
+    ],
+    [
       "ts_stat called next to a declared column",
       "SELECT s.ts_stat FROM concat('select 1') s(q)",
     ],
@@ -261,10 +265,10 @@ describe("validateReadOnly", () => {
     ).toMatch(/Function "ts_stat" is not allowed/);
   });
 
-  it("explains how to name the column of a function in FROM", () => {
+  it("explains how to use the column of a function in FROM", () => {
     expect(
       validateReadOnly("SELECT t.tag FROM contacts c, unnest(c.tags) t"),
-    ).toMatch(/"t\.tag" is not allowed: declare the columns/);
+    ).toMatch(/"t\.tag" is not allowed: do not prefix the columns/);
   });
 
   it("names the offending schema-qualified reference", () => {
