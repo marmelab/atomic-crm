@@ -228,10 +228,6 @@
           "type": "registry:component"
         },
         {
-          "path": "src/components/atomic-crm/root/CRMBase.tsx",
-          "type": "registry:component"
-        },
-        {
           "path": "src/components/atomic-crm/root/CRM.tsx",
           "type": "registry:component"
         },
@@ -253,6 +249,10 @@
         },
         {
           "path": "src/components/atomic-crm/providers/supabase/dataProvider.ts",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/providers/supabase/authRoutes.tsx",
           "type": "registry:component"
         },
         {

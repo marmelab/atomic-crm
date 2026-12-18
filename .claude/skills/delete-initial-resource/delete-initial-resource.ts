@@ -77,7 +77,6 @@ const dependentFiles: ResourceFiles = {
     "src/components/atomic-crm/layout/MobileNavigation.tsx",
     "src/test/StoryWrapper.tsx",
     "test-data/contacts.csv",
-    "src/components/atomic-crm/root/CRM.tsx",
     "src/components/atomic-crm/providers/googleSheets/schema.ts",
     "src/components/atomic-crm/providers/googleSheets/serialization.ts",
     "src/components/atomic-crm/providers/googleSheets/serialization.test.ts",
@@ -205,7 +204,6 @@ const dependentFiles: ResourceFiles = {
     "src/components/atomic-crm/layout/Header.tsx",
     "src/components/atomic-crm/layout/MobileNavigation.tsx",
     "src/test/StoryWrapper.tsx",
-    "src/components/atomic-crm/root/CRM.tsx",
     "src/components/atomic-crm/providers/googleSheets/schema.ts",
     "src/components/atomic-crm/providers/googleSheets/serialization.ts",
     "src/components/atomic-crm/providers/googleSheets/serialization.test.ts",
@@ -271,7 +269,6 @@ const dependentFiles: ResourceFiles = {
     "src/components/atomic-crm/root/ConfigurationContext.tsx",
     "src/components/atomic-crm/settings/SettingsPage.tsx",
     "src/App.tsx",
-    "src/components/atomic-crm/root/CRM.tsx",
     "src/components/atomic-crm/providers/googleSheets/schema.ts",
     "src/components/atomic-crm/providers/googleSheets/serialization.ts",
     "src/components/atomic-crm/providers/googleSheets/serialization.test.ts",
@@ -279,7 +276,7 @@ const dependentFiles: ResourceFiles = {
   ],
 } as const;
 const sharedDependentFiles: string[] = [
-  "src/components/atomic-crm/root/CRMBase.tsx",
+  "src/components/atomic-crm/root/CRM.tsx",
 ];
 const resourceFilesPath = "src/components/atomic-crm" as const;
 

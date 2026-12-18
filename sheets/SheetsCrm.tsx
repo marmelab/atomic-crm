@@ -1,6 +1,6 @@
 import { localStorageStore } from "ra-core";
 import { useMemo } from "react";
-import { CRMBase } from "@/components/atomic-crm/root/CRMBase";
+import { CRM } from "@/components/atomic-crm/root/CRM";
 import {
   CACHE_KEY_PREFIX,
   type GoogleProfile,
@@ -31,7 +31,7 @@ export const SheetsCrm = ({
 
   return (
     <SheetsCrmContext.Provider value={{ crm, session, profile }}>
-      <CRMBase
+      <CRM
         dataProvider={crm.dataProvider}
         authProvider={crm.authProvider}
         layout={SheetsLayout}

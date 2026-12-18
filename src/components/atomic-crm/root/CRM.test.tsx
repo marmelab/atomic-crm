@@ -19,7 +19,7 @@ const TitleAndSignOut = () => {
   );
 };
 
-describe("CRMBase", () => {
+describe("CRM", () => {
   it("keeps the settings when a sign-out doesn't go through", async () => {
     const screen = await render(
       <StoryWrapper

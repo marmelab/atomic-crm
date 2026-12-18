@@ -108,7 +108,7 @@ The codebase includes mutable dependencies that should be modified directly if n
 
 #### Configuration via `<CRM>` Component
 
-The `src/App.tsx` file renders the `<CRM>` component, which accepts props for domain-specific configuration:
+The `src/App.tsx` file renders the `<CRM>` component. `<CRM>` imports no backend: `App.tsx` passes the Supabase `dataProvider`, `authProvider`, `loginPage` and `authRoutes` (the demo and the Google Sheets edition pass their own). It also accepts props for domain-specific configuration:
 - `contactGender`: Gender options
 - `companySectors`: Company industry sectors
 - `dealCategories`, `dealStages`, `dealPipelineStatuses`: Deal configuration

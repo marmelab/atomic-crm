@@ -2,7 +2,7 @@ import type { AuthProvider } from "ra-core";
 import { render } from "vitest-browser-react";
 
 import { createDataProvider } from "../providers/fakerest";
-import { CRMBase } from "../root/CRMBase";
+import { CRM } from "../root/CRM";
 import type { Company, Contact } from "../types";
 
 const authProvider: AuthProvider = {
@@ -48,7 +48,7 @@ const expectAvatarInList = async (
   window.location.hash = "#/companies";
 
   const screen = await render(
-    <CRMBase
+    <CRM
       dataProvider={dataProvider}
       authProvider={authProvider}
       disableTelemetry
