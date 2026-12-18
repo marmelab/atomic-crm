@@ -234,17 +234,20 @@ function* walk(node: unknown): Generator<object> {
   for (const child of Object.values(node)) yield* walk(child);
 }
 
-interface FromCall {
+interface FunctionInFrom {
   function: { name: string };
   alias?: { name: string };
 }
 
-function getFromCalls(node: object): FromCall[] {
+// Functions a statement reads from, such as `unnest(tags) AS t(tag)` in
+// `SELECT tag FROM contacts, unnest(tags) AS t(tag)`. `from` is an array in a
+// SELECT, a single item in an UPDATE, and undefined in most nodes.
+function getFunctionsInFrom(node: object): FunctionInFrom[] {
   const { from } = node as { from?: unknown };
   return [from]
     .flat()
     .filter(
-      (item): item is FromCall & { type: "call" } =>
+      (item): item is FunctionInFrom & { type: "call" } =>
         typeof item === "object" && item !== null && isFunctionCallNode(item),
     );
 }
@@ -257,7 +260,7 @@ function findFunctionAttribute(stmts: Statement[]): string | null {
   const nodes = [...walk(stmts)];
   const functionAliases = new Set(
     nodes
-      .flatMap(getFromCalls)
+      .flatMap(getFunctionsInFrom)
       .map((call) => (call.alias ?? call.function).name),
   );
   for (const node of nodes) {
