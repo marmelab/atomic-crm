@@ -17,6 +17,7 @@ const ENV_KEYS = {
   supabasePublishableKey: "VITE_SB_PUBLISHABLE_KEY",
   isDemo: "VITE_IS_DEMO",
   inboundEmail: "VITE_INBOUND_EMAIL",
+  mcpUrl: "VITE_MCP_URL",
   attachmentsBucket: "VITE_ATTACHMENTS_BUCKET",
   googleWorkplaceDomain: "VITE_GOOGLE_WORKPLACE_DOMAIN",
   disableEmailPasswordAuthentication:

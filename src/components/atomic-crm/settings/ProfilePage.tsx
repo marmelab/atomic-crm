@@ -272,8 +272,7 @@ const ProfileForm = ({
           </CardContent>
         </Card>
       )}
-      {/* The MCP server is a Supabase edge function */}
-      {config.supabaseUrl && (
+      {config.mcpUrl && (
         <Card>
           <CardContent>
             <div className="space-y-4 justify-between">
@@ -287,7 +286,7 @@ const ProfileForm = ({
                   _: "Use this URL to connect your AI assistant to your CRM data via the Model Context Protocol (MCP).",
                 })}
               </p>
-              <CopyPaste value={`${config.supabaseUrl}/functions/v1/mcp`} />
+              <CopyPaste value={config.mcpUrl} />
             </div>
           </CardContent>
         </Card>

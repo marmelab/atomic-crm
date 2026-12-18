@@ -74,6 +74,7 @@ window._atomicCrmConfig = {
 | `VITE_SUPABASE_URL`                          | `supabaseUrl`                        |
 | `VITE_SB_PUBLISHABLE_KEY`                    | `supabasePublishableKey`             |
 | `VITE_INBOUND_EMAIL`                         | `inboundEmail`                       |
+| `VITE_MCP_URL`                               | `mcpUrl`                             |
 | `VITE_ATTACHMENTS_BUCKET`                    | `attachmentsBucket`                  |
 | `VITE_GOOGLE_WORKPLACE_DOMAIN`               | `googleWorkplaceDomain`              |
 | `VITE_DISABLE_EMAIL_PASSWORD_AUTHENTICATION` | `disableEmailPasswordAuthentication` |
@@ -81,6 +82,8 @@ window._atomicCrmConfig = {
 | `VITE_GOOGLE_CLIENT_ID`                      | `googleClientId`                     |
 | `VITE_GOOGLE_API_KEY`                        | `googleApiKey`                       |
 | `VITE_GOOGLE_PROJECT_NUMBER`                 | `googleProjectNumber`                |
+
+`mcpUrl` defaults to the [MCP server](../../users/mcp-server) of the Supabase backend (`<supabaseUrl>/functions/v1/mcp`): set it only when you serve the MCP server elsewhere.
 
 The last three keys only apply to the [Google Sheets edition](../google-sheets-own-project#configuring-the-app), which has no Supabase.
 

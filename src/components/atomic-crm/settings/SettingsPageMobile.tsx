@@ -586,8 +586,7 @@ const InboundEmailSection = () => {
 const McpServerSection = () => {
   const translate = useTranslate();
 
-  // The MCP server is a Supabase edge function
-  if (!config.supabaseUrl) return null;
+  if (!config.mcpUrl) return null;
 
   return (
     <div>
@@ -600,7 +599,7 @@ const McpServerSection = () => {
         })}
       </p>
       <SettingsGroup>
-        <CopyPasteRow value={`${config.supabaseUrl}/functions/v1/mcp`} />
+        <CopyPasteRow value={config.mcpUrl} />
       </SettingsGroup>
     </div>
   );
