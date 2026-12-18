@@ -1,6 +1,6 @@
 # Atomic CRM
 
-A full-featured CRM built with React, shadcn-admin-kit, and either Supabase or [Google Sheets](#google-sheets-edition).
+A full-featured CRM built with React, shadcn-admin-kit, and either Supabase or [Google Sheets](#running-the-app---google-sheets-edition).
 
 <https://github.com/user-attachments/assets/0d7554b5-49ef-41c6-bcc9-a76214fc5c99>
 
@@ -49,6 +49,8 @@ make install
 
 This will install the dependencies for the frontend and the backend, including a local Supabase instance.
 
+## Running the app - Supabase Edition
+
 Once your app is configured, start the app locally with the following command:
 
 ```sh
@@ -66,9 +68,9 @@ If you need debug the backend, you can access the following services:
 - Attachments storage: [http://localhost:54323/project/default/storage/buckets/attachments](http://localhost:54323/project/default/storage/buckets/attachments)
 - Inbucket email testing service: [http://localhost:54324/](http://localhost:54324/)
 
-## Google Sheets Edition
+## Running the app - Google Sheets Edition
 
-Atomic CRM also comes in a serverless edition that stores its data in a Google Sheets spreadsheet in your Google Drive. It needs no Supabase and no Docker: the browser calls the Google APIs directly, and you share the CRM with your team by sharing its Google Drive folder.
+Atomic CRM also comes in a serverless edition that stores data in a Google Sheets spreadsheet in your Google Drive. The browser calls the Google APIs directly, and you share the CRM with your team by sharing its Google Drive folder. There is no server component.
 
 After `make install`, start it with:
 
