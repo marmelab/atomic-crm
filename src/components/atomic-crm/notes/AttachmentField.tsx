@@ -1,4 +1,5 @@
 import { useFieldValue, useRecordContext, useTranslate } from "ra-core";
+import { useState } from "react";
 import type { FileFieldProps } from "@/components/admin";
 import { cn } from "@/lib/utils";
 
@@ -33,6 +34,9 @@ export const AttachmentField = (props: FileFieldProps) => {
       source: title,
     })?.toString() ?? title;
   const translate = useTranslate();
+  // An image the browser can't display (e.g. a Google Drive file of the Google
+  // Sheets edition) shows as a link
+  const [failedSrc, setFailedSrc] = useState<string>();
 
   if (sourceValue == null) {
     if (!empty) {
@@ -51,7 +55,7 @@ export const AttachmentField = (props: FileFieldProps) => {
 
   return (
     <div className={cn("inline-block", className)} {...rest}>
-      {isImageMimeType(type) ? (
+      {isImageMimeType(type) && failedSrc !== srcValue ? (
         <a
           href={srcValue}
           title={titleValue}
@@ -65,6 +69,7 @@ export const AttachmentField = (props: FileFieldProps) => {
             alt={titleValue}
             title={titleValue}
             src={srcValue}
+            onError={() => setFailedSrc(srcValue)}
             className="w-[200px] h-[100px] object-cover cursor-pointer object-left border border-border"
           />
         </a>

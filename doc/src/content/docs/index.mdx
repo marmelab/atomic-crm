@@ -89,23 +89,43 @@ If you need to reset the database, stop the Supabase instance with `npx supabase
 
 ## Configuring the Application
 
-The entry point of the application is the `src/App.tsx` file. By default, this file simply renders the `<CRM>` component, which is the root component of Atomic CRM.
+The entry point of the application is the `src/App.tsx` file. By default, this file renders the `<CRM>` component, which is the root component of Atomic CRM, on top of the Supabase backend: its data and auth providers, its login page, and its auth pages (sign-up, password reset, etc.).
 
 ```tsx
+import { StartPage } from "@/components/atomic-crm/login/StartPage";
+import {
+    authRoutes,
+    getAuthProvider,
+    getDataProvider,
+} from "@/components/atomic-crm/providers/supabase";
 import { CRM } from "@/components/atomic-crm/root/CRM";
 
-const App = () => <CRM />;
+const dataProvider = getDataProvider();
+const authProvider = getAuthProvider();
+
+const App = () => (
+    <CRM
+        dataProvider={dataProvider}
+        authProvider={authProvider}
+        loginPage={StartPage}
+        authRoutes={authRoutes}
+    />
+);
 
 export default App;
 ```
 
 `<CRM>` accepts various props to customize the application domain and look and feel. For instance, the following code snippet shows how to customize the app title, the task types, and deal categories.
 
-```tsx {5-7}
-import { CRM } from "@/components/atomic-crm/root/CRM";
+```tsx {9-11}
+// imports and providers as above
 
 const App = () => (
     <CRM
+        dataProvider={dataProvider}
+        authProvider={authProvider}
+        loginPage={StartPage}
+        authRoutes={authRoutes}
         title="Acme CRM"
         taskTypes={[
             { value: 'call', label: 'Call' },

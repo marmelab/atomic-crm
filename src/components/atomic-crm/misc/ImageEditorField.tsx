@@ -30,6 +30,30 @@ const ImageEditorField = (props: ImageEditorFieldProps) => {
   const width = props.width || (type === "avatar" ? 50 : 200);
   const height = props.height || (type === "avatar" ? 50 : 200);
 
+  const image = (
+    <div
+      className={`rounded ${props.backgroundImageColor ? "p-4" : "p-0"}`}
+      style={{
+        backgroundColor: props.backgroundImageColor || "transparent",
+      }}
+    >
+      {props.type === "avatar" ? (
+        <Avatar style={{ width, height }}>
+          <AvatarImage src={imageUrl} />
+          <AvatarFallback>{emptyText}</AvatarFallback>
+        </Avatar>
+      ) : (
+        <img
+          src={imageUrl}
+          className="object-cover"
+          style={{ width, height }}
+          alt=""
+        />
+      )}
+    </div>
+  );
+  if (props.readOnly) return image;
+
   return (
     <>
       <button
@@ -42,26 +66,7 @@ const ImageEditorField = (props: ImageEditorFieldProps) => {
           linkPosition === "right" ? "gap-2" : "gap-1"
         } cursor-pointer rounded outline-none focus-visible:ring-3 focus-visible:ring-ring/50`}
       >
-        <div
-          className={`rounded ${props.backgroundImageColor ? "p-4" : "p-0"}`}
-          style={{
-            backgroundColor: props.backgroundImageColor || "transparent",
-          }}
-        >
-          {props.type === "avatar" ? (
-            <Avatar style={{ width, height }}>
-              <AvatarImage src={imageUrl} />
-              <AvatarFallback>{emptyText}</AvatarFallback>
-            </Avatar>
-          ) : (
-            <img
-              src={imageUrl}
-              className="object-cover"
-              style={{ width, height }}
-              alt=""
-            />
-          )}
-        </div>
+        {image}
         {linkPosition !== "none" && (
           <span className="text-xs underline hover:no-underline text-center">
             {translate("crm.image_editor.change")}
@@ -115,7 +120,8 @@ const ImageEditorDialog = (props: ImageEditorDialogProps) => {
         props.source,
         {
           src: croppedImage,
-          title: newFile.name,
+          // Without a new file, the name of newFile is the previous src
+          title: file?.name ?? initialValue?.title,
           rawFile: newFile,
         },
         { shouldDirty: true },
@@ -212,6 +218,8 @@ export interface ImageEditorFieldProps {
   backgroundImageColor?: string;
   className?: string;
   emptyText?: string;
+  /** Shows the image without letting the user change it */
+  readOnly?: boolean;
 }
 
 export interface ImageEditorDialogProps extends ImageEditorFieldProps {

@@ -1,3 +1,4 @@
+import { StartPage } from "@/components/atomic-crm/login/StartPage";
 import { CRM } from "@/components/atomic-crm/root/CRM";
 import {
   authProvider,
@@ -9,6 +10,7 @@ const App = () => (
   <CRM
     dataProvider={dataProvider}
     authProvider={authProvider}
+    loginPage={StartPage}
     store={memoryStore()}
   />
 );

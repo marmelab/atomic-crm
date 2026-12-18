@@ -108,7 +108,7 @@ The codebase includes mutable dependencies that should be modified directly if n
 
 #### Configuration via `<CRM>` Component
 
-The `src/App.tsx` file renders the `<CRM>` component, which accepts props for domain-specific configuration:
+The `src/App.tsx` file renders the `<CRM>` component. `<CRM>` imports no backend: `App.tsx` passes the Supabase `dataProvider`, `authProvider`, `loginPage` and `authRoutes` (the demo and the Google Sheets edition pass their own). It also accepts props for domain-specific configuration:
 - `contactGender`: Gender options
 - `companySectors`: Company industry sectors
 - `dealCategories`, `dealStages`, `dealPipelineStatuses`: Deal configuration
@@ -160,17 +160,30 @@ The project uses TypeScript path aliases configured in `tsconfig.json` and `comp
 
 ### Adding Custom Fields
 
-When modifying contact or company data structures:
+When modifying contact, company or deal data structures, update the shared code, then every provider.
+
+#### All providers
+
+- Update the CSV sample of the resource: `src/components/atomic-crm/contacts/contacts_export.csv`, `src/components/atomic-crm/dataImport/companies_sample.csv` or `src/components/atomic-crm/dataImport/deals_sample.csv`
+- Update the matching import function: `src/components/atomic-crm/contacts/useContactImport.tsx`, `src/components/atomic-crm/dataImport/useCompanyImport.ts` or `src/components/atomic-crm/dataImport/useDealImport.ts`
+- Don't forget the export functions
+- Don't forget the contact merge logic
+
+#### Supabase
+
 1. Edit the relevant schema file in `supabase/schemas/` (table in `01_tables.sql`, views in `03_views.sql`, etc.)
-2. Generate a migration: `npx supabase db diff --local -f <name>`
-3. Apply it: `npx supabase migration up --local`
-4. Update the CSV sample of the resource: `src/components/atomic-crm/contacts/contacts_export.csv`, `src/components/atomic-crm/dataImport/companies_sample.csv` or `src/components/atomic-crm/dataImport/deals_sample.csv`
-5. Update the matching import function: `src/components/atomic-crm/contacts/useContactImport.tsx`, `src/components/atomic-crm/dataImport/useCompanyImport.ts` or `src/components/atomic-crm/dataImport/useDealImport.ts`
-6. If using FakeRest, update data generators in `src/components/atomic-crm/providers/fakerest/dataGenerator/`
-7. Don't forget to update the related view (`contacts_summary`, `companies_summary`) in `03_views.sql`
-8. Don't forget the export functions
-9. Don't forget the contact merge logic
-10. If the new field stores files uploaded to the attachments bucket, add its column to the reference list in `supabase/functions/delete_note_attachments/index.ts`, otherwise a file it shares with a note gets deleted when that note drops it
+2. Update the related view (`contacts_summary`, `companies_summary`) in `03_views.sql`
+3. Generate a migration: `npx supabase db diff --local -f <name>`
+4. Apply it: `npx supabase migration up --local`
+5. If the new field stores files uploaded to the attachments bucket, add its column to the reference list in `supabase/functions/delete_note_attachments/index.ts`, otherwise a file it shares with a note gets deleted when that note drops it
+
+#### FakeRest
+
+- Update the data generators in `src/components/atomic-crm/providers/fakerest/dataGenerator/`
+
+#### Google Sheets
+
+- Add its column to `src/components/atomic-crm/providers/googleSheets/schema.ts`, otherwise the Google Sheets edition does not save it. Existing spreadsheets get the new column when they are opened.
 
 ### Running with Test Data
 

@@ -25,6 +25,11 @@ function Avatar({
 }
 
 function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props) {
+  // Without an image, Base UI sets the "error" status as soon as it mounts:
+  // many avatars mounting at once (e.g. the companies grid with a fast data
+  // provider) then exceed React's limit of nested updates. The fallback shows
+  // anyway.
+  if (!props.src && !props.srcSet) return null
   return (
     <AvatarPrimitive.Image
       data-slot="avatar-image"

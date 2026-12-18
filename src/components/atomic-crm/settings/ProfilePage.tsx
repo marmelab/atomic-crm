@@ -3,6 +3,7 @@ import { Check, CircleX, Copy, Pencil, Save } from "lucide-react";
 import {
   email,
   Form,
+  useCanAccess,
   useDataProvider,
   useGetIdentity,
   useGetOne,
@@ -34,6 +35,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
+import { disableEmailPasswordAuthentication } from "../login/authConfig";
 import ImageEditorField from "../misc/ImageEditorField";
 import type { CrmDataProvider } from "../providers/types";
 import { config } from "../root/config";
@@ -111,6 +113,16 @@ const ProfileForm = ({
   const { identity, refetch } = useGetIdentity();
   const { isDirty } = useFormState();
   const dataProvider = useDataProvider<CrmDataProvider>();
+  // e.g. in the Google Sheets edition, where it comes from the Google account
+  const { canAccess: canEditProfile } = useCanAccess({
+    resource: "profile",
+    action: "edit",
+  });
+  const isReadOnly = canEditProfile === false;
+  const { canAccess: canChangePassword } = useCanAccess({
+    resource: "profile",
+    action: "change_password",
+  });
 
   const { mutate: updatePassword } = useMutation({
     mutationKey: ["updatePassword"],
@@ -186,6 +198,11 @@ const ProfileForm = ({
               {translate("crm.profile.title")}
             </h2>
           </div>
+          {isReadOnly && (
+            <p className="mb-4 text-sm text-muted-foreground">
+              {translate("crm.profile.read_only")}
+            </p>
+          )}
 
           <div className="space-y-4 mb-4">
             <ImageEditorField
@@ -193,6 +210,7 @@ const ProfileForm = ({
               type="avatar"
               onSave={handleAvatarUpdate}
               linkPosition="right"
+              readOnly={isReadOnly}
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <TextRender source="first_name" isEditMode={isEditMode} />
@@ -204,29 +222,35 @@ const ProfileForm = ({
           </div>
 
           <div className="flex flex-row justify-end gap-2">
-            {!isEditMode && (
-              <>
-                <Button
-                  variant="outline"
-                  type="button"
-                  onClick={handleClickOpenPasswordChange}
-                >
-                  {translate("crm.profile.password.change")}
-                </Button>
-              </>
-            )}
+            {/* No password to change without email/password authentication,
+                or with an external account (e.g. Google in the Sheets edition) */}
+            {!isEditMode &&
+              !disableEmailPasswordAuthentication &&
+              canChangePassword && (
+                <>
+                  <Button
+                    variant="outline"
+                    type="button"
+                    onClick={handleClickOpenPasswordChange}
+                  >
+                    {translate("crm.profile.password.change")}
+                  </Button>
+                </>
+              )}
 
-            <Button
-              type="button"
-              variant={isEditMode ? "ghost" : "outline"}
-              onClick={() => setEditMode(!isEditMode)}
-              className="flex items-center"
-            >
-              {isEditMode ? <CircleX /> : <Pencil />}
-              {isEditMode
-                ? translate("ra.action.cancel")
-                : translate("ra.action.edit")}
-            </Button>
+            {!isReadOnly && (
+              <Button
+                type="button"
+                variant={isEditMode ? "ghost" : "outline"}
+                onClick={() => setEditMode(!isEditMode)}
+                className="flex items-center"
+              >
+                {isEditMode ? <CircleX /> : <Pencil />}
+                {isEditMode
+                  ? translate("ra.action.cancel")
+                  : translate("ra.action.edit")}
+              </Button>
+            )}
 
             {isEditMode && (
               <Button type="submit" disabled={!isDirty} variant="outline">
@@ -255,23 +279,25 @@ const ProfileForm = ({
           </CardContent>
         </Card>
       )}
-      <Card>
-        <CardContent>
-          <div className="space-y-4 justify-between">
-            <h2 className="text-xl font-semibold text-muted-foreground">
-              {translate("crm.profile.mcp.title", {
-                _: "MCP Server",
-              })}
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              {translate("crm.profile.mcp.description", {
-                _: "Use this URL to connect your AI assistant to your CRM data via the Model Context Protocol (MCP).",
-              })}
-            </p>
-            <CopyPaste value={`${config.supabaseUrl}/functions/v1/mcp`} />
-          </div>
-        </CardContent>
-      </Card>
+      {config.mcpUrl && (
+        <Card>
+          <CardContent>
+            <div className="space-y-4 justify-between">
+              <h2 className="text-xl font-semibold text-muted-foreground">
+                {translate("crm.profile.mcp.title", {
+                  _: "MCP Server",
+                })}
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                {translate("crm.profile.mcp.description", {
+                  _: "Use this URL to connect your AI assistant to your CRM data via the Model Context Protocol (MCP).",
+                })}
+              </p>
+              <CopyPaste value={config.mcpUrl} />
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 };
