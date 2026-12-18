@@ -53,7 +53,7 @@ Set the three values in `.env.sheets`, or in `.env.sheets.local` (not committed)
 
 Users then sign in with this project. Without these values, the app opens on the _Use your own Google project_ form, where users paste them (the app remembers them). Users can also reach this form from a link on the sign-in screen.
 
-`npm run build:sheets` writes these values to `dist/config.js`. Deploy the `dist` directory to any static host, on an origin of its own (see the [Security Model](#security-model)). To change the values without rebuilding, edit the `googleClientId`, `googleApiKey` and `googleProjectNumber` keys of `config.js` (see [Runtime Configuration](../deploy#runtime-configuration)). Keep its `disableEmailPasswordAuthentication: true`, set by `.env.sheets`: Google accounts have no password in Atomic CRM, so the profile page must not offer a password change.
+`npm run build:sheets` writes these values to `dist/config.js`. Deploy the `dist` directory to any static host, on an origin of its own (see the [Security Model](#security-model)). To change the values without rebuilding, edit the `googleClientId`, `googleApiKey` and `googleProjectNumber` keys of `config.js` (see [Runtime Configuration](../deploy#runtime-configuration)).
 
 If the Google sign-in popup shows an error:
 

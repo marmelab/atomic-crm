@@ -58,6 +58,10 @@ const ChangePasswordButton = () => {
   const notify = useNotify();
   const { identity } = useGetIdentity();
   const dataProvider = useDataProvider<CrmDataProvider>();
+  const { canAccess: canChangePassword } = useCanAccess({
+    resource: "profile",
+    action: "change_password",
+  });
 
   const { mutate: updatePassword } = useMutation({
     mutationKey: ["updatePassword"],
@@ -83,8 +87,9 @@ const ChangePasswordButton = () => {
     },
   });
 
-  // No password to change without email/password authentication
-  if (disableEmailPasswordAuthentication) return null;
+  // No password to change without email/password authentication, or with an
+  // external account (e.g. Google in the Sheets edition)
+  if (disableEmailPasswordAuthentication || !canChangePassword) return null;
 
   return (
     <Button

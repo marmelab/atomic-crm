@@ -77,7 +77,7 @@ describe("Google Sheets authProvider", () => {
     ).toBe(false);
   });
 
-  it("never lets users edit their profile, which is their Google account", async () => {
+  it("never lets users edit their profile or password, which are their Google account", async () => {
     const authProvider = createSheetsAuthProvider({
       dataProvider: setup([admin]),
       profile,
@@ -87,6 +87,12 @@ describe("Google Sheets authProvider", () => {
 
     expect(
       await authProvider.canAccess!({ action: "edit", resource: "profile" }),
+    ).toBe(false);
+    expect(
+      await authProvider.canAccess!({
+        action: "change_password",
+        resource: "profile",
+      }),
     ).toBe(false);
   });
 

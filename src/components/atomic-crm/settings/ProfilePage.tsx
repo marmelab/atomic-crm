@@ -119,6 +119,10 @@ const ProfileForm = ({
     action: "edit",
   });
   const isReadOnly = canEditProfile === false;
+  const { canAccess: canChangePassword } = useCanAccess({
+    resource: "profile",
+    action: "change_password",
+  });
 
   const { mutate: updatePassword } = useMutation({
     mutationKey: ["updatePassword"],
@@ -218,18 +222,21 @@ const ProfileForm = ({
           </div>
 
           <div className="flex flex-row justify-end gap-2">
-            {/* No password to change without email/password authentication */}
-            {!isEditMode && !disableEmailPasswordAuthentication && (
-              <>
-                <Button
-                  variant="outline"
-                  type="button"
-                  onClick={handleClickOpenPasswordChange}
-                >
-                  {translate("crm.profile.password.change")}
-                </Button>
-              </>
-            )}
+            {/* No password to change without email/password authentication,
+                or with an external account (e.g. Google in the Sheets edition) */}
+            {!isEditMode &&
+              !disableEmailPasswordAuthentication &&
+              canChangePassword && (
+                <>
+                  <Button
+                    variant="outline"
+                    type="button"
+                    onClick={handleClickOpenPasswordChange}
+                  >
+                    {translate("crm.profile.password.change")}
+                  </Button>
+                </>
+              )}
 
             {!isReadOnly && (
               <Button
