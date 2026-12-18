@@ -15,14 +15,19 @@ import type { ImportCell, ImportRow, ProcessImportBatch } from "./types";
 import { validateClosingDate } from "../deals/dealUtils";
 
 /**
- * The database refuses closing dates outside the range the deal form allows, so
- * an out-of-range date is dropped rather than failing the whole deal.
+ * An empty cell means no closing date. Anything else must be a date the deal
+ * form accepts, otherwise the row fails.
  * Kept as a plain YYYY-MM-DD date: FakeRest stores the value as is, and the deal
  * page only displays that format.
  */
 const toClosingDate = (cell: ImportCell): string | undefined => {
-  const date = toIsoDate(cell)?.slice(0, 10);
-  return date && !validateClosingDate(date) ? date : undefined;
+  const text = toText(cell);
+  if (text === undefined) return undefined;
+  const date = toIsoDate(text)?.slice(0, 10);
+  if (!date || validateClosingDate(date)) {
+    throw new Error(`Invalid expected_closing_date: "${text}"`);
+  }
+  return date;
 };
 
 /** One CSV row, with the values needed before its deal can be created. */
@@ -65,7 +70,7 @@ export function useDealImport(): ProcessImportBatch {
 
       const now = new Date().toISOString();
       return createEachRow(
-        rows.map(({ row, companyName, stage }) =>
+        rows.map(async ({ row, companyName, stage }) =>
           dataProvider.create("deals", {
             data: {
               name: toText(row.name),

@@ -229,19 +229,23 @@ describe("DataImportButton", () => {
     expect(deals[1].stage).toBe("opportunity");
   });
 
-  it("imports a deal whose closing date the database would refuse, without that date", async () => {
-    const { dataProvider, screen } = await renderImport(useDealImport, [
-      { name: "Typo", expected_closing_date: "0226-09-30" },
-    ]);
+  it.each(["0226-09-30", "2026-02-31", "not a date"])(
+    "fails only the deal row whose closing date is %s",
+    async (closingDate) => {
+      const { dataProvider, screen } = await renderImport(useDealImport, [
+        { name: "Typo", expected_closing_date: closingDate },
+        { name: "Valid", expected_closing_date: "2026-09-30" },
+      ]);
 
-    await screen.getByRole("button", { name: "run import" }).click();
-    await expect.element(screen.getByText("imported")).toBeVisible();
+      await screen.getByRole("button", { name: "run import" }).click();
+      await expect.element(screen.getByText("imported")).toBeVisible();
 
-    const { data: deals } = await listAll(dataProvider, "deals");
-    expect(deals).toHaveLength(1);
-    expect(deals[0].name).toBe("Typo");
-    expect(deals[0].expected_closing_date).toBeUndefined();
-  });
+      const { data: deals } = await listAll(dataProvider, "deals");
+      expect(deals).toHaveLength(1);
+      expect(deals[0].name).toBe("Valid");
+      expect(deals[0].expected_closing_date).toBe("2026-09-30");
+    },
+  );
 
   it("appends imported deals below the deals already in their stage", async () => {
     const { dataProvider, screen } = await renderImport(
