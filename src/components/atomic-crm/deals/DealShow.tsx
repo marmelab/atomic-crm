@@ -30,7 +30,7 @@ import {
   findDealLabel,
   formatDealCategories,
   formatISODateString,
-  isISODateString,
+  isPastISODateString,
 } from "./dealUtils";
 
 export const DealShow = ({ open, id }: { open: boolean; id?: string }) => {
@@ -102,8 +102,7 @@ const DealShowContent = () => {
                     : (formatISODateString(closingDate) ??
                       translate("resources.deals.invalid_date"))}
                 </span>
-                {isISODateString(closingDate) &&
-                new Date(closingDate) < new Date() ? (
+                {isPastISODateString(closingDate) ? (
                   <Badge variant="destructive">
                     {translate("crm.common.past")}
                   </Badge>

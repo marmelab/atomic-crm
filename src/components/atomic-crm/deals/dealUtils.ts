@@ -1,4 +1,4 @@
-import { format } from "date-fns";
+import { format, isBefore, parseISO, startOfToday } from "date-fns";
 
 import type { DealStage, LabeledValue } from "../types";
 
@@ -73,10 +73,9 @@ export function formatISODateString(dateString: string): string | null {
   if (!isISODateString(dateString)) {
     return null;
   }
-  // Some browsers will consider a date in the format YYYY-MM-DD as UTC, which can cause off-by-one-day issues depending on the user's timezone.
-  // To avoid this, we can parse the date components manually and create a date object in the local timezone.
-  const [year, month, day] = dateString.split("-").map(Number);
-  const date = new Date(year, month - 1, day);
+  return format(parseISO(dateString), "PP");
+}
 
-  return format(date, "PP");
+export function isPastISODateString(value: unknown): boolean {
+  return isISODateString(value) && isBefore(parseISO(value), startOfToday());
 }
