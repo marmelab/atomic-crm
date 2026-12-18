@@ -22,9 +22,11 @@
 //    functions, and every schema-qualified reference (table, function, type)
 //    restricted to `public`, `pg_catalog`, `auth` and `information_schema`.
 //    It walks the raw AST so no syntactic position escapes it (DISTINCT ON
-//    and OVER once did). Comments are stripped first (stripComments.ts), as
-//    Postgres nests them and the parser does not, so a call hidden in one
-//    cannot pass; the stripped SQL is what is validated and what runs.
+//    and OVER once did). Columns of a function in FROM must be declared, as
+//    Postgres reads `s.ts_stat` as ts_stat(s). Comments are stripped first
+//    (stripComments.ts), as Postgres nests them and the parser does not, so a
+//    call hidden in one cannot pass; the stripped SQL is what is validated and
+//    what runs.
 //
 // 4. Postgres as the backstop for what the validator cannot know:
 //    - `SET LOCAL search_path = public`: the `http` (extensions schema) and

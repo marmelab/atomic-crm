@@ -36,6 +36,7 @@ describe("stripComments", () => {
     ],
     ["a quoted identifier", 'SELECT 1 AS "a--b/*c" FROM t'],
     ["an unterminated string, left for the parser", "SELECT 'abc -- def"],
+    ["a string with a no-break space", "SELECT 'a\xa0-- b'"],
   ])("leaves comment markers inside %s", (_label, sql) => {
     expect(strip(sql)).toBe(sql);
   });
@@ -50,6 +51,15 @@ describe("stripComments", () => {
     ["an escape string", "SELECT E'\\'' , 2 --'"],
     ["dollar quoting", "SELECT $$ -- $$"],
     ["a parameter", "SELECT * FROM contacts WHERE id = $1"],
+    [
+      "a Unicode-escaped identifier",
+      "SELECT U&\"\\0073\".ts_stat FROM concat('select 1') s",
+    ],
+    ["a Unicode-escaped string", "SELECT u&'\\0061'"],
+    [
+      "a no-break space outside quotes",
+      "SELECT \"as\xa0s\".ts_stat FROM concat('select 1') AS\xa0s",
+    ],
   ])("refuses %s", (_label, sql) => {
     expect(stripComments(sql)).toEqual({ error: expect.any(String) });
   });

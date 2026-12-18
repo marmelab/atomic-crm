@@ -74,6 +74,18 @@ describe("validateReadOnly", () => {
       "SELECT e->>'email' FROM contacts, jsonb_array_elements(email_jsonb) e",
     ],
     ["EXTRACT", "SELECT extract(year FROM created_at) FROM deals"],
+    [
+      "known output columns of a function in FROM",
+      "SELECT c.first_name, e.value->>'email' FROM contacts c, jsonb_array_elements(c.email_jsonb) e",
+    ],
+    [
+      "declared column of a function in FROM",
+      "SELECT c.id, t.tag FROM contacts c CROSS JOIN LATERAL unnest(c.tags) AS t(tag)",
+    ],
+    [
+      "global_search columns",
+      "SELECT s.title, s.record_id FROM global_search('john') s",
+    ],
   ])("allows %s", (_label, sql) => {
     expect(validateReadOnly(sql)).toBeNull();
   });
@@ -207,6 +219,43 @@ describe("validateReadOnly", () => {
       "SELECT ts_rewrite('a'::tsquery, 'select set_config(''role'', ''postgres'', true)')",
     ],
     ["a function that is not allowlisted", "SELECT pg_notify('x', 'y')"],
+    // Postgres reads s.ts_stat as ts_stat(s) when s has no such column
+    [
+      "ts_stat called as a column of a function alias",
+      "SELECT s.ts_stat FROM concat('select to_tsvector(set_config(''request.jwt.claims'', ''{}'', true))') s",
+    ],
+    [
+      "ts_stat called as a column of an unaliased function",
+      "SELECT concat.ts_stat FROM concat('select 1')",
+    ],
+    [
+      "ts_stat called as a quoted column",
+      "SELECT s.\"ts_stat\" FROM concat('select 1') s",
+    ],
+    [
+      "ts_stat called next to a declared column",
+      "SELECT s.ts_stat FROM concat('select 1') s(q)",
+    ],
+    [
+      "ts_stat called on an alias of the same name",
+      "SELECT ts_stat.ts_stat FROM jsonb_array_elements_text('[\"select 1\"]') ts_stat",
+    ],
+    [
+      "ts_stat called on a joined function",
+      "SELECT s.ts_stat FROM contacts c JOIN concat('select 1') s ON true",
+    ],
+    [
+      "ts_stat called from a correlated subquery",
+      "SELECT (SELECT s.ts_stat::text LIMIT 1) FROM concat('select 1') s",
+    ],
+    [
+      "ts_stat column declared by a homonymous alias in another scope",
+      "SELECT s.ts_stat FROM concat('select 1') s WHERE EXISTS (SELECT 1 FROM concat('x') s(ts_stat))",
+    ],
+    [
+      "an alias Postgres truncates to the one of a function",
+      `SELECT ${"a".repeat(64)}.ts_stat FROM concat('select 1') ${"a".repeat(63)}`,
+    ],
   ])("rejects %s", (_label, sql) => {
     expect(validateReadOnly(sql)).not.toBeNull();
   });
@@ -215,6 +264,12 @@ describe("validateReadOnly", () => {
     expect(
       validateReadOnly("SELECT word FROM pg_catalog.ts_stat('select 1')"),
     ).toMatch(/Function "ts_stat" is not allowed/);
+  });
+
+  it("explains how to name the column of a function in FROM", () => {
+    expect(
+      validateReadOnly("SELECT t.tag FROM contacts c, unnest(c.tags) t"),
+    ).toMatch(/"t\.tag" is not allowed: declare the columns/);
   });
 
   it("names the offending schema-qualified reference", () => {
@@ -314,6 +369,14 @@ describe("validateWrite", () => {
     [
       "ts_stat forging the claims in an INSERT ... SELECT (admin impersonation)",
       "INSERT INTO tasks (text) SELECT word FROM ts_stat('select to_tsvector(set_config(''request.jwt.claims'', ''{}'', true))')",
+    ],
+    [
+      "ts_stat called as a column in an upsert (admin impersonation)",
+      "INSERT INTO configuration (id, config) VALUES (1, to_jsonb((SELECT s.ts_stat::text FROM concat('select to_tsvector(set_config(''request.jwt.claims'', ''{}'', true))') s LIMIT 1))) ON CONFLICT (id) DO UPDATE SET config = '{}' RETURNING id",
+    ],
+    [
+      "ts_stat called as a column in an UPDATE ... FROM",
+      "UPDATE tasks SET text = s.ts_stat::text FROM concat('select 1') s WHERE id = 1",
     ],
   ])("rejects %s", (_label, sql) => {
     expect(validateWrite(sql)).not.toBeNull();
