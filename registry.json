@@ -224,10 +224,6 @@
           "type": "registry:component"
         },
         {
-          "path": "src/components/atomic-crm/root/UserMenuItemsContext.tsx",
-          "type": "registry:component"
-        },
-        {
           "path": "src/components/atomic-crm/root/ConfigurationContext.tsx",
           "type": "registry:component"
         },

@@ -7,10 +7,6 @@ import { UserMenu } from "@/components/admin/user-menu";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
 import { useConfigurationContext } from "../root/ConfigurationContext";
-import {
-  useUserMenuItems,
-  type UserMenuItem,
-} from "../root/UserMenuItemsContext";
 import { ImportPage } from "../misc/ImportPage";
 import { ChangelogPage } from "../misc/ChangelogPage";
 import { GlobalSearchButton } from "../search/GlobalSearchButton";
@@ -19,7 +15,6 @@ const Header = () => {
   const { darkModeLogo, lightModeLogo, title } = useConfigurationContext();
   const location = useLocation();
   const translate = useTranslate();
-  const userMenuItems = useUserMenuItems();
 
   let currentPath: string | boolean = "/";
   if (matchPath("/", location.pathname)) {
@@ -100,9 +95,6 @@ const Header = () => {
                   </CanAccess>
                   <ImportFromJsonMenuItem />
                   <ChangelogMenuItem />
-                  {userMenuItems.map((item) => (
-                    <ExtraMenuItem key={item.label} item={item} />
-                  ))}
                 </UserMenu>
               </div>
             </div>
@@ -133,26 +125,6 @@ const NavigationTab = ({
     {label}
   </Link>
 );
-
-const ExtraMenuItem = ({ item }: { item: UserMenuItem }) => {
-  const translate = useTranslate();
-  const userMenuContext = useUserMenu();
-  if (!userMenuContext) {
-    throw new Error("<ExtraMenuItem> must be used inside <UserMenu>");
-  }
-  return (
-    <DropdownMenuItem
-      onClick={() => {
-        userMenuContext.onClose();
-        item.onClick();
-      }}
-      className="flex items-center gap-2"
-    >
-      {item.icon}
-      {translate(item.label, { _: item.label })}
-    </DropdownMenuItem>
-  );
-};
 
 const UsersMenu = () => {
   const translate = useTranslate();

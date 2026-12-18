@@ -44,10 +44,6 @@ import {
 } from "./defaultConfiguration";
 import { i18nProvider as defaulti18nProvider } from "../providers/commons/i18nProvider";
 import { useIsMobile } from "@/hooks/use-mobile.ts";
-import {
-  UserMenuItemsContext,
-  type UserMenuItem,
-} from "./UserMenuItemsContext";
 import { MobileTasksList } from "../tasks/MobileTasksList.tsx";
 import { ContactListMobile } from "../contacts/ContactList.tsx";
 import { ContactShow } from "../contacts/ContactShow.tsx";
@@ -67,8 +63,6 @@ export type CRMBaseProps = {
   loginPage?: CoreAdminProps["loginPage"];
   /** `<Route>` elements rendered without the layout, e.g. the auth pages */
   authRoutes?: ReactNode;
-  /** Extra actions of the user menu (desktop) and of the settings page (mobile) */
-  userMenuItems?: UserMenuItem[];
   /** localStorage key of the offline cache of the mobile app, one per data source */
   persistKey?: string;
 } & Partial<ConfigurationContextValue>;
@@ -132,7 +126,6 @@ export const CRMBase = ({
   i18nProvider = defaulti18nProvider,
   store = defaultStore,
   disableTelemetry,
-  userMenuItems = noUserMenuItems,
   ...rest
 }: CRMBaseProps) => {
   useEffect(() => {
@@ -216,21 +209,17 @@ export const CRMBase = ({
   const ResponsiveAdmin = isMobile ? MobileAdmin : DesktopAdmin;
 
   return (
-    <UserMenuItemsContext.Provider value={userMenuItems}>
-      <ResponsiveAdmin
-        dataProvider={dataProvider}
-        authProvider={wrappedAuthProvider}
-        i18nProvider={i18nProvider}
-        store={store}
-        requireAuth
-        disableTelemetry
-        {...rest}
-      />
-    </UserMenuItemsContext.Provider>
+    <ResponsiveAdmin
+      dataProvider={dataProvider}
+      authProvider={wrappedAuthProvider}
+      i18nProvider={i18nProvider}
+      store={store}
+      requireAuth
+      disableTelemetry
+      {...rest}
+    />
   );
 };
-
-const noUserMenuItems: UserMenuItem[] = [];
 
 type ResponsiveAdminProps = CoreAdminProps & {
   dashboard?: DashboardComponent;

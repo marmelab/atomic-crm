@@ -50,7 +50,6 @@ import { disableEmailPasswordAuthentication } from "../login/authConfig";
 import ImageEditorField from "../misc/ImageEditorField";
 import type { CrmDataProvider } from "../providers/types";
 import { config } from "../root/config";
-import { useUserMenuItems } from "../root/UserMenuItemsContext";
 import { getSalesErrorNotification } from "../sales/salesErrorNotification";
 import type { SalesFormData } from "../types";
 
@@ -103,7 +102,6 @@ export const SettingsPageMobile = () => {
   const translate = useTranslate();
   const authProvider = useAuthProvider();
   const logout = useLogout();
-  const userMenuItems = useUserMenuItems();
 
   if (!authProvider) return null;
 
@@ -125,17 +123,6 @@ export const SettingsPageMobile = () => {
           </div>
 
           <div className="mt-auto pt-6 space-y-3">
-            {userMenuItems.map((item) => (
-              <Button
-                key={item.label}
-                variant="outline"
-                className="w-full h-12 text-base"
-                onClick={item.onClick}
-              >
-                {item.icon}
-                {translate(item.label, { _: item.label })}
-              </Button>
-            ))}
             <ChangePasswordButton />
             <Button
               variant="destructive"
