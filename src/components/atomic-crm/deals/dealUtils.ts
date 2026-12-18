@@ -73,15 +73,9 @@ export function formatISODateString(dateString: string): string | null {
   if (!isISODateString(dateString)) {
     return null;
   }
-  // parseISO reads a date-only string in the local timezone, unlike new Date(),
-  // which reads it as midnight UTC and can show the previous day.
   return format(parseISO(dateString), "PP");
 }
 
-/**
- * Whether a YYYY-MM-DD date is before today in the user's timezone.
- * The day itself is not past, and anything but a YYYY-MM-DD date never is.
- */
 export function isPastISODateString(value: unknown): boolean {
   return isISODateString(value) && isBefore(parseISO(value), startOfToday());
 }
