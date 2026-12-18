@@ -222,6 +222,12 @@ function findForbiddenReference(node: unknown): string | null {
   return null;
 }
 
+// Iterates over a node and all its descendants, parents first. This is a
+// generator (`function*`): each `yield` hands one node to the caller, and
+// `yield*` hands over every node of a nested walk. Use it like any iterable:
+//
+//   for (const node of walk(stmts)) { ... }
+//   const nodes = [...walk(stmts)];
 function* walk(node: unknown): Generator<object> {
   if (typeof node !== "object" || node === null) return;
   yield node;
