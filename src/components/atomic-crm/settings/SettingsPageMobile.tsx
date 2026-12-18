@@ -25,6 +25,7 @@ import {
   Form,
   Translate,
   useAuthProvider,
+  useCanAccess,
   useDataProvider,
   useGetIdentity,
   useGetOne,
@@ -176,6 +177,12 @@ const ProfileSection = () => {
   const notify = useNotify();
   const dataProvider = useDataProvider<CrmDataProvider>();
   const queryClient = useQueryClient();
+  // e.g. in the Google Sheets edition, where it comes from the Google account
+  const { canAccess: canEditProfile } = useCanAccess({
+    resource: "profile",
+    action: "edit",
+  });
+  const isReadOnly = canEditProfile === false;
 
   const saveField = useCallback(
     async (field: string, value: string | string[]) => {
@@ -253,6 +260,7 @@ const ProfileSection = () => {
                 type="avatar"
                 onSave={handleAvatarUpdate}
                 linkPosition="right"
+                readOnly={isReadOnly}
               />
             </ItemContent>
           </Item>
@@ -264,6 +272,7 @@ const ProfileSection = () => {
           label={translate("resources.sales.fields.first_name")}
           value={data.first_name ?? ""}
           onSave={(v) => saveField("first_name", v)}
+          readOnly={isReadOnly}
         />
 
         <ItemSeparator />
@@ -272,6 +281,7 @@ const ProfileSection = () => {
           label={translate("resources.sales.fields.last_name")}
           value={data.last_name ?? ""}
           onSave={(v) => saveField("last_name", v)}
+          readOnly={isReadOnly}
         />
 
         <ItemSeparator />
@@ -281,15 +291,22 @@ const ProfileSection = () => {
           value={data.email ?? ""}
           onSave={(v) => saveField("email", v)}
           type="email"
+          readOnly={isReadOnly}
         />
 
-        <SecondaryEmailRows
-          emails={data.secondary_emails ?? []}
-          onSave={(emails) => saveField("secondary_emails", emails)}
-        />
+        {!isReadOnly && (
+          <SecondaryEmailRows
+            emails={data.secondary_emails ?? []}
+            onSave={(emails) => saveField("secondary_emails", emails)}
+          />
+        )}
       </SettingsGroup>
       <p className="text-xs text-muted-foreground px-1 mt-1.5">
-        {translate("crm.profile.secondary_emails_help")}
+        {translate(
+          isReadOnly
+            ? "crm.profile.read_only"
+            : "crm.profile.secondary_emails_help",
+        )}
       </p>
     </div>
   );
@@ -359,11 +376,13 @@ const InlineEditRow = ({
   value,
   onSave,
   type = "text",
+  readOnly = false,
 }: {
   label: string;
   value: string;
   onSave: (value: string) => void;
   type?: string;
+  readOnly?: boolean;
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState(value);
@@ -432,8 +451,8 @@ const InlineEditRow = ({
   return (
     <Item
       size="sm"
-      className="cursor-pointer"
-      onClick={() => setIsEditing(true)}
+      className={readOnly ? undefined : "cursor-pointer"}
+      onClick={readOnly ? undefined : () => setIsEditing(true)}
     >
       <ItemContent>
         <ItemTitle className="font-normal text-muted-foreground">

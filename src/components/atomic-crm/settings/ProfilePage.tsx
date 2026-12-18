@@ -3,6 +3,7 @@ import { Check, CircleX, Copy, Pencil, Save } from "lucide-react";
 import {
   email,
   Form,
+  useCanAccess,
   useDataProvider,
   useGetIdentity,
   useGetOne,
@@ -112,6 +113,12 @@ const ProfileForm = ({
   const { identity, refetch } = useGetIdentity();
   const { isDirty } = useFormState();
   const dataProvider = useDataProvider<CrmDataProvider>();
+  // e.g. in the Google Sheets edition, where it comes from the Google account
+  const { canAccess: canEditProfile } = useCanAccess({
+    resource: "profile",
+    action: "edit",
+  });
+  const isReadOnly = canEditProfile === false;
 
   const { mutate: updatePassword } = useMutation({
     mutationKey: ["updatePassword"],
@@ -187,6 +194,11 @@ const ProfileForm = ({
               {translate("crm.profile.title")}
             </h2>
           </div>
+          {isReadOnly && (
+            <p className="mb-4 text-sm text-muted-foreground">
+              {translate("crm.profile.read_only")}
+            </p>
+          )}
 
           <div className="space-y-4 mb-4">
             <ImageEditorField
@@ -194,6 +206,7 @@ const ProfileForm = ({
               type="avatar"
               onSave={handleAvatarUpdate}
               linkPosition="right"
+              readOnly={isReadOnly}
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <TextRender source="first_name" isEditMode={isEditMode} />
@@ -218,17 +231,19 @@ const ProfileForm = ({
               </>
             )}
 
-            <Button
-              type="button"
-              variant={isEditMode ? "ghost" : "outline"}
-              onClick={() => setEditMode(!isEditMode)}
-              className="flex items-center"
-            >
-              {isEditMode ? <CircleX /> : <Pencil />}
-              {isEditMode
-                ? translate("ra.action.cancel")
-                : translate("ra.action.edit")}
-            </Button>
+            {!isReadOnly && (
+              <Button
+                type="button"
+                variant={isEditMode ? "ghost" : "outline"}
+                onClick={() => setEditMode(!isEditMode)}
+                className="flex items-center"
+              >
+                {isEditMode ? <CircleX /> : <Pencil />}
+                {isEditMode
+                  ? translate("ra.action.cancel")
+                  : translate("ra.action.edit")}
+              </Button>
+            )}
 
             {isEditMode && (
               <Button type="submit" disabled={!isDirty} variant="outline">

@@ -2,32 +2,28 @@
 
 Both items are deliberate limits of the first version, marked by `ponytail:` comments in the code. They come from the same design choice: the edition has no server, every browser reads and writes the spreadsheet directly, and Google only enforces Drive sharing (view or edit) on the whole file.
 
-## 1. The administrator role is not enforced
+## 1. The administrator role is only enforced on the settings
 
-The `administrator` and `disabled` flags are cells of the `sales` tab. The app reads them to hide the team and settings screens from non-admins (`canAccess` in `authProvider.ts`) and to show a "Your account is disabled" screen (`CrmGate.tsx`). Google knows nothing about them.
+The team is the sharing of the spreadsheet in Google Drive (`team.ts`): the Drive owner, or the Managers of a shared drive, are the administrators, the other editors are users. An editor can't make themselves an administrator, and revoking someone's access in Drive removes them. The app reads the role to hide the settings screen from non-admins (`canAccess` in `authProvider.ts`), and protects the `configuration` tab when it creates a CRM, so that only its creator, the owner, can edit the settings (`createSpreadsheet` in `spreadsheet.ts`). Otherwise Google only enforces edit access to the whole file: any editor can open the spreadsheet in Google Sheets and change any row. Edit access is full access to the data. The Supabase edition enforces the administrator role on the server, through row level security.
 
-Any editor can open the spreadsheet in Google Sheets and:
+The protection lists the creator, not the administrators:
 
-- make themselves an administrator;
-- re-enable their disabled account;
-- edit the settings, including `attachments_folder_id`, which decides where teammates' attachments are uploaded;
-- change any row.
+- After an ownership transfer, the new owner can edit the settings (an owner always can), and so can the former one, now a plain editor.
+- In a shared drive, the Managers are administrators, but only the creator is sure to be able to save the settings.
+  - To check: whether a Manager can edit a protected range they aren't listed in.
+- The owner can remove the protection in Google Sheets.
 
-Edit access is full admin access. The Supabase edition enforces the same flags on the server, through row level security and account bans.
+Other limits of a team read from Drive sharing:
 
-The developer guide says so (Security Model in `google-sheets-own-project.mdx`), but the app's screens don't: an admin who disables a departing employee will believe that person is locked out.
+- The CRM only accepts people shared with by email (`IndirectAccessCrmError` in `openCrm.ts`): Drive's sharing list shows a group, a domain or a link as a single line, so it can't tell who is behind it, nor notice someone leaving a group.
+- When only owners can share, Drive may refuse the sharing list to editors: the CRM can't check how they were shared with, and they see the team as last saved in the `sales` tab.
+- Adding, disabling and enabling a teammate from the Users page shares or unshares the CRM folder through the app, which `drive.file` only allows on files the app created through the same Google project: for a CRM created through another project, the owner shares the folder in Google Drive.
+- Disabling a teammate only unshares the CRM folder. Someone the spreadsheet itself was shared with by hand stays a member, and must be unshared in Google Drive: Drive refuses to delete the permission the spreadsheet inherits from the folder, and the app can't tell it apart from a direct one. Drive also removes the inherited permission a few seconds after the folder's, so a read of the team meanwhile still lists the teammate as active.
+- Unlike in the Supabase edition, members can't edit their profile (name, photo, secondary emails): it is their Google account, so the profile page is read-only (`ALLOWED_ACTIONS` in `authProvider.ts`).
 
 Leads to explore, from cheapest to most expensive:
 
-- **Make the screens honest:** next to the Disabled toggle and on the disabled screen, say that access is revoked in Google Drive.
-- **Make the Drive owner always an administrator** (`ownedByMe`).
-- **Split the `sales` tab to protect the admin fields,** with Sheets protected ranges limited to the admins:
-  - a protected tab with `id`, `email`, `administrator` and `disabled`, plus the protected `configuration` tab;
-  - an open `profiles` tab with the fields members edit themselves (name, avatar, secondary emails).
-
-  Members are then added by admins and recognized by their Google email, as with Supabase invitations. Matching on the protected email, never on an id members can edit, keeps anyone from passing as another member. The rights then match Supabase's, except for disabling (see the next lead).
-  - To check: that an editor not listed in a protection can't remove it or add themselves to it.
-- **Turn team management into Drive sharing,** so disabling a member removes their access to the folder.
+- **Let members edit their row of the `sales` tab,** overriding their Google name and photo, to edit their profile as in the Supabase edition.
 
 ## 2. No conflict resolution between teammates
 

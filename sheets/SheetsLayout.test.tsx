@@ -29,22 +29,19 @@ const createObservable = <T,>(initial: T) => {
 };
 
 /**
- * Stands for the write queue, the access rights and the Google session, with
- * the states the banners show. Saving again saves everything.
+ * Stands for the write queue and the Google session, with the states the
+ * banners show. Saving again saves everything.
  */
 const setup = async ({
   queueStatus = "saved",
-  canEdit = true,
   sessionStatus = "signed-in",
   hasPending = false,
 }: {
   queueStatus?: WriteQueueStatus;
-  canEdit?: boolean;
   sessionStatus?: GoogleSessionState["status"];
   hasPending?: boolean;
 } = {}) => {
   const queue = createObservable(queueStatus);
-  const access = createObservable(canEdit);
   const session = createObservable<GoogleSessionState>({
     status: sessionStatus,
   });
@@ -56,8 +53,7 @@ const setup = async ({
       hasPending: () => hasPending,
       resume: vi.fn(async () => queue.set("saved")),
     },
-    subscribe: access.subscribe,
-    canEdit: access.get,
+    subscribe: () => () => {},
   };
   const googleSession = {
     subscribe: session.subscribe,
@@ -90,7 +86,6 @@ describe("SyncStatus", () => {
       { sessionStatus: "expiring" as const },
       "Your Google session expires in a few minutes.",
     ],
-    [{ canEdit: false }, "View only: you can browse this CRM"],
     [
       { queueStatus: "retrying" as const },
       "Some changes are not saved yet. Retrying…",

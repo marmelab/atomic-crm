@@ -296,8 +296,7 @@ export const englishCrmMessages = {
       },
       create: {
         error: "An error occurred while creating the user.",
-        success:
-          "User created. They will soon receive an email to set their password.",
+        success: "User created. They will soon receive an invitation email.",
         title: "Create a new user",
       },
       edit: {
@@ -572,6 +571,8 @@ export const englishCrmMessages = {
       add_secondary_email: "Add an email",
       email_taken: "%{email} is already used by another user",
       no_secondary_emails: "None",
+      read_only:
+        "Your profile comes from the account you sign in with, and can't be changed here.",
       secondary_email_invalid: "%{email} is not a valid email address",
       secondary_email_is_primary: "%{email} is already your main address",
       secondary_email_taken: "%{email} is already used by another user",
@@ -664,6 +665,8 @@ export const englishCrmMessages = {
         title_invited: "Open the CRM shared with you",
         description: "Each CRM is a spreadsheet in Google Drive.",
         open_shared: "Open the shared CRM",
+        open_last: "Open %{name}",
+        choose_another: "Choose another CRM",
         create_label: "Create a new CRM",
         create: "Create",
         open_existing: "Open an existing CRM",
@@ -672,40 +675,36 @@ export const englishCrmMessages = {
           "This spreadsheet is not an Atomic CRM. Pick another one, or create a new CRM.",
         no_access:
           "This CRM can't be opened: it was deleted, or you no longer have access to it. Open it again.",
-      },
-      disabled: {
-        title: "Your account is disabled",
-        message:
-          "An administrator of this CRM disabled your account. Ask them to enable it again.",
+        view_only:
+          "You can only view this CRM, and Atomic CRM needs edit access. Ask its owner to share it with you as an editor, then retry.",
+        indirect_access:
+          "You have access to this CRM through a group or a link, and Atomic CRM needs it shared with you. Ask its owner to share the CRM folder with your email address, as an editor, then retry.",
       },
       sign_out_with_unsaved_changes:
         "Some changes are not saved yet, and signing out drops them. Sign out anyway?",
       share: {
-        title: "Share with my team",
-        description:
-          "Your teammates sign in with their Google account. Google Drive decides who can open this CRM.",
-        share_folder:
-          "In Google Drive, share the CRM folder with your teammates as Editors. Viewers can only browse the CRM.",
-        open_folder: "Open the folder",
-        send_link:
-          "Send them this invitation link. They sign in, then confirm the CRM to open.",
-        invitation_link: "Invitation link",
+        invitation_email:
+          'You\'ve been invited to the CRM "%{name}", powered by Google Sheets.\n\nTo access it, open this link in your browser, then sign in with the Google account that received this email:\n%{link}\n\nBookmark the link to come back to the CRM later.',
       },
       sync: {
         session_expiring: "Your Google session expires in a few minutes.",
         session_expired:
           "Your Google session expired. Your changes are kept until you sign in again.",
         stay_signed_in: "Stay signed in",
-        view_only:
-          "View only: you can browse this CRM, but not change it. Ask its owner to share the spreadsheet with you as an editor.",
         retrying: "Some changes are not saved yet. Retrying…",
         permission_denied:
           "Your changes can't be saved: you no longer have edit access to the spreadsheet.",
         error: "Some changes could not be saved: %{error}",
       },
       errors: {
-        read_only:
-          "You can only view this CRM. Ask its owner to share the spreadsheet with you as an editor.",
+        team_in_drive:
+          "Names and email addresses come from Google accounts, and the administrator is the owner of the CRM in Google Drive: only Disabled can be changed here.",
+        team_role_in_drive:
+          "The administrator is the owner of the CRM in Google Drive, and a teammate is disabled by no longer sharing the CRM folder with them: add the user without Admin or Disabled.",
+        administrator_disabled:
+          "The administrator, the owner of the CRM in Google Drive, can't be disabled.",
+        crm_folder_moved:
+          "The team can't be changed: the configuration tab must give the CRM's Attachments folder (attachments_folder_id), in the folder holding the spreadsheet. Check that cell, and that the spreadsheet is still in the CRM folder.",
         attachment_too_large:
           "%{title} is larger than 5 MB, the maximum for an attachment",
         attachments_folder_outside:

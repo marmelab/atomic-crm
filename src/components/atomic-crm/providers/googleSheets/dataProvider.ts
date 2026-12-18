@@ -8,7 +8,7 @@ import {
 import fakeRestDataProvider from "ra-data-fakerest";
 
 import type { ConfigurationContextValue } from "../../root/ConfigurationContext";
-import type { AttachmentNote } from "../../types";
+import type { AttachmentNote, Sale } from "../../types";
 import { i18nProvider } from "../commons/i18nProvider";
 import { createInMemoryDataProvider } from "../commons/inMemory/createInMemoryDataProvider";
 import type { CrmDataProvider } from "../types";
@@ -25,6 +25,7 @@ import {
   type SheetsClient,
 } from "./sheetsClient";
 import type { Snapshot } from "./spreadsheet";
+import { createTeamSharing, mergeTeam, type TeamRead } from "./team";
 import type { WriteQueue } from "./writeQueue";
 
 // IDs are numbers so that the app behaves as with the Supabase backend.
@@ -43,14 +44,19 @@ type Data = Snapshot["data"];
 
 export interface SheetsDataProviderOptions {
   snapshot: Snapshot;
+  /** The team, read from the sharing of the spreadsheet (see team.ts) */
+  team: TeamRead;
+  /** The sale id of the user, who keeps their own row of the sales tab up to date */
+  userId: Identifier;
   queue: WriteQueue;
   /** Stores the note attachments in the Drive folder of the CRM */
   client: SheetsClient;
   getIdentity: () => Promise<UserIdentity | undefined>;
-  /** False when the user can only view the spreadsheet */
-  canEdit: () => boolean;
   /** The Drive folder holding the spreadsheet, undefined when unknown */
   crmFolderId?: string;
+  /** The name of the CRM and the link that opens it, sent to new teammates */
+  crmName: string;
+  invitationLink: string;
 }
 
 /**
@@ -61,23 +67,30 @@ export interface SheetsDataProviderOptions {
  */
 export const createSheetsDataProvider = ({
   snapshot,
+  team,
+  userId,
   queue,
   client,
   getIdentity,
-  canEdit,
   crmFolderId,
+  crmName,
+  invitationLink,
 }: SheetsDataProviderOptions) => {
   let tabs = snapshot.tabs;
   let meta = snapshot.meta;
-  let store = fakeRestDataProvider(structuredClone(snapshot.data), false, 0);
-  let maxIds = computeMaxIds(snapshot.data);
+  // Set by load, below
+  let store: DataProvider;
+  let maxIds: Map<string, number>;
 
-  const assertCanEdit = () => {
-    if (!canEdit())
+  // The team is the sharing of the spreadsheet: it changes in Google Drive,
+  // except for adding a teammate (see salesCreate)
+  const refuseTeamChanges = (resource: string) => {
+    if (resource === "sales") {
       throw new HttpError(
-        i18nProvider.translate("crm.google_sheets.errors.read_only"),
+        i18nProvider.translate("crm.google_sheets.errors.team_in_drive"),
         403,
       );
+    }
   };
 
   // Validates the row (or the settings) before changing anything, so that the
@@ -94,21 +107,26 @@ export const createSheetsDataProvider = ({
     }
   };
 
-  // The id of the Attachments folder is a cell any editor can change, e.g. to
-  // collect the files of teammates in a folder of their own: the folder must
-  // be in the CRM folder.
-  // ponytail: a folder the app can't read passes, as the drive.file scope may
-  // hide the CRM's own folder from teammates. Refuse it too if they can read it.
-  const getAttachmentsFolderId = async () => {
-    const folderId = meta.attachmentsFolderId;
-    if (!folderId || !crmFolderId) return folderId;
-    const parents = await client.getFile(folderId, "parents").then(
+  // The parents of a folder, undefined when the app can't read it
+  const readParents = (folderId: string) =>
+    client.getFile(folderId, "parents").then(
       (folder) => folder.parents ?? [],
       (error: unknown) => {
         if (isPermissionError(error)) return undefined;
         throw error;
       },
     );
+
+  // The id of the Attachments folder is a cell of the configuration tab, which
+  // its creator protects, but can unprotect: then any editor could change it,
+  // e.g. to collect the files of teammates in a folder of their own. The
+  // folder must be in the CRM folder.
+  // ponytail: a folder the app can't read passes, as the drive.file scope may
+  // hide the CRM's own folder from teammates. Refuse it too if they can read it.
+  const getAttachmentsFolderId = async () => {
+    const folderId = meta.attachmentsFolderId;
+    if (!folderId || !crmFolderId) return folderId;
+    const parents = await readParents(folderId);
     if (parents && !parents.includes(crmFolderId)) {
       throw new HttpError(
         i18nProvider.translate(
@@ -207,6 +225,24 @@ export const createSheetsDataProvider = ({
     queue.enqueue(resource, record.id, record);
   };
 
+  const load = (data: Data, read: TeamRead) => {
+    const saved = data.sales as Sale[];
+    // Saves the team to the sales tab, so that former members keep their name.
+    // Each user keeps their own row up to date, and adds the members the tab
+    // doesn't know yet: one writer per row, so sessions never undo each other.
+    read.members.forEach((member) => {
+      const previous = saved.find((sale) => sale.id === member.id);
+      if (member.id === userId || !previous) mirror("sales", member, previous);
+    });
+    maxIds = computeMaxIds(data);
+    store = fakeRestDataProvider(
+      { ...data, sales: mergeTeam(saved, read, userId) },
+      false,
+      0,
+    );
+  };
+  load(structuredClone(snapshot.data), team);
+
   const nextId = (resource: string) => {
     const id = Math.max((maxIds.get(resource) ?? 0) + 1, timeBasedId());
     maxIds.set(resource, id);
@@ -224,7 +260,7 @@ export const createSheetsDataProvider = ({
     getManyReference: (resource, params) =>
       store.getManyReference(resource, params),
     create: async (resource, params) => {
-      assertCanEdit();
+      refuseTeamChanges(resource);
       const data = await prepare(resource, {
         ...params.data,
         id: params.data.id ?? nextId(resource),
@@ -235,7 +271,7 @@ export const createSheetsDataProvider = ({
       return result;
     },
     update: async (resource, params) => {
-      assertCanEdit();
+      refuseTeamChanges(resource);
       const data = await prepare(resource, params.data, params.id);
       // Read again: the spreadsheet may have been read again during the upload
       const [previous] = await getPrevious(resource, [params.id]);
@@ -245,7 +281,7 @@ export const createSheetsDataProvider = ({
       return result;
     },
     updateMany: async (resource, params) => {
-      assertCanEdit();
+      refuseTeamChanges(resource);
       const previous = await getPrevious(resource, params.ids);
       previous.forEach((record) =>
         checkRow(resource, { ...record, ...params.data }),
@@ -262,19 +298,36 @@ export const createSheetsDataProvider = ({
       return result;
     },
     delete: async (resource, params) => {
-      assertCanEdit();
+      refuseTeamChanges(resource);
       const result = await store.delete(resource, params);
       if (isTabName(resource)) queue.enqueue(resource, params.id, null);
       return result;
     },
     deleteMany: async (resource, params) => {
-      assertCanEdit();
+      refuseTeamChanges(resource);
       const result = await store.deleteMany(resource, params);
       if (isTabName(resource)) {
         params.ids.forEach((id) => queue.enqueue(resource, id, null));
       }
       return result;
     },
+  };
+
+  // The folder holding the spreadsheet is the CRM folder only if it holds the
+  // Attachments folder too: the owner may have moved the spreadsheet to a
+  // folder of their own, which must never be shared or unshared
+  const getCrmFolderId = async () => {
+    const attachmentsFolderId = meta.attachmentsFolderId;
+    const parents = attachmentsFolderId
+      ? await readParents(attachmentsFolderId)
+      : undefined;
+    if (!crmFolderId || !parents?.includes(crmFolderId)) {
+      throw new HttpError(
+        i18nProvider.translate("crm.google_sheets.errors.crm_folder_moved"),
+        400,
+      );
+    }
+    return crmFolderId;
   };
 
   const engine = createInMemoryDataProvider({
@@ -291,6 +344,14 @@ export const createSheetsDataProvider = ({
     updatePassword: async () => {
       throw new Error("Google accounts have no password in Atomic CRM");
     },
+    ...createTeamSharing({
+      client,
+      getStore: () => store,
+      mirror,
+      getCrmFolderId,
+      crmName,
+      invitationLink,
+    }),
   };
 
   return {
@@ -299,12 +360,10 @@ export const createSheetsDataProvider = ({
      * Replaces the data with a fresh read of the spreadsheet, keeping the local
      * changes not saved yet on top of it.
      */
-    replaceData: (next: Snapshot) => {
+    replaceData: (next: Snapshot, nextTeam: TeamRead) => {
       tabs = next.tabs;
       meta = next.meta;
-      const data = applyPending(structuredClone(next.data), queue);
-      maxIds = computeMaxIds(data);
-      store = fakeRestDataProvider(data, false, 0);
+      load(applyPending(structuredClone(next.data), queue), nextTeam);
     },
     getTabs: () => tabs,
   };

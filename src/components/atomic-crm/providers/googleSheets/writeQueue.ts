@@ -2,7 +2,7 @@ import type { Identifier } from "ra-core";
 
 import type { ConfigurationContextValue } from "../../root/ConfigurationContext";
 import { i18nProvider } from "../commons/i18nProvider";
-import { CONFIGURATION_TAB, type TabName } from "./schema";
+import { CONFIGURATION_TAB, TABS, type TabName } from "./schema";
 import {
   serializeConfigurationTab,
   serializeRow,
@@ -274,7 +274,8 @@ export const createWriteQueue = ({
       const { rowById } = tabs[tab];
       rowById.clear();
       valueRanges[2 * index + 1]?.values?.forEach(([cell], row) => {
-        const id = Number(cell);
+        // A sale id is a Drive permission id, too long for a number
+        const id = TABS[tab].id === "string" ? String(cell) : Number(cell);
         // Same rules as parseTab: no header, no empty id, first row wins
         if (row === 0 || cell === undefined || cell === "") return;
         if (Number.isNaN(id) || rowById.has(id)) return;

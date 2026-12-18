@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslate } from "ra-core";
-import { CloudOff, Eye, LogIn, RefreshCw } from "lucide-react";
+import { CloudOff, LogIn, RefreshCw } from "lucide-react";
 import {
   useContext,
   useEffect,
@@ -44,11 +44,10 @@ export const SyncStatus = () => {
     session.subscribe,
     session.getState,
   );
-  const canEdit = useSyncExternalStore(crm.subscribe, crm.canEdit);
   const translate = useTranslate();
   const [signInError, setSignInError] = useState<string>();
 
-  // New data from the spreadsheet, or new access rights: refresh every view
+  // New data from the spreadsheet: refresh every view
   useEffect(
     () => crm.subscribe(() => void queryClient.invalidateQueries()),
     [crm, queryClient],
@@ -90,16 +89,6 @@ export const SyncStatus = () => {
             {translate("crm.google_sheets.sync.stay_signed_in")}
           </Button>
         </AlertAction>
-      </Alert>,
-    );
-  }
-  if (!canEdit) {
-    banners.push(
-      <Alert key="view-only">
-        <Eye />
-        <AlertDescription>
-          {translate("crm.google_sheets.sync.view_only")}
-        </AlertDescription>
       </Alert>,
     );
   }

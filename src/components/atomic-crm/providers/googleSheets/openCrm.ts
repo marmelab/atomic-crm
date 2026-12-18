@@ -1,11 +1,7 @@
 import type { AuthProvider } from "ra-core";
 
-import type { Sale } from "../../types";
 import type { CrmDataProvider } from "../types";
-import {
-  createSheetsAuthProvider,
-  findOrCreateCurrentSale,
-} from "./authProvider";
+import { createSheetsAuthProvider } from "./authProvider";
 import {
   createSheetsDataProvider,
   type SheetsDataProvider,
@@ -18,29 +14,26 @@ import {
 } from "./sheetsClient";
 import { serializeConfigurationTab } from "./serialization";
 import {
+  IndirectAccessCrmError,
   NotACrmSpreadsheetError,
   openSpreadsheet,
   readSpreadsheet,
+  ViewOnlyCrmError,
   type Snapshot,
 } from "./spreadsheet";
 import { createSyncEngine, type SyncEngine } from "./syncEngine";
+import { readTeam, type TeamRead } from "./team";
 import { createWriteQueue, type WriteQueue } from "./writeQueue";
 
 export interface OpenedCrm {
   spreadsheetId: string;
   name: string;
-  /** The Drive link of the spreadsheet, and of the folder holding the CRM */
-  spreadsheetLink?: string;
-  folderLink?: string;
   dataProvider: CrmDataProvider;
   authProvider: AuthProvider;
   queue: WriteQueue;
   sync: SyncEngine;
   client: SheetsClient;
-  /** Undefined for a viewer who is not a team member */
-  sale: Sale | undefined;
-  canEdit: () => boolean;
-  /** Called when the data was read again from the spreadsheet, or edit rights changed */
+  /** Called when the data was read again from the spreadsheet */
   subscribe: (listener: () => void) => () => void;
   dispose: () => void;
 }
@@ -54,28 +47,48 @@ export const openCrm = async ({
   session,
   profile,
   spreadsheetId,
+  invitationLink,
   signOut,
   confirmSignOut,
 }: {
   session: GoogleSession;
   profile: GoogleProfile;
   spreadsheetId: string;
+  /** The link that opens this CRM, sent to new teammates */
+  invitationLink: string;
   signOut: () => void;
   /** Asked when signing out while some changes can't be saved, which drops them */
   confirmSignOut: () => boolean;
 }): Promise<OpenedCrm> => {
   const client = createSheetsClient(session.getToken);
-  const file = await client.getFile(
-    spreadsheetId,
-    "id,name,mimeType,version,capabilities(canEdit),webViewLink,parents",
-  );
+  const [file, me] = await Promise.all([
+    client.getFile(
+      spreadsheetId,
+      "id,name,mimeType,version,capabilities(canEdit),parents",
+    ),
+    client.getAbout(),
+  ]);
   if (file.mimeType !== SPREADSHEET_MIME_TYPE) {
     throw new NotACrmSpreadsheetError();
   }
-  let canEdit = file.capabilities?.canEdit ?? false;
-  let snapshot: Snapshot = await openSpreadsheet(client, spreadsheetId, {
-    canEdit,
-  });
+  // Like the Supabase edition, the CRM has no read-only users. Losing edit
+  // access later shows when saving (see the permission-denied status).
+  if (!file.capabilities?.canEdit) throw new ViewOnlyCrmError();
+  const name = file.name ?? "Atomic CRM";
+  const readCrmTeam = () => readTeam(client, spreadsheetId, me);
+  let [snapshot, team]: [Snapshot, TeamRead] = await Promise.all([
+    openSpreadsheet(client, spreadsheetId),
+    readCrmTeam(),
+  ]);
+  // Like the Supabase edition, where each user is invited, the CRM only
+  // accepts people shared with by email: Drive doesn't tell who is behind a
+  // group, a domain or a link, nor when someone leaves a group
+  if (
+    team.complete &&
+    !team.members.some((member) => member.id === me.permissionId)
+  ) {
+    throw new IndirectAccessCrmError();
+  }
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((listener) => listener());
 
@@ -101,11 +114,14 @@ export const openCrm = async ({
 
   sheets = createSheetsDataProvider({
     snapshot,
+    team,
+    userId: me.permissionId,
     queue,
     client,
     getIdentity: () => authProvider.getIdentity!(),
-    canEdit: () => canEdit,
     crmFolderId: file.parents?.[0],
+    crmName: name,
+    invitationLink,
   });
 
   sync = createSyncEngine({
@@ -113,28 +129,20 @@ export const openCrm = async ({
     spreadsheetId,
     version: file.version,
     reload: async () => {
-      snapshot = await readSpreadsheet(client, spreadsheetId);
-      sheets.replaceData(snapshot);
+      [snapshot, team] = await Promise.all([
+        readSpreadsheet(client, spreadsheetId),
+        readCrmTeam(),
+      ]);
+      sheets.replaceData(snapshot, team);
       notify();
     },
     whenIdle: queue.idle,
-    onCanEditChange: (value) => {
-      if (value === canEdit) return;
-      canEdit = value;
-      notify();
-    },
   });
 
-  const sale = await findOrCreateCurrentSale(
-    sheets.dataProvider,
-    profile,
-    canEdit,
-  );
   const authProvider = createSheetsAuthProvider({
     dataProvider: sheets.dataProvider,
     profile,
-    saleId: sale?.id,
-    canEdit: () => canEdit,
+    saleId: me.permissionId,
     // Saves the pending changes first, while the token is still valid
     signOut: async () => {
       if (!(await queue.saveBeforeLeaving(confirmSignOut))) return false;
@@ -143,21 +151,14 @@ export const openCrm = async ({
     },
   });
 
-  const folderId = file.parents?.[0];
   return {
     spreadsheetId,
-    name: file.name ?? "Atomic CRM",
-    spreadsheetLink: file.webViewLink,
-    folderLink: folderId
-      ? `https://drive.google.com/drive/folders/${folderId}`
-      : undefined,
+    name,
     dataProvider: sheets.dataProvider,
     authProvider,
     queue,
     sync,
     client,
-    sale,
-    canEdit: () => canEdit,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {

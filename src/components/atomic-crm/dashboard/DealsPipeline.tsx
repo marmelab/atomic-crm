@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { SimpleList } from "../simple-list/SimpleList";
 import { CompanyAvatar } from "../companies/CompanyAvatar";
 import { findDealLabel } from "../deals/dealUtils";
+import { isIdentifier } from "../misc/isIdentifier";
 import { useConfigurationContext } from "../root/ConfigurationContext";
 import type { Deal } from "../types";
 
@@ -26,7 +27,7 @@ export const DealsPipeline = () => {
       sort: { field: "last_seen", order: "DESC" },
       filter: { "stage@neq": "lost", sales_id: identity?.id },
     },
-    { enabled: Number.isInteger(identity?.id) },
+    { enabled: isIdentifier(identity?.id) },
   );
 
   const getOrderedDeals = (data?: Deal[]): Deal[] | undefined => {

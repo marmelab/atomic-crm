@@ -100,6 +100,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/atomic-crm/tags/getTagStyle.ts",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/atomic-crm/tags/colors.ts",
           "type": "registry:component"
         },
@@ -261,6 +265,10 @@
         },
         {
           "path": "src/components/atomic-crm/providers/googleSheets/writeQueue.ts",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/providers/googleSheets/team.ts",
           "type": "registry:component"
         },
         {
@@ -533,6 +541,10 @@
         },
         {
           "path": "src/components/atomic-crm/misc/isLinkedInUrl.ts",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/misc/isIdentifier.ts",
           "type": "registry:component"
         },
         {

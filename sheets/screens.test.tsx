@@ -60,6 +60,7 @@ describe("CrmChooser", () => {
           busy={false}
           onCreate={onCreate}
           onOpen={vi.fn()}
+          onDropInvitation={vi.fn()}
           onSignOut={vi.fn()}
         />
       </I18nContextProvider>,

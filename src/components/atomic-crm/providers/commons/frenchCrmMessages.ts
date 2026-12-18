@@ -302,7 +302,7 @@ export const frenchCrmMessages = {
         error:
           "Une erreur s'est produite lors de la création de l'utilisateur.",
         success:
-          "Utilisateur créé. Ils recevront prochainement un email pour définir leur mot de passe.",
+          "Utilisateur créé. Ils recevront prochainement un email d'invitation.",
         title: "Créer un nouvel utilisateur",
       },
       edit: {
@@ -581,6 +581,8 @@ export const frenchCrmMessages = {
       add_secondary_email: "Ajouter un e-mail",
       email_taken: "%{email} est déjà utilisée par un autre utilisateur",
       no_secondary_emails: "Aucun",
+      read_only:
+        "Votre profil vient du compte avec lequel vous vous connectez, et ne peut pas être modifié ici.",
       secondary_email_invalid: "%{email} n'est pas une adresse e-mail valide",
       secondary_email_is_primary: "%{email} est déjà votre adresse principale",
       secondary_email_taken:
@@ -676,6 +678,8 @@ export const frenchCrmMessages = {
         title_invited: "Ouvrir le CRM partagé avec vous",
         description: "Chaque CRM est une feuille de calcul dans Google Drive.",
         open_shared: "Ouvrir le CRM partagé",
+        open_last: "Ouvrir %{name}",
+        choose_another: "Choisir un autre CRM",
         create_label: "Créer un nouveau CRM",
         create: "Créer",
         open_existing: "Ouvrir un CRM existant",
@@ -684,32 +688,22 @@ export const frenchCrmMessages = {
           "Cette feuille de calcul n'est pas un Atomic CRM. Choisissez-en une autre, ou créez un nouveau CRM.",
         no_access:
           "Impossible d'ouvrir ce CRM : il a été supprimé, ou vous n'y avez plus accès. Ouvrez-le à nouveau.",
-      },
-      disabled: {
-        title: "Votre compte est désactivé",
-        message:
-          "Un administrateur de ce CRM a désactivé votre compte. Demandez-lui de le réactiver.",
+        view_only:
+          "Vous pouvez seulement consulter ce CRM, et Atomic CRM a besoin d'un accès en modification. Demandez à son propriétaire de vous le partager en tant qu'éditeur, puis réessayez.",
+        indirect_access:
+          "Vous avez accès à ce CRM via un groupe ou un lien, et Atomic CRM a besoin qu'il vous soit partagé. Demandez à son propriétaire de partager le dossier du CRM avec votre adresse e-mail, en tant qu'éditeur, puis réessayez.",
       },
       sign_out_with_unsaved_changes:
         "Certaines modifications ne sont pas encore enregistrées, et la déconnexion les supprime. Se déconnecter quand même ?",
       share: {
-        title: "Partager avec mon équipe",
-        description:
-          "Vos coéquipiers se connectent avec leur compte Google. C'est Google Drive qui décide qui peut ouvrir ce CRM.",
-        share_folder:
-          "Dans Google Drive, partagez le dossier du CRM avec vos coéquipiers en tant qu'éditeurs. Les lecteurs peuvent seulement consulter le CRM.",
-        open_folder: "Ouvrir le dossier",
-        send_link:
-          "Envoyez-leur ce lien d'invitation. Ils se connectent, puis confirment le CRM à ouvrir.",
-        invitation_link: "Lien d'invitation",
+        invitation_email:
+          "Vous avez reçu une invitation au CRM « %{name} », qui fonctionne avec Google Sheets.\n\nPour y accéder, ouvrez ce lien dans votre navigateur, puis connectez-vous avec le compte Google qui a reçu cet e-mail :\n%{link}\n\nAjoutez le lien à vos favoris pour revenir au CRM plus tard.",
       },
       sync: {
         session_expiring: "Votre session Google expire dans quelques minutes.",
         session_expired:
           "Votre session Google a expiré. Vos modifications sont conservées jusqu'à votre reconnexion.",
         stay_signed_in: "Rester connecté",
-        view_only:
-          "Lecture seule : vous pouvez consulter ce CRM, mais pas le modifier. Demandez à son propriétaire de vous partager la feuille de calcul en tant qu'éditeur.",
         retrying:
           "Certaines modifications ne sont pas encore enregistrées. Nouvelle tentative…",
         permission_denied:
@@ -718,8 +712,14 @@ export const frenchCrmMessages = {
           "Certaines modifications n'ont pas pu être enregistrées : %{error}",
       },
       errors: {
-        read_only:
-          "Vous pouvez seulement consulter ce CRM. Demandez à son propriétaire de vous partager la feuille de calcul en tant qu'éditeur.",
+        team_in_drive:
+          "Les noms et adresses e-mail viennent des comptes Google, et l'administrateur est le propriétaire du CRM dans Google Drive : seul Désactivé peut être modifié ici.",
+        team_role_in_drive:
+          "L'administrateur est le propriétaire du CRM dans Google Drive, et un membre est désactivé en arrêtant de partager le dossier du CRM avec lui : ajoutez l'utilisateur sans Admin ni Désactivé.",
+        administrator_disabled:
+          "L'administrateur, propriétaire du CRM dans Google Drive, ne peut pas être désactivé.",
+        crm_folder_moved:
+          "Impossible de modifier l'équipe : l'onglet configuration doit indiquer le dossier Attachments du CRM (attachments_folder_id), dans le dossier qui contient la feuille de calcul. Vérifiez cette cellule, et que la feuille de calcul est toujours dans le dossier du CRM.",
         attachment_too_large:
           "%{title} dépasse 5 Mo, la taille maximale d'une pièce jointe",
         attachments_folder_outside:

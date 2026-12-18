@@ -11,7 +11,7 @@ export const POLL_INTERVALS = {
 const IDLE_AFTER = 5 * 60_000;
 const AWAY_AFTER = 30 * 60_000;
 
-const FILE_FIELDS = "version,capabilities(canEdit),lastModifyingUser(me)";
+const FILE_FIELDS = "version,lastModifyingUser(me)";
 
 export interface SyncEngineOptions {
   client: SheetsClient;
@@ -25,7 +25,6 @@ export interface SyncEngineOptions {
    * could miss some of its rows, and replace the data with a stale copy.
    */
   whenIdle?: () => Promise<void>;
-  onCanEditChange?: (canEdit: boolean) => void;
 }
 
 /**
@@ -43,7 +42,6 @@ export const createSyncEngine = ({
   version,
   reload,
   whenIdle,
-  onCanEditChange,
 }: SyncEngineOptions) => {
   let knownVersion = version;
   let flushedSinceCheck = false;
@@ -95,7 +93,6 @@ export const createSyncEngine = ({
     if (checking) return checking;
     checking = (async () => {
       const file = await client.getFile(spreadsheetId, FILE_FIELDS);
-      onCanEditChange?.(file.capabilities?.canEdit ?? false);
       // Our own saves change the version too: they need no reload, unless
       // another tab saved, or someone else wrote last.
       // ponytail: edit conflicts are out of scope. A teammate's save landing

@@ -1,6 +1,8 @@
 import {
   GoogleApiError,
   type CellValue,
+  type DrivePermission,
+  type DriveUser,
   type Row,
   type RowUpdate,
   type SheetsClient,
@@ -13,16 +15,54 @@ import {
  * append inserts rows after the last block of
  * rows with a value in column A (as Sheets does for the range A:A), the Drive
  * version increases on every change, and every call is logged in `calls`.
+ * The signed-in user is `me`, the owner of the spreadsheet unless `permissions`
+ * says otherwise.
  */
+export const FAKE_ME: DriveUser = {
+  permissionId: "me",
+  emailAddress: "jane@example.com",
+  displayName: "Jane Doe",
+};
+
 export const createFakeSheetsClient = ({
-  canEdit = true,
-}: { canEdit?: boolean } = {}) => {
-  const tabs = new Map<string, { sheetId: number; rows: CellValue[][] }>();
+  me = FAKE_ME,
+  permissions: initialPermissions = [
+    {
+      id: me.permissionId,
+      type: "user",
+      role: "owner",
+      emailAddress: me.emailAddress,
+      displayName: me.displayName,
+    },
+  ],
+}: {
+  me?: DriveUser;
+  permissions?: DrivePermission[];
+} = {}) => {
+  let permissions = initialPermissions;
+  // Drive gives a user the same permission id on every file, and again after
+  // they lost their access
+  const permissionIds = new Map<string, string>();
+  const rememberIds = (list: DrivePermission[]) =>
+    list.forEach(({ id, emailAddress }) => {
+      if (emailAddress) permissionIds.set(emailAddress, id);
+    });
+  rememberIds(initialPermissions);
+  const tabs = new Map<
+    string,
+    { sheetId: number; rows: CellValue[][]; editors?: string[] }
+  >();
   const files = new Map<
     string,
     { name: string; content?: Blob; parents?: string[] }
   >();
   const calls: string[] = [];
+  const invitations: {
+    fileId: string;
+    emailAddress: string;
+    emailMessage: string;
+  }[] = [];
+  const revocations: { fileId: string; permissionId: string }[] = [];
   const failures: GoogleApiError[] = [];
   const lostResponses: string[] = [];
   let nextId = 1;
@@ -151,6 +191,13 @@ export const createFakeSheetsClient = ({
           );
           if (!tab) throw new GoogleApiError("No grid with id", 400);
           tab.rows.splice(startIndex, endIndex - startIndex);
+        } else if (request.addProtectedRange) {
+          const { range, editors } = request.addProtectedRange.protectedRange;
+          const tab = [...tabs.values()].find(
+            (candidate) => candidate.sheetId === range.sheetId,
+          );
+          if (!tab) throw new GoogleApiError("No grid with id", 400);
+          tab.editors = editors.users;
         }
       }
       changed();
@@ -171,14 +218,19 @@ export const createFakeSheetsClient = ({
         });
       });
       changed();
-      return { spreadsheetId: "spreadsheet-1" };
+      return {
+        spreadsheetId: "spreadsheet-1",
+        sheets: [...tabs].map(([title, { sheetId }]) => ({
+          properties: { title, sheetId },
+        })),
+      };
     },
     getFile: async (fileId) => {
       log("getFile");
       return {
         id: fileId,
         version: String(version),
-        capabilities: { canEdit },
+        capabilities: { canEdit: true },
         lastModifyingUser: { me: lastModifiedByMe },
         parents: files.get(fileId)?.parents ?? ["root"],
       };
@@ -211,6 +263,40 @@ export const createFakeSheetsClient = ({
       });
       return { id, webViewLink: `https://drive.google.com/file/d/${id}/view` };
     },
+    listPermissions: async () => {
+      log("listPermissions");
+      return structuredClone(permissions);
+    },
+    createPermission: async (fileId, emailAddress, emailMessage) => {
+      log("createPermission");
+      invitations.push({ fileId, emailAddress, emailMessage });
+      let permission = permissions.find(
+        (candidate) => candidate.emailAddress === emailAddress,
+      );
+      if (!permission) {
+        permission = {
+          id: permissionIds.get(emailAddress) ?? `permission-${nextId++}`,
+          type: "user",
+          role: "writer",
+          emailAddress,
+        };
+        permissions = [...permissions, permission];
+        rememberIds([permission]);
+      }
+      return structuredClone(permission);
+    },
+    deletePermission: async (fileId, permissionId) => {
+      log("deletePermission");
+      if (!permissions.some(({ id }) => id === permissionId)) {
+        throw new GoogleApiError("Permission not found", 404);
+      }
+      revocations.push({ fileId, permissionId });
+      permissions = permissions.filter(({ id }) => id !== permissionId);
+    },
+    getAbout: async () => {
+      log("getAbout");
+      return me;
+    },
   };
 
   return {
@@ -218,6 +304,8 @@ export const createFakeSheetsClient = ({
     calls,
     /** The rows of a tab, as the Sheets API would return them */
     read: (title: string) => trimmed(getTab(title).rows),
+    /** Who can edit a protected tab, undefined for a tab any editor can edit */
+    editorsOf: (title: string) => getTab(title).editors,
     /** The content of an uploaded file */
     readFile: (fileId: string) => files.get(fileId)?.content,
     /** Simulates an edit by a teammate, or directly in the spreadsheet */
@@ -231,6 +319,15 @@ export const createFakeSheetsClient = ({
       tabs.delete(title);
       version++;
       lastModifiedByMe = false;
+    },
+    /** The files shared from the app, with the email Google sent */
+    invitations,
+    /** The files the app stopped sharing */
+    revocations,
+    /** Simulates a change of the sharing of the spreadsheet */
+    setPermissions: (next: DrivePermission[]) => {
+      permissions = next;
+      rememberIds(next);
     },
     /** The next calls fail with these errors, in order */
     failNext: (...errors: GoogleApiError[]) => failures.push(...errors),
@@ -274,6 +371,12 @@ interface SheetRequest {
   addSheet?: { properties: { title: string } };
   deleteDimension?: {
     range: { sheetId: number; startIndex: number; endIndex: number };
+  };
+  addProtectedRange?: {
+    protectedRange: {
+      range: { sheetId: number };
+      editors: { users: string[] };
+    };
   };
 }
 

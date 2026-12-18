@@ -6,81 +6,40 @@ import type { CrmDataProvider } from "../types";
 import type { GoogleProfile } from "./googleSession";
 
 const READ_ACTIONS = ["list", "show", "export"];
-
-/**
- * Finds the team member matching the Google account: by Google id, or by email
- * for a member an administrator added before their first sign-in. A Google user
- * opening a shared CRM for the first time joins the team as a regular user.
- * A user who can only view the spreadsheet is not added (they can't write).
- */
-export const findOrCreateCurrentSale = async (
-  dataProvider: CrmDataProvider,
-  profile: GoogleProfile,
-  canEdit: boolean,
-): Promise<Sale | undefined> => {
-  const { data: sales } = await dataProvider.getList<Sale>("sales", {
-    pagination: { page: 1, perPage: 10_000 },
-    sort: { field: "id", order: "ASC" },
-    filter: {},
-  });
-  const email = profile.email.toLowerCase();
-  const sale =
-    sales.find((candidate) => candidate.user_id === profile.sub) ??
-    sales.find((candidate) => candidate.email?.toLowerCase() === email);
-  if (sale) {
-    if (!sale.user_id && canEdit) {
-      const { data } = await dataProvider.update<Sale>("sales", {
-        id: sale.id,
-        data: { user_id: profile.sub },
-        previousData: sale,
-      });
-      return data;
-    }
-    return sale;
-  }
-  if (!canEdit) return undefined;
-  const { data } = await dataProvider.create<Sale>("sales", {
-    data: {
-      first_name: profile.given_name ?? profile.name,
-      last_name: profile.family_name ?? "",
-      email: profile.email,
-      administrator: false,
-      user_id: profile.sub,
-      avatar: profile.picture
-        ? { src: profile.picture, title: profile.name }
-        : undefined,
-      disabled: false,
-      secondary_emails: [],
-    },
-  });
-  return data;
+// The team is the sharing of the CRM folder in Google Drive: the CRM adds,
+// disables and enables teammates by sharing and unsharing it (see salesCreate
+// and salesUpdate). The profiles are the Google accounts, which never change in
+// the CRM.
+// ponytail: unlike in the Supabase edition, members can't edit their profile.
+// Let them edit their row of the sales tab if it matters (see the tech debt doc).
+const ALLOWED_ACTIONS: Record<string, string[]> = {
+  sales: [...READ_ACTIONS, "create", "edit"],
+  profile: READ_ACTIONS,
 };
 
 /**
  * Auth provider of the Google Sheets edition. Signing in happens before the CRM
  * renders (see SheetsGate), so checkAuth always passes. Drive sharing is the only
- * real access control: the administrator flag only adapts the UI, and a user who
- * can only view the spreadsheet gets a read-only CRM.
+ * access control: the team is the editors of the spreadsheet (a user who can
+ * only view it can't open the CRM), and its owner is the administrator (see
+ * team.ts). The administrator adds, disables and enables teammates from the
+ * CRM.
  */
 export const createSheetsAuthProvider = ({
   dataProvider,
   profile,
   saleId,
-  canEdit,
   signOut,
 }: {
   dataProvider: CrmDataProvider;
   profile: GoogleProfile;
-  /** Undefined for a viewer who is not a team member */
-  saleId: Identifier | undefined;
-  canEdit: () => boolean;
+  /** The Drive permission id of the user, always in the team (see team.ts) */
+  saleId: Identifier;
   /** Resolves to false when the user chose to stay, to keep unsaved changes */
   signOut: () => Promise<boolean>;
 }): AuthProvider => {
   const getSale = async () =>
-    saleId === undefined
-      ? undefined
-      : (await dataProvider.getOne<Sale>("sales", { id: saleId })).data;
+    (await dataProvider.getOne<Sale>("sales", { id: saleId })).data;
 
   return {
     login: async () => {},
@@ -99,15 +58,15 @@ export const createSheetsAuthProvider = ({
     getIdentity: async () => {
       const sale = await getSale();
       return {
-        id: sale?.id ?? profile.sub,
-        fullName: sale ? `${sale.first_name} ${sale.last_name}` : profile.name,
-        avatar: sale?.avatar?.src ?? profile.picture,
+        id: sale.id,
+        fullName: `${sale.first_name} ${sale.last_name}`,
+        avatar: sale.avatar?.src ?? profile.picture,
       };
     },
     canAccess: async ({ action, resource, record }) => {
-      if (!canEdit() && !READ_ACTIONS.includes(action)) return false;
+      if (ALLOWED_ACTIONS[resource]?.includes(action) === false) return false;
       const sale = await getSale();
-      return canAccess(sale?.administrator ? "admin" : "user", {
+      return canAccess(sale.administrator ? "admin" : "user", {
         action,
         resource,
         record,

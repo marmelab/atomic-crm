@@ -106,8 +106,8 @@ build-demo: ## build the app in demo mode
 build-sheets: ## build the app in Google Sheets mode
 	npm run build:sheets
 
-generate-sheets-fixtures: ## write test-data/google-sheets-fixtures.xlsx, fake data to import in a Google Sheets CRM (EMAIL=<your Google email> ATTACHMENTS_FOLDER=<folder id>)
-	node scripts/generate-google-sheets-fixtures.mjs "$(EMAIL)" "$(ATTACHMENTS_FOLDER)"
+generate-sheets-fixtures: ## write test-data/google-sheets-fixtures.xlsx, fake data to import in a Google Sheets CRM (ATTACHMENTS_FOLDER=<folder id>)
+	node scripts/generate-google-sheets-fixtures.mjs "$(ATTACHMENTS_FOLDER)"
 
 prod-start: build supabase-deploy
 	open http://127.0.0.1:3000 && npx serve -l tcp://127.0.0.1:3000 dist

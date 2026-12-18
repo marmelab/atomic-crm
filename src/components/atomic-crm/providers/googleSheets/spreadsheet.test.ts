@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   createFakeSheetsClient,
+  FAKE_ME,
   type FakeSheetsClient,
 } from "@/test/fakeSheetsClient";
 import { TAB_NAMES, TABS } from "./schema";
@@ -11,14 +12,6 @@ import {
   NotACrmSpreadsheetError,
   openSpreadsheet,
 } from "./spreadsheet";
-
-const user = {
-  sub: "google-ann",
-  email: "ann@acme.com",
-  name: "Ann Smith",
-  given_name: "Ann",
-  family_name: "Smith",
-};
 
 const addTabs = (fake: FakeSheetsClient, ...titles: string[]) =>
   fake.client.batchUpdate(
@@ -31,34 +24,28 @@ describe("spreadsheet", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
   });
 
-  it("creates a CRM with every tab, and its creator as administrator", async () => {
+  it("creates a CRM with every tab", async () => {
     const fake = createFakeSheetsClient();
 
-    const { spreadsheetId } = await createSpreadsheet(
-      fake.client,
-      "Acme CRM",
-      user,
-    );
-    const snapshot = await openSpreadsheet(fake.client, spreadsheetId, {
-      canEdit: true,
-    });
+    const { spreadsheetId } = await createSpreadsheet(fake.client, "Acme CRM");
+    const snapshot = await openSpreadsheet(fake.client, spreadsheetId);
 
     expect(snapshot.config.title).toBe("Acme CRM");
     expect(snapshot.meta.schemaVersion).toBe(1);
     expect(snapshot.meta.attachmentsFolderId).toMatch(/^folder-/);
-    expect(snapshot.data.sales).toEqual([
-      expect.objectContaining({
-        id: 1,
-        email: "ann@acme.com",
-        first_name: "Ann",
-        administrator: true,
-        user_id: "google-ann",
-      }),
-    ]);
     TAB_NAMES.forEach((tab) =>
       expect(snapshot.tabs[tab].headers).toEqual(Object.keys(TABS[tab])),
     );
     expect(fake.calls).toContain("moveFile");
+  });
+
+  it("lets only the creator of a CRM, its administrator, edit its settings", async () => {
+    const fake = createFakeSheetsClient();
+
+    await createSpreadsheet(fake.client, "Acme CRM");
+
+    expect(fake.editorsOf("configuration")).toEqual([FAKE_ME.emailAddress]);
+    TAB_NAMES.forEach((tab) => expect(fake.editorsOf(tab)).toBeUndefined());
   });
 
   it("refuses a spreadsheet that is not a CRM", async () => {
@@ -66,7 +53,7 @@ describe("spreadsheet", () => {
     await addTabs(fake, "Sheet1");
 
     await expect(
-      openSpreadsheet(fake.client, "spreadsheet-1", { canEdit: true }),
+      openSpreadsheet(fake.client, "spreadsheet-1"),
     ).rejects.toBeInstanceOf(NotACrmSpreadsheetError);
   });
 
@@ -76,7 +63,7 @@ describe("spreadsheet", () => {
     fake.editByTeammate("configuration", [["Budget", 1000]]);
 
     await expect(
-      openSpreadsheet(fake.client, "spreadsheet-1", { canEdit: true }),
+      openSpreadsheet(fake.client, "spreadsheet-1"),
     ).rejects.toBeInstanceOf(NotACrmSpreadsheetError);
   });
 
@@ -92,9 +79,7 @@ describe("spreadsheet", () => {
       ["vip", 1],
     ]);
 
-    const snapshot = await openSpreadsheet(fake.client, "spreadsheet-1", {
-      canEdit: true,
-    });
+    const snapshot = await openSpreadsheet(fake.client, "spreadsheet-1");
 
     expect(fake.read("tags")).toEqual([
       ["name", "id", "color"],
@@ -103,11 +88,13 @@ describe("spreadsheet", () => {
     expect(snapshot.data.tags).toEqual([{ id: 1, name: "vip", color: null }]);
     expect(snapshot.meta.schemaVersion).toBe(1);
     expect(snapshot.tabs.contacts.headers).toEqual(Object.keys(TABS.contacts));
+    // A CRM created before the sales tab existed
+    expect(snapshot.tabs.sales.headers).toEqual(Object.keys(TABS.sales));
   });
 
   it("adds a column a user deleted, leaving the settings as they are", async () => {
     const fake = createFakeSheetsClient();
-    await createSpreadsheet(fake.client, "Acme CRM", user);
+    await createSpreadsheet(fake.client, "Acme CRM");
     const settings = [
       ...fake.read("configuration"),
       // A setting broken by hand reads as empty: rewriting it would lose it
@@ -116,27 +103,10 @@ describe("spreadsheet", () => {
     fake.editByTeammate("configuration", settings);
     fake.editByTeammate("tags", [["id", "name"]]);
 
-    await openSpreadsheet(fake.client, "spreadsheet-1", { canEdit: true });
+    await openSpreadsheet(fake.client, "spreadsheet-1");
 
     expect(fake.read("tags")).toEqual([["id", "name", "color"]]);
     expect(fake.read("configuration")).toEqual(settings);
-  });
-
-  it("never writes to a CRM the user can only view", async () => {
-    const fake = createFakeSheetsClient({ canEdit: false });
-    await addTabs(fake, "configuration");
-    fake.editByTeammate("configuration", [
-      ["key", "value"],
-      ["schema_version", 0],
-    ]);
-    fake.calls.length = 0;
-
-    const snapshot = await openSpreadsheet(fake.client, "spreadsheet-1", {
-      canEdit: false,
-    });
-
-    expect(fake.calls).toEqual(["getSheets", "batchGet"]);
-    expect(snapshot.data.contacts).toEqual([]);
   });
 
   it("names columns like the spreadsheet does", () => {

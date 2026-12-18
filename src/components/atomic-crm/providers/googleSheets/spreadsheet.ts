@@ -1,7 +1,6 @@
 import type { Identifier, RaRecord } from "ra-core";
 
 import type { ConfigurationContextValue } from "../../root/ConfigurationContext";
-import type { GoogleProfile } from "./googleSession";
 import {
   CONFIGURATION_TAB,
   SCHEMA_VERSION,
@@ -14,7 +13,6 @@ import {
   parseConfigurationTab,
   parseTab,
   serializeConfigurationTab,
-  serializeRow,
   type SpreadsheetMeta,
 } from "./serialization";
 import type { RowUpdate, SheetsClient } from "./sheetsClient";
@@ -23,6 +21,25 @@ export class NotACrmSpreadsheetError extends Error {
   constructor() {
     super("This spreadsheet is not an Atomic CRM");
     this.name = "NotACrmSpreadsheetError";
+  }
+}
+
+/** The user can only view the spreadsheet, and the CRM needs edit access */
+export class ViewOnlyCrmError extends Error {
+  constructor() {
+    super("Atomic CRM needs edit access to this spreadsheet");
+    this.name = "ViewOnlyCrmError";
+  }
+}
+
+/**
+ * The user has access through a group, a domain or a link, which Drive doesn't
+ * tell apart from a removed teammate: the CRM needs them shared by email
+ */
+export class IndirectAccessCrmError extends Error {
+  constructor() {
+    super("Atomic CRM needs this spreadsheet shared with you by email");
+    this.name = "IndirectAccessCrmError";
   }
 }
 
@@ -118,10 +135,9 @@ export const readSpreadsheet = async (
 export const openSpreadsheet = async (
   client: SheetsClient,
   spreadsheetId: string,
-  { canEdit }: { canEdit: boolean },
 ): Promise<Snapshot> => {
   const snapshot = await readSpreadsheet(client, spreadsheetId);
-  if (!canEdit || !needsUpgrade(snapshot)) return snapshot;
+  if (!needsUpgrade(snapshot)) return snapshot;
   await upgradeSpreadsheet(client, spreadsheetId, snapshot);
   return readSpreadsheet(client, spreadsheetId);
 };
@@ -164,7 +180,11 @@ const upgradeSpreadsheet = async (
           ];
     }),
     // Only for a new layout: rewriting the settings would also replace the
-    // ones a user broke by hand, which read as empty
+    // ones a user broke by hand, which read as empty.
+    // ponytail: unreachable until SCHEMA_VERSION is bumped. The configuration
+    // tab is protected (see createSpreadsheet), so this write then fails for a
+    // teammate opening the CRM first: skip it for them (requestingUserCanEdit
+    // of its protected range), and let the administrator record the version.
     ...((snapshot.meta.schemaVersion ?? 0) < SCHEMA_VERSION
       ? [
           {
@@ -198,28 +218,18 @@ const toRowData = (rows: RowUpdate[]) =>
 /**
  * Creates a new CRM in the user's Drive: a folder holding the spreadsheet and
  * an Attachments folder (sharing the folder shares the whole CRM). The user
- * becomes the administrator of the CRM.
+ * owns it, which makes them the administrator of the CRM (see team.ts).
  */
 export const createSpreadsheet = async (
   client: SheetsClient,
   name: string,
-  user: GoogleProfile,
 ): Promise<{ spreadsheetId: string; folderId: string }> => {
-  const folder = await client.createFolder(name);
+  const [folder, me] = await Promise.all([
+    client.createFolder(name),
+    client.getAbout(),
+  ]);
   const attachments = await client.createFolder("Attachments", folder.id);
-  const salesHeaders = Object.keys(TABS.sales);
-  const administrator = {
-    id: 1,
-    first_name: user.given_name ?? user.name,
-    last_name: user.family_name ?? "",
-    email: user.email,
-    administrator: true,
-    user_id: user.sub,
-    avatar: user.picture ? { src: user.picture } : null,
-    disabled: false,
-    secondary_emails: [],
-  };
-  const { spreadsheetId } = await client.createSpreadsheet({
+  const { spreadsheetId, sheets } = await client.createSpreadsheet({
     properties: { title: name },
     sheets: [
       {
@@ -240,22 +250,27 @@ export const createSpreadsheet = async (
       },
       ...TAB_NAMES.map((tab) => ({
         properties: { title: tab },
-        data: [
-          {
-            rowData:
-              tab === "sales"
-                ? [
-                    headerRow(salesHeaders),
-                    ...toRowData([
-                      serializeRow("sales", salesHeaders, administrator),
-                    ]),
-                  ]
-                : [headerRow(Object.keys(TABS[tab]))],
-          },
-        ],
+        data: [{ rowData: [headerRow(Object.keys(TABS[tab]))] }],
       })),
     ],
   });
+  // Like in the Supabase edition, only the administrator changes the settings:
+  // the configuration tab is protected, only its creator (and the Drive owner)
+  // can edit it
+  const { properties: configuration } = sheets.find(
+    ({ properties }) => properties.title === CONFIGURATION_TAB,
+  )!;
+  await client.batchUpdate(spreadsheetId, [
+    {
+      addProtectedRange: {
+        protectedRange: {
+          range: { sheetId: configuration.sheetId },
+          description: "Atomic CRM settings: only the administrator edits them",
+          editors: { users: [me.emailAddress] },
+        },
+      },
+    },
+  ]);
   const { parents = [] } = await client.getFile(spreadsheetId, "parents");
   await client.moveFile(spreadsheetId, folder.id, parents);
   return { spreadsheetId, folderId: folder.id };
