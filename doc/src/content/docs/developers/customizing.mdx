@@ -76,6 +76,44 @@ export default App;
 | `taskTypes`            | The types of tasks used in the application.                                          | LabeledValue[] |
 | `title`                | The title of the CRM application.                                                    | string         |
 
+## Deal Stage Forecast Probabilities
+
+The "Upcoming Deal Revenue" chart of the dashboard shows the amount of won deals, lost deals, and open deals. The amount of each open deal is weighted by the forecast probability of its stage: a $20,000 deal in a stage with a 25% probability counts as $5,000.
+
+You can set the probability of a stage with the optional `forecastProbability` field of `dealStages`, as a percentage between 0 and 100:
+
+```tsx
+import { CRM } from '@/components/atomic-crm/root/CRM';
+
+const App = () => (
+    <CRM
+        dealStages={[
+            { value: 'opportunity', label: 'Opportunity', forecastProbability: 10 },
+            { value: 'qualified', label: 'Qualified', forecastProbability: 40 },
+            { value: 'proposal-sent', label: 'Proposal Sent' },
+            { value: 'won', label: 'Won' },
+            { value: 'lost', label: 'Lost' },
+        ]}
+    />
+);
+
+export default App;
+```
+
+When a stage has no `forecastProbability` (or a value outside 0-100), the chart uses the default probability of that stage:
+
+| Stage value      | Default probability |
+| ---------------- | ------------------- |
+| `opportunity`    | 20%                 |
+| `proposal-sent`  | 50%                 |
+| `in-negociation` | 80%                 |
+| `delayed`        | 30%                 |
+| any other stage  | 50%                 |
+
+The `won` and `lost` stages ignore this field, as the chart uses the full amount of won and lost deals.
+
+Admin users can also change these probabilities in the Deals section of [the Settings page](../../users/settings), using the **Forecast probability (%)** field next to each stage. When the field is empty, it shows the default probability of the stage as a placeholder. The default probabilities are defined in `src/components/atomic-crm/dashboard/forecastProbability.ts`.
+
 ## Languages (i18n)
 
 Atomic CRM language configuration is managed in `src/components/atomic-crm/providers/commons/i18nProvider.ts`.

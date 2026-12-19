@@ -7,16 +7,7 @@ import { memo, useMemo } from "react";
 import { findDealLabel } from "../deals/dealUtils";
 import { useConfigurationContext } from "../root/ConfigurationContext";
 import type { Deal, DealStage } from "../types";
-
-const stageDefaults = new Map([
-  ["opportunity", 0.2],
-  ["proposal-sent", 0.5],
-  ["in-negociation", 0.8],
-  ["delayed", 0.3],
-]);
-
-// Weight of a deal in a stage missing from the table above, e.g. a stage added in the settings
-const DEFAULT_PENDING_MULTIPLIER = 0.5;
+import { getDefaultForecastProbability } from "./forecastProbability";
 
 export type DealsChartMonth = {
   date: string;
@@ -69,8 +60,7 @@ export const getDealsChartData = (
           acc +
           deal.amount *
             (stageWeights.get(deal.stage) ??
-              stageDefaults.get(deal.stage) ??
-              DEFAULT_PENDING_MULTIPLIER),
+              getDefaultForecastProbability(deal.stage) / 100),
         0,
       ),
     lost: dealsByMonth[month]

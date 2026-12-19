@@ -4,8 +4,6 @@ import type { RaRecord } from "ra-core";
 import {
   EditBase,
   Form,
-  maxValue,
-  minValue,
   useGetList,
   useInput,
   useNotify,
@@ -19,7 +17,6 @@ import { Separator } from "@/components/ui/separator";
 import { toSlug } from "@/lib/toSlug";
 import { ArrayInput } from "@/components/admin/array-input";
 import { AutocompleteInput } from "@/components/admin/autocomplete-input";
-import { NumberInput } from "@/components/admin/number-input";
 import { SimpleFormIterator } from "@/components/admin/simple-form-iterator";
 import { TextInput } from "@/components/admin/text-input";
 
@@ -30,9 +27,8 @@ import {
   type ConfigurationContextValue,
 } from "../root/ConfigurationContext";
 import { defaultConfiguration } from "../root/defaultConfiguration";
+import { ForecastProbabilityInput } from "./ForecastProbabilityInput";
 import { SettingsTags } from "./SettingsTags";
-
-const validateForecastProbability = [minValue(0), maxValue(100)];
 
 const SECTIONS = [
   {
@@ -370,16 +366,7 @@ const SettingsFormFields = () => {
             >
               <SimpleFormIterator disableClear>
                 <TextInput source="label" label={false} />
-                <NumberInput
-                  source="forecastProbability"
-                  label="crm.settings.deals.forecast_probability"
-                  allowEmpty
-                  min={0}
-                  max={100}
-                  step="any"
-                  helperText={false}
-                  validate={validateForecastProbability}
-                />
+                <ForecastProbabilityInput />
               </SimpleFormIterator>
             </ArrayInput>
 
