@@ -219,7 +219,10 @@ export interface LabeledValue {
   label: string;
 }
 
-export type DealStage = LabeledValue;
+export type DealStage = LabeledValue & {
+  /** Percentage used to weight open deals in the dashboard chart. */
+  forecastProbability?: number | null;
+};
 
 export interface NoteStatus extends LabeledValue {
   color: string;

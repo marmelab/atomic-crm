@@ -538,6 +538,9 @@ export const frenchCrmMessages = {
           "Sélectionnez les étapes d'affaire à considérer comme des affaires dans le pipeline.",
         pipeline_statuses: "Statuts des pipelines",
         stages: "Étapes",
+        forecast_probability: "Probabilité de prévision (%)",
+        forecast_probability_help:
+          "Utilisez une valeur de 0 à 100 pour pondérer les affaires ouvertes du tableau de bord. Laissez le champ vide pour utiliser la valeur par défaut de l’étape.",
       },
       light_mode_logo: "Logo du mode clair",
       notes: {

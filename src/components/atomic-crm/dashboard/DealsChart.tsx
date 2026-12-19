@@ -6,17 +6,8 @@ import { memo, useMemo } from "react";
 
 import { findDealLabel } from "../deals/dealUtils";
 import { useConfigurationContext } from "../root/ConfigurationContext";
-import type { Deal } from "../types";
-
-const multiplier: Record<string, number> = {
-  opportunity: 0.2,
-  "proposal-sent": 0.5,
-  "in-negociation": 0.8,
-  delayed: 0.3,
-};
-
-// Weight of a deal in a stage missing from the table above, e.g. a stage added in the settings
-const DEFAULT_PENDING_MULTIPLIER = 0.5;
+import type { Deal, DealStage } from "../types";
+import { getDefaultForecastProbability } from "./forecastProbability";
 
 export type DealsChartMonth = {
   date: string;
@@ -30,7 +21,21 @@ export type DealsChartMonth = {
  * lost deals as a negative amount, and other deals weighted by their stage.
  */
 // eslint-disable-next-line react-refresh/only-export-components
-export const getDealsChartData = (deals: Deal[]): DealsChartMonth[] => {
+export const getDealsChartData = (
+  deals: Deal[],
+  dealStages: DealStage[] = [],
+): DealsChartMonth[] => {
+  const stageWeights = new Map<string, number>();
+  for (const { value, forecastProbability } of dealStages) {
+    if (
+      typeof forecastProbability === "number" &&
+      Number.isFinite(forecastProbability) &&
+      forecastProbability >= 0 &&
+      forecastProbability <= 100
+    ) {
+      stageWeights.set(value, forecastProbability / 100);
+    }
+  }
   const dealsByMonth = deals.reduce(
     (acc, deal) => {
       const month = startOfMonth(deal.created_at ?? new Date()).toISOString();
@@ -53,7 +58,9 @@ export const getDealsChartData = (deals: Deal[]): DealsChartMonth[] => {
       .reduce(
         (acc, deal) =>
           acc +
-          deal.amount * (multiplier[deal.stage] ?? DEFAULT_PENDING_MULTIPLIER),
+          deal.amount *
+            (stageWeights.get(deal.stage) ??
+              getDefaultForecastProbability(deal.stage) / 100),
         0,
       ),
     lost: dealsByMonth[month]
@@ -87,7 +94,10 @@ export const DealsChart = memo(() => {
       "created_at@gte": threeMonthsAgo,
     },
   });
-  const months = useMemo(() => getDealsChartData(data ?? []), [data]);
+  const months = useMemo(
+    () => getDealsChartData(data ?? [], dealStages),
+    [data, dealStages],
+  );
 
   if (isPending) return null; // FIXME return skeleton instead
   const range = months.reduce(

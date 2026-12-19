@@ -27,6 +27,7 @@ import {
   type ConfigurationContextValue,
 } from "../root/ConfigurationContext";
 import { defaultConfiguration } from "../root/defaultConfiguration";
+import { ForecastProbabilityInput } from "./ForecastProbabilityInput";
 import { SettingsTags } from "./SettingsTags";
 
 const SECTIONS = [
@@ -354,6 +355,9 @@ const SettingsFormFields = () => {
             <h3 className="text-lg font-medium text-muted-foreground">
               {translate("crm.settings.deals.stages")}
             </h3>
+            <p className="text-sm text-muted-foreground">
+              {translate("crm.settings.deals.forecast_probability_help")}
+            </p>
             <ArrayInput
               source="dealStages"
               label={false}
@@ -362,6 +366,7 @@ const SettingsFormFields = () => {
             >
               <SimpleFormIterator disableClear>
                 <TextInput source="label" label={false} />
+                <ForecastProbabilityInput />
               </SimpleFormIterator>
             </ArrayInput>
 

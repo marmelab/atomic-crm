@@ -164,6 +164,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/atomic-crm/settings/ForecastProbabilityInput.tsx",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/atomic-crm/search/searchModel.ts",
           "type": "registry:component"
         },
@@ -705,6 +709,10 @@
         },
         {
           "path": "src/components/atomic-crm/dataImport/DataImportButton.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/dashboard/forecastProbability.ts",
           "type": "registry:component"
         },
         {
