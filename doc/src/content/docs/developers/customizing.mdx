@@ -80,7 +80,7 @@ export default App;
 
 The "Upcoming Deal Revenue" chart of the dashboard shows the amount of won deals, lost deals, and open deals. The amount of each open deal is weighted by the forecast probability of its stage: a $20,000 deal in a stage with a 25% probability counts as $5,000.
 
-You can set the probability of a stage with the optional `forecastProbability` field of `dealStages`, as a percentage between 0 and 100:
+You can set the probability of a stage with the optional `forecastProbability` field of `dealStages`, as a percentage between 0 and 100. The defaults below are generic; for a more accurate chart, use the share of your past deals that reached the stage and were later won:
 
 ```tsx
 import { CRM } from '@/components/atomic-crm/root/CRM';
