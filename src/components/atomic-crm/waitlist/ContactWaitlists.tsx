@@ -63,22 +63,26 @@ export const ContactWaitlists = ({ contactId }: { contactId: Identifier }) => {
             <CardContent className="flex flex-col gap-1.5 px-4 py-2.5">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex min-w-0 flex-col">
-                  <Link
-                    to={entry.programPath}
-                    className="text-sm font-medium hover:underline truncate"
-                  >
-                    {/* A canonical cohort name already embeds its Offer
-                        ("Growing Yourself Up — Fall 2026"), so prefixing
-                        the Offer again read as "Growing Yourself Up —
-                        Growing Yourself Up — Fall 2026". humanizeCohortName
-                        strips whichever redundant form the name uses. */}
-                    {entry.cohortName
-                      ? `${entry.offerName} — ${humanizeCohortName(
-                          entry.cohortName,
-                          entry.offerName,
-                        )}`
-                      : entry.offerName}
-                  </Link>
+                  {/* A canonical cohort name already embeds its Offer
+                      ("Growing Yourself Up — Fall 2026"), so prefixing
+                      the Offer again read as "Growing Yourself Up —
+                      Growing Yourself Up — Fall 2026". humanizeCohortName
+                      strips whichever redundant form the name uses. */}
+                  {entry.programPath ? (
+                    <Link
+                      to={entry.programPath}
+                      className="text-sm font-medium hover:underline truncate"
+                    >
+                      {waitlistRowLabel(entry)}
+                    </Link>
+                  ) : (
+                    // No resolvable programme page. The person is still on
+                    // this waitlist, so the row says so rather than
+                    // offering a link that goes somewhere else.
+                    <span className="text-sm font-medium truncate">
+                      {waitlistRowLabel(entry)}
+                    </span>
+                  )}
                   <span className="text-xs text-muted-foreground truncate">
                     {detailLine(entry, translate)}
                   </span>
@@ -105,6 +109,14 @@ export const ContactWaitlists = ({ contactId }: { contactId: Identifier }) => {
     </div>
   );
 };
+
+// The row's own name, whether or not it links anywhere.
+const waitlistRowLabel = (
+  entry: ReturnType<typeof useContactWaitlists>["entries"][number],
+): string =>
+  entry.cohortName
+    ? `${entry.offerName} — ${humanizeCohortName(entry.cohortName, entry.offerName)}`
+    : entry.offerName;
 
 const detailLine = (
   entry: ReturnType<typeof useContactWaitlists>["entries"][number],

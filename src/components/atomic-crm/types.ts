@@ -137,7 +137,7 @@ export type ContactNote = {
   attachments?: AttachmentNote[];
 } & Pick<RaRecord, "id">;
 
-export type OfferType = "individual" | "group";
+export type OfferType = "individual" | "group" | "membership";
 
 // A persistent product/program definition (e.g. The Living Example,
 // Growing Yourself Up). Few rows, changes rarely.

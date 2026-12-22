@@ -12,6 +12,10 @@ import { OfferPaymentOptionsSection } from "./OfferPaymentOptionsSection";
 const offerTypeChoices = [
   { id: "individual", name: offerTypeLabels.individual },
   { id: "group", name: offerTypeLabels.group },
+  // An ongoing community: no end date, no round, no capacity ceiling. The
+  // capacity field below is already gated to `individual`, so it correctly
+  // stays hidden here.
+  { id: "membership", name: offerTypeLabels.membership },
 ];
 
 // The "+ New Program" flow's Offer fields (§7 of the Programs + Opportunity

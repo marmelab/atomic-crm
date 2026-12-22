@@ -32,6 +32,7 @@ import { ImportPage } from "../misc/ImportPage";
 import { ChangelogPage } from "../misc/ChangelogPage";
 import { GroupProgramPage } from "../programs/GroupProgramPage";
 import { IndividualProgramPage } from "../programs/IndividualProgramPage";
+import { MembershipProgramPage } from "../programs/MembershipProgramPage";
 import { ProgramsPage } from "../programs/ProgramsPage";
 import { ResolveSalesCallPage } from "../sales-calls/ResolveSalesCallPage";
 import { SalesCallOutcomePage } from "../sales-calls/SalesCallOutcomePage";
@@ -377,6 +378,10 @@ const DesktopAdmin = (
         />
         <Route path={GroupProgramPage.path} element={<GroupProgramPage />} />
         <Route
+          path={MembershipProgramPage.path}
+          element={<MembershipProgramPage />}
+        />
+        <Route
           path={ResolveSalesCallPage.path}
           element={<ResolveSalesCallPage />}
         />
@@ -497,6 +502,10 @@ const MobileAdmin = (
             element={<IndividualProgramPage />}
           />
           <Route path={GroupProgramPage.path} element={<GroupProgramPage />} />
+          <Route
+            path={MembershipProgramPage.path}
+            element={<MembershipProgramPage />}
+          />
           <Route
             path={ResolveSalesCallPage.path}
             element={<ResolveSalesCallPage />}

@@ -15,7 +15,9 @@ export type ContactWaitlistRow = {
   convertedAt: string | null;
   convertedOpportunityId: Identifier | null;
   removedAt: string | null;
-  programPath: string;
+  // Null when the Offer could not be resolved, so the row is still shown
+  // with its name rather than linked somewhere that does not describe it.
+  programPath: string | null;
 };
 
 // Backs ContactShow's "Waitlists" section (Waitlists slice, §10): the
@@ -87,11 +89,21 @@ export const useContactWaitlists = (contactId?: Identifier) => {
       convertedAt: entry.converted_at ?? null,
       convertedOpportunityId: entry.converted_opportunity_id ?? null,
       removedAt: entry.removed_at ?? null,
+      // Branch positively on each type. This read "individual ? individual
+      // page : group page", which was true while there were two kinds of
+      // offering and silently wrong the moment there were three — a
+      // membership waitlist row would have linked to a group programme
+      // page that says nothing about it. An unresolved Offer gets null
+      // rather than a guessed destination; the row still renders.
       programPath: cohort
         ? `/cohorts/${cohort.id}/show`
         : offer?.type === "individual"
           ? `/programs/individual/${entry.offer_id}`
-          : `/programs/group/${entry.offer_id}`,
+          : offer?.type === "group"
+            ? `/programs/group/${entry.offer_id}`
+            : offer?.type === "membership"
+              ? `/programs/membership/${entry.offer_id}`
+              : null,
     };
   });
 

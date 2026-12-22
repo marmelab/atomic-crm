@@ -66,6 +66,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/atomic-crm/waitlist/waitlistCsvExport.ts",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/atomic-crm/waitlist/waitlistContactEmail.ts",
           "type": "registry:component"
         },
@@ -111,6 +115,10 @@
         },
         {
           "path": "src/components/atomic-crm/waitlist/InviteToApplyDialog.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/waitlist/ExportWaitlistButton.tsx",
           "type": "registry:component"
         },
         {
@@ -871,6 +879,10 @@
         },
         {
           "path": "src/components/atomic-crm/programs/NewProgramDialog.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/programs/MembershipProgramPage.tsx",
           "type": "registry:component"
         },
         {

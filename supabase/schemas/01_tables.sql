@@ -129,7 +129,7 @@ create table public.offers (
     client_session_acuity_appointment_type_id text,
     created_at timestamp with time zone not null default now(),
     updated_at timestamp with time zone not null default now(),
-    constraint offers_type_check check (type in ('individual', 'group'))
+    constraint offers_type_check check (type in ('individual', 'group', 'membership'))
 );
 
 -- Queryable, structured payment plans for an Offer (not a prose blob), so a

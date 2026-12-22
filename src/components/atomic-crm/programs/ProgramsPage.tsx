@@ -48,6 +48,16 @@ export const ProgramsPage = () => {
     (offer) => offer.type === "individual" && offer.max_active_clients != null,
   );
   const groupOffers = (offers ?? []).filter((offer) => offer.type === "group");
+  // Memberships get their own bucket rather than falling into "group".
+  //
+  // This page is the list of every way Leif works with clients, and it used
+  // to be built from exactly two filters — `individual && capacity` and
+  // `group`. A membership matches neither, so The Practice would have been
+  // absent from the one page whose whole job is to show it. A third kind of
+  // offering needs a third bucket, not a reinterpretation of the second.
+  const membershipOffers = (offers ?? []).filter(
+    (offer) => offer.type === "membership",
+  );
   const cohortsByOffer = new Map<string, Cohort[]>();
   for (const cohort of cohorts ?? []) {
     const key = String(cohort.offer_id);
@@ -158,6 +168,40 @@ export const ProgramsPage = () => {
           </div>
         )}
       </div>
+
+      {/* Only rendered when one exists. An empty "Memberships" heading on
+          every installation that has none would be furniture. */}
+      {membershipOffers.length > 0 && (
+        <div className="flex flex-col gap-3">
+          <h2 className="text-xl font-semibold">
+            {translate("crm.programs.membership_section", {
+              _: "Memberships",
+            })}
+          </h2>
+          <div className="flex flex-col gap-4">
+            {membershipOffers.map((offer) => (
+              <div key={offer.id} className="flex items-center gap-1">
+                <Link
+                  to={`/programs/membership/${offer.id}`}
+                  className="text-base font-medium text-muted-foreground hover:underline w-fit"
+                >
+                  {offer.name}
+                </Link>
+                {/* The same menu the other two kinds carry, because it is
+                    the same question asked of the same kind of record. */}
+                <ProgramCardMenu
+                  resource="offers"
+                  id={offer.id}
+                  name={offer.name}
+                  editPath={`/offers/${offer.id}`}
+                  archive={{ is_active: false }}
+                  archived={offer.is_active === false}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <NewProgramDialog
         open={newProgramOpen}
