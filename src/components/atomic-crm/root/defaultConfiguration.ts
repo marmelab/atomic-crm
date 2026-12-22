@@ -64,7 +64,11 @@ export const defaultTaskTypes = [
   { value: "call", label: "Call" },
 ];
 
+// Keep in sync with the fallback of the purge_activity_log() SQL function
+export const defaultActivityLogRetentionMonths = 3;
+
 export const defaultConfiguration: ConfigurationContextValue = {
+  activityLogRetentionMonths: defaultActivityLogRetentionMonths,
   companySectors: defaultCompanySectors,
   currency: defaultCurrency,
   dealCategories: defaultDealCategories,

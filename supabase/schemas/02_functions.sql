@@ -492,3 +492,112 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+CREATE OR REPLACE FUNCTION "public"."log_activity"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  r jsonb;
+  own_id bigint;
+  entity text;
+  author_id bigint;
+  v_company_id bigint;
+  v_contact_id bigint;
+  v_deal_id bigint;
+  v_contact_note_id bigint;
+  v_deal_note_id bigint;
+  v_company_name text;
+  v_contact_name text;
+  v_deal_name text;
+begin
+  -- A row whose parent is gone was deleted by a foreign key cascade: it is not
+  -- logged (the "not found" checks below), so deleting a company logs a single entry
+
+  if tg_op = 'DELETE' then
+    -- The deleted row cannot be referenced anymore (own_id stays null): only its name is kept
+    r := to_jsonb(old);
+  else
+    r := to_jsonb(new);
+    own_id := (r->>'id')::bigint;
+  end if;
+
+  case tg_table_name
+    when 'companies' then
+      entity := 'company';
+      v_company_id := own_id;
+      v_company_name := r->>'name';
+    when 'contacts' then
+      entity := 'contact';
+      v_contact_id := own_id;
+      v_contact_name := nullif(concat_ws(' ', r->>'first_name', r->>'last_name'), '');
+      v_company_id := (r->>'company_id')::bigint;
+    when 'contact_notes' then
+      entity := 'contactNote';
+      v_contact_note_id := own_id;
+      v_contact_id := (r->>'contact_id')::bigint;
+      select nullif(concat_ws(' ', c.first_name, c.last_name), ''), c.company_id
+        into v_contact_name, v_company_id
+        from public.contacts c where c.id = v_contact_id;
+      if not found then
+        return null;
+      end if;
+    when 'deals' then
+      entity := 'deal';
+      v_deal_id := own_id;
+      v_deal_name := r->>'name';
+      v_company_id := (r->>'company_id')::bigint;
+    when 'deal_notes' then
+      entity := 'dealNote';
+      v_deal_note_id := own_id;
+      v_deal_id := (r->>'deal_id')::bigint;
+      select d.name, d.company_id
+        into v_deal_name, v_company_id
+        from public.deals d where d.id = v_deal_id;
+      if not found then
+        return null;
+      end if;
+  end case;
+
+  if v_company_name is null and v_company_id is not null then
+    select c.name into v_company_name from public.companies c where c.id = v_company_id;
+    if not found then
+      return null;
+    end if;
+  end if;
+
+  -- The author is the current user; without one (service role), the owner of the row
+  select s.id into author_id from public.sales s where s.user_id = auth.uid();
+  if author_id is null then
+    select s.id into author_id from public.sales s where s.id = (r->>'sales_id')::bigint;
+  end if;
+
+  insert into public.activity_log (
+    type, sales_id,
+    company_id, contact_id, deal_id, contact_note_id, deal_note_id,
+    company_name, contact_name, deal_name
+  ) values (
+    entity || case when tg_op = 'DELETE' then '.deleted' else '.created' end, author_id,
+    v_company_id, v_contact_id, v_deal_id, v_contact_note_id, v_deal_note_id,
+    v_company_name, v_contact_name, v_deal_name
+  );
+
+  return null;
+end;
+$$;
+
+CREATE OR REPLACE FUNCTION "public"."purge_activity_log"() RETURNS "void"
+    LANGUAGE "sql"
+    SET "search_path" TO ''
+    AS $$
+  -- Anything but a positive integer falls back to the default retention (3 months)
+  delete from public.activity_log
+  where date < now() - make_interval(months => coalesce(
+    (
+      select (config->>'activityLogRetentionMonths')::int
+      from public.configuration
+      where id = 1 and config->>'activityLogRetentionMonths' ~ '^[1-9][0-9]{0,3}$'
+    ),
+    3
+  ));
+$$;

@@ -22,13 +22,15 @@ The `supabase/schemas/` directory contains the **source of truth** for the datab
 |------|----------|
 | `01_tables.sql` | Tables, foreign keys, indexes, extensions |
 | `02_functions.sql` | All PL/pgSQL functions |
-| `03_views.sql` | Views (`contacts_summary`, `companies_summary`, `activity_log`, `init_state`) |
+| `03_views.sql` | Views (`contacts_summary`, `companies_summary`, `init_state`) |
 | `04_triggers.sql` | All triggers (public tables + auth.users) |
 | `05_policies.sql` | Row Level Security policies |
 | `06_grants.sql` | Grants and default privileges |
 | `07_storage.sql` | Storage bucket policies |
 
 Files are numbered to control load order (tables must exist before functions that reference them).
+
+Statements that are not part of the schema only live in the migrations: data backfills, and `pg_cron` jobs such as the nightly purge of the activity log (`purge_activity_log()`).
 
 :::caution
 Migration files in `supabase/migrations/` are auto-generated from the schema files. In most cases, you should not edit them directly. However, there are exceptions: for example, `db diff` may generate a DROP + CREATE for a column rename instead of an ALTER TABLE RENAME. In such cases, manually edit the migration to use the correct statement, while keeping it coherent with the schema files.

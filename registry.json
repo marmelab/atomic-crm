@@ -40,10 +40,6 @@
           "type": "registry:component"
         },
         {
-          "path": "src/components/atomic-crm/consts.ts",
-          "type": "registry:component"
-        },
-        {
           "path": "src/components/atomic-crm/tasks/tasksPredicate.ts",
           "type": "registry:component"
         },
@@ -97,6 +93,10 @@
         },
         {
           "path": "src/components/atomic-crm/tags/useCreateTag.ts",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/tags/getTagStyle.ts",
           "type": "registry:component"
         },
         {
@@ -268,6 +268,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/atomic-crm/providers/fakerest/activityLog.ts",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/atomic-crm/providers/fakerest/internal/transformOrFilter.ts",
           "type": "registry:component"
         },
@@ -373,10 +377,6 @@
         },
         {
           "path": "src/components/atomic-crm/providers/commons/attachments.ts",
-          "type": "registry:component"
-        },
-        {
-          "path": "src/components/atomic-crm/providers/commons/activity.ts",
           "type": "registry:component"
         },
         {
@@ -912,6 +912,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/atomic-crm/activity/ActivityLogParts.tsx",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/atomic-crm/activity/ActivityLogNote.tsx",
           "type": "registry:component"
         },
@@ -920,11 +924,11 @@
           "type": "registry:component"
         },
         {
-          "path": "src/components/atomic-crm/activity/ActivityLogDealNoteCreated.tsx",
+          "path": "src/components/atomic-crm/activity/ActivityLogDealNote.tsx",
           "type": "registry:component"
         },
         {
-          "path": "src/components/atomic-crm/activity/ActivityLogDealCreated.tsx",
+          "path": "src/components/atomic-crm/activity/ActivityLogDeal.tsx",
           "type": "registry:component"
         },
         {
@@ -932,15 +936,15 @@
           "type": "registry:component"
         },
         {
-          "path": "src/components/atomic-crm/activity/ActivityLogContactNoteCreated.tsx",
+          "path": "src/components/atomic-crm/activity/ActivityLogContactNote.tsx",
           "type": "registry:component"
         },
         {
-          "path": "src/components/atomic-crm/activity/ActivityLogContactCreated.tsx",
+          "path": "src/components/atomic-crm/activity/ActivityLogContact.tsx",
           "type": "registry:component"
         },
         {
-          "path": "src/components/atomic-crm/activity/ActivityLogCompanyCreated.tsx",
+          "path": "src/components/atomic-crm/activity/ActivityLogCompany.tsx",
           "type": "registry:component"
         },
         {

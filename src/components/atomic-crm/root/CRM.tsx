@@ -40,6 +40,7 @@ import {
 } from "./ConfigurationContext";
 import type { CrmDataProvider } from "../providers/types";
 import {
+  defaultActivityLogRetentionMonths,
   defaultCompanySectors,
   defaultCurrency,
   defaultDarkModeLogo,
@@ -151,6 +152,7 @@ export const CRM = ({
   useEffect(() => {
     if (!store.getItem(CONFIGURATION_STORE_KEY)) {
       store.setItem(CONFIGURATION_STORE_KEY, {
+        activityLogRetentionMonths: defaultActivityLogRetentionMonths,
         companySectors,
         currency,
         dealCategories,

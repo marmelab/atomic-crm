@@ -57,9 +57,15 @@ grant all on function public.lowercase_email_jsonb() to anon;
 grant all on function public.lowercase_email_jsonb() to authenticated;
 grant all on function public.lowercase_email_jsonb() to service_role;
 
+revoke all on function public.log_activity() from public, anon, authenticated;
+grant all on function public.log_activity() to service_role;
+
 grant all on function public.merge_contacts(bigint, bigint) to anon;
 grant all on function public.merge_contacts(bigint, bigint) to authenticated;
 grant all on function public.merge_contacts(bigint, bigint) to service_role;
+
+revoke all on function public.purge_activity_log() from public, anon, authenticated;
+grant all on function public.purge_activity_log() to service_role;
 
 grant all on function public.set_sales_id_default() to anon;
 grant all on function public.set_sales_id_default() to authenticated;
@@ -109,11 +115,12 @@ grant all on table public.favicons_excluded_domains to service_role;
 revoke all on table public.user_invitations from anon, authenticated;
 grant all on table public.user_invitations to service_role;
 
--- View grants
-grant all on table public.activity_log to anon;
-grant all on table public.activity_log to authenticated;
+-- Read-only for users: only the log_activity() trigger writes
+revoke all on table public.activity_log from anon, authenticated;
+grant select on table public.activity_log to authenticated;
 grant all on table public.activity_log to service_role;
 
+-- View grants
 grant all on table public.companies_summary to anon;
 grant all on table public.companies_summary to authenticated;
 grant all on table public.companies_summary to service_role;

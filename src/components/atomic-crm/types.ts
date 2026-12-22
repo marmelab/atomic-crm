@@ -1,14 +1,6 @@
 import type { Identifier, RaRecord } from "ra-core";
 import type { ComponentType } from "react";
 
-import type {
-  COMPANY_CREATED,
-  CONTACT_CREATED,
-  CONTACT_NOTE_CREATED,
-  DEAL_CREATED,
-  DEAL_NOTE_CREATED,
-} from "./consts";
-
 export type SignUpData = {
   email: string;
   password: string;
@@ -157,52 +149,28 @@ export type Task = {
   created_at?: string;
 } & Pick<RaRecord, "id">;
 
-export type ActivityCompanyCreated = {
-  type: typeof COMPANY_CREATED;
-  company_id: Identifier;
-  company: Company;
-  sales_id: Identifier;
-  date: string;
-} & Pick<RaRecord, "id">;
+export type ActivityEntity =
+  "company" | "contact" | "contactNote" | "deal" | "dealNote";
 
-export type ActivityContactCreated = {
-  type: typeof CONTACT_CREATED;
-  company_id: Identifier;
-  sales_id?: Identifier;
-  contact: Contact;
+/**
+ * A row of the activity log. The ids are null once the record is deleted
+ * (or for the deleted record itself): the names, copied when the activity
+ * happened, are all that is left to display.
+ */
+export type Activity = {
+  id: Identifier;
+  type: `${ActivityEntity}.${"created" | "deleted"}`;
   date: string;
-} & Pick<RaRecord, "id">;
-
-export type ActivityContactNoteCreated = {
-  type: typeof CONTACT_NOTE_CREATED;
-  sales_id?: Identifier;
-  contactNote: ContactNote;
-  date: string;
-} & Pick<RaRecord, "id">;
-
-export type ActivityDealCreated = {
-  type: typeof DEAL_CREATED;
-  company_id: Identifier;
-  sales_id?: Identifier;
-  deal: Deal;
-  date: string;
+  sales_id: Identifier | null;
+  company_id: Identifier | null;
+  contact_id: Identifier | null;
+  deal_id: Identifier | null;
+  contact_note_id: Identifier | null;
+  deal_note_id: Identifier | null;
+  company_name: string | null;
+  contact_name: string | null;
+  deal_name: string | null;
 };
-
-export type ActivityDealNoteCreated = {
-  type: typeof DEAL_NOTE_CREATED;
-  sales_id?: Identifier;
-  dealNote: DealNote;
-  date: string;
-};
-
-export type Activity = RaRecord &
-  (
-    | ActivityCompanyCreated
-    | ActivityContactCreated
-    | ActivityContactNoteCreated
-    | ActivityDealCreated
-    | ActivityDealNoteCreated
-  );
 
 export interface RAFile {
   src: string;

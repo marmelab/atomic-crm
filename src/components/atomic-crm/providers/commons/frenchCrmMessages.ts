@@ -429,8 +429,20 @@ export const frenchCrmMessages = {
       you_added_note_about_deal: "Vous avez ajouté une note sur l'affaire",
       added_deal: "%{name} a ajouté l'affaire",
       you_added_deal: "Vous avez ajouté l'affaire",
+      deleted_company: "%{name} a supprimé l'entreprise",
+      you_deleted_company: "Vous avez supprimé l'entreprise",
+      deleted_contact: "%{name} a supprimé le contact",
+      you_deleted_contact: "Vous avez supprimé le contact",
+      deleted_note: "%{name} a supprimé une note sur",
+      you_deleted_note: "Vous avez supprimé une note sur",
+      deleted_note_about_deal: "%{name} a supprimé une note sur l'affaire",
+      you_deleted_note_about_deal: "Vous avez supprimé une note sur l'affaire",
+      deleted_deal: "%{name} a supprimé l'affaire",
+      you_deleted_deal: "Vous avez supprimé l'affaire",
+      someone: "Quelqu'un",
       at_company: "chez",
       to: "à",
+      from: "de",
       load_more: "Charger plus d'activité",
     },
     dashboard: {
@@ -550,10 +562,17 @@ export const frenchCrmMessages = {
       tasks: {
         types: "Types",
       },
+      activity_log: {
+        retention: "Rétention (mois)",
+        retention_invalid: "Saisissez un nombre entier de mois, 1 ou plus",
+        retention_help:
+          "Les entrées du journal d'activité plus anciennes que cette durée sont supprimées chaque nuit.",
+      },
       preferences: "Préférences",
       title: "Paramètres",
       app_title: "Titre de l'application",
       sections: {
+        activity_log: "Journal d'activité",
         branding: "Image de marque",
       },
       validation: {

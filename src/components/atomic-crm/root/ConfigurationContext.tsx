@@ -7,6 +7,8 @@ import { defaultConfiguration } from "./defaultConfiguration";
 export const CONFIGURATION_STORE_KEY = "app.configuration";
 
 export interface ConfigurationContextValue {
+  /** Activity log entries older than this are purged (Supabase only) */
+  activityLogRetentionMonths: number;
   companySectors: LabeledValue[];
   currency: string;
   dealCategories: LabeledValue[];

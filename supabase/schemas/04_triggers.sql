@@ -75,6 +75,27 @@ create or replace trigger on_tag_deleted
     after delete on public.tags
     for each row execute function public.handle_tag_deleted();
 
+-- Log creations and deletions in the activity log
+create or replace trigger log_company_activity
+    after insert or delete on public.companies
+    for each row execute function public.log_activity();
+
+create or replace trigger log_contact_activity
+    after insert or delete on public.contacts
+    for each row execute function public.log_activity();
+
+create or replace trigger log_contact_note_activity
+    after insert or delete on public.contact_notes
+    for each row execute function public.log_activity();
+
+create or replace trigger log_deal_activity
+    after insert or delete on public.deals
+    for each row execute function public.log_activity();
+
+create or replace trigger log_deal_note_activity
+    after insert or delete on public.deal_notes
+    for each row execute function public.log_activity();
+
 -- Auth triggers: sync auth.users to public.sales
 create or replace trigger on_auth_user_created
     after insert on auth.users
