@@ -277,6 +277,24 @@ const getDataProviderWithCustomMethods = () => {
     // land in a half-state (call recorded no_show while the Opportunity
     // stays in the active pipeline, or an exited Opportunity with no
     // visible Contact history) because a second client write failed.
+    // The Practice waitlist import. One address per call, delegating to
+    // the same function the public signup form reaches, so an imported
+    // person and a submitted one are decided by one implementation. The
+    // owner sees the REAL status — unlike the public form, which answers
+    // every legitimate outcome identically — because deciding what to do
+    // about an ambiguous or previously removed address is the whole point
+    // of the import preview.
+    async importPracticeWaitlistEmail(email: string) {
+      const { data, error } = await getSupabaseClient().rpc(
+        "import_practice_waitlist_email",
+        { p_email: email },
+      );
+      if (error) {
+        console.error("import_practice_waitlist_email.error", error);
+        throw new Error("Failed to add this address to The Practice waitlist");
+      }
+      return data as { status: string };
+    },
     async recordSalesCallNoShow(salesCallId: Identifier) {
       const { data, error } = await getSupabaseClient().rpc(
         "record_sales_call_no_show",

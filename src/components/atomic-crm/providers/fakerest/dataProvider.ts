@@ -78,6 +78,7 @@ import {
   refuseContactMerge,
 } from "../../contacts/contactSafety";
 import { recordSalesCallNoShow as recordSalesCallNoShowMirror } from "../../sales-calls/recordSalesCallNoShow";
+import { importPracticeWaitlistEmail as importPracticeWaitlistEmailMirror } from "../../waitlist/importPracticeWaitlistEmail";
 import { cancelSalesCallMirror } from "../../sales-calls/cancelSalesCall";
 import { assertNoDuplicateActiveWaitlistEntry } from "../../waitlist/waitlistEntryValidation";
 import { ACTIVE_WAITLIST_STATUSES } from "../../waitlist/waitlistConstants";
@@ -862,6 +863,17 @@ export const createDataProvider = ({
     // atomicity guarantee comes from the real function.
     recordSalesCallNoShow: async (salesCallId: Identifier) => {
       return recordSalesCallNoShowMirror(baseDataProvider, salesCallId);
+    },
+    // The Practice waitlist import, same arrangement: production runs
+    // import_practice_waitlist_email() in one transaction, and this runs
+    // the mirror against the in-browser database. Bound to THIS provider
+    // so the waitlist and contact resource hooks fire, as they do in
+    // production via triggers.
+    importPracticeWaitlistEmail: async (email: string) => {
+      return importPracticeWaitlistEmailMirror(
+        dataProviderWithCustomMethod,
+        email,
+      );
     },
     // Cancellation runs against THIS provider, not baseDataProvider: it is
     // the one carrying the "sales_calls" resource hooks, so

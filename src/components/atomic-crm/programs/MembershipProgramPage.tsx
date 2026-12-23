@@ -5,6 +5,7 @@ import { PageHeader } from "../misc/ProgramLayout";
 import type { Offer } from "../types";
 import { AddToWaitlistButton } from "../waitlist/AddToWaitlistButton";
 import { ExportWaitlistButton } from "../waitlist/ExportWaitlistButton";
+import { ImportPracticeWaitlistButton } from "../waitlist/ImportPracticeWaitlistDialog";
 import { WaitlistSection } from "../waitlist/WaitlistSection";
 import { useWaitlistEntries } from "../waitlist/useWaitlistEntries";
 
@@ -81,6 +82,7 @@ export const MembershipProgramPage = () => {
         cohortId={null}
         action={
           <div className="flex items-center gap-2">
+            <ImportPracticeWaitlistButton offerId={offer.id} />
             <ExportWaitlistButton entries={waitlist} offerName={offer.name} />
             <AddToWaitlistButton offerId={offer.id} cohortId={null} />
           </div>
