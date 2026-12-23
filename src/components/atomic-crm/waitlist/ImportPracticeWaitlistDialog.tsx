@@ -20,11 +20,12 @@ import { Textarea } from "@/components/ui/textarea";
 
 import {
   buildPracticeImportPreview,
+  normalizeEmail,
   type ExistingContactMatch,
   type PracticeImportPreview,
 } from "./practiceWaitlistImport";
 import { importPracticeWaitlistEmail } from "./importPracticeWaitlistEmail";
-import type { WaitlistEntry } from "../types";
+import type { Contact, WaitlistEntry } from "../types";
 
 // Bringing the Squarespace "The Practice — Waitlist" export across.
 //
@@ -38,8 +39,6 @@ import type { WaitlistEntry } from "../types";
 // The apply calls import_practice_waitlist_email once per importable row,
 // which delegates to the same function the public form uses. There is one
 // implementation of "what does this address mean", not two.
-
-type ContactEmailRow = { contact_id: Identifier; normalized_email: string };
 
 export const ImportPracticeWaitlistDialog = ({
   offerId,
@@ -69,15 +68,20 @@ export const ImportPracticeWaitlistDialog = ({
     try {
       // Two small reads, then the classification runs offline. Nothing is
       // written and nothing is decided on the server during a preview.
-      const [{ data: emails }, { data: entries }] = await Promise.all([
-        dataProvider.getList<ContactEmailRow & { id: Identifier }>(
-          "contact_email_addresses",
-          {
-            filter: {},
-            pagination: { page: 1, perPage: 5000 },
-            sort: { field: "contact_id", order: "ASC" },
-          },
-        ),
+      //
+      // `contacts`, not the `contact_email_addresses` view: the view is
+      // read by SQL functions and by nothing in the app, so its REST grant
+      // is not a thing this dialog should be the first to depend on — and
+      // FakeRest does not emulate it, which would make the preview fail in
+      // demo mode for no reason. Deriving the addresses here is the same
+      // work the view does, against a resource the CRM already reads
+      // everywhere.
+      const [{ data: contacts }, { data: entries }] = await Promise.all([
+        dataProvider.getList<Contact>("contacts", {
+          filter: {},
+          pagination: { page: 1, perPage: 5000 },
+          sort: { field: "id", order: "ASC" },
+        }),
         dataProvider.getList<WaitlistEntry>("waitlist_entries", {
           filter: { offer_id: offerId },
           pagination: { page: 1, perPage: 5000 },
@@ -86,12 +90,14 @@ export const ImportPracticeWaitlistDialog = ({
       ]);
 
       const byEmail = new Map<string, Set<string>>();
-      for (const row of emails ?? []) {
-        const key = row.normalized_email;
-        if (!key) continue;
-        const bucket = byEmail.get(key) ?? new Set<string>();
-        bucket.add(String(row.contact_id));
-        byEmail.set(key, bucket);
+      for (const contact of contacts ?? []) {
+        for (const entry of contact.email_jsonb ?? []) {
+          const key = normalizeEmail(entry?.email ?? "");
+          if (!key) continue;
+          const bucket = byEmail.get(key) ?? new Set<string>();
+          bucket.add(String(contact.id));
+          byEmail.set(key, bucket);
+        }
       }
 
       const statusByContact = new Map<string, WaitlistEntry["status"]>();
