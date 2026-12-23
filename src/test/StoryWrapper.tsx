@@ -117,7 +117,7 @@ export const buildDeal = (overrides: Partial<Deal> = {}): Deal => ({
   contact_ids: [],
   created_at: "2025-01-01T09:00:00.000Z",
   description: "",
-  expected_closing_date: "2025-02-01T09:00:00.000Z",
+  expected_closing_date: "2025-02-01",
   id: 1,
   index: 0,
   name: "Acme deal",
@@ -126,6 +126,26 @@ export const buildDeal = (overrides: Partial<Deal> = {}): Deal => ({
   updated_at: "2025-01-01T09:00:00.000Z",
   ...overrides,
 });
+
+/**
+ * A deal whose nullable columns are all empty, as a deal inserted with plain SQL
+ * (e.g. by the MCP server) can be, although the Deal type says most are set.
+ */
+export const buildDealWithRequiredFieldsOnly = (
+  overrides: Partial<Deal> = {},
+): Deal =>
+  ({
+    ...buildDeal(),
+    amount: null,
+    categories: null,
+    company_id: null,
+    contact_ids: null,
+    description: null,
+    expected_closing_date: null,
+    index: null,
+    sales_id: null,
+    ...overrides,
+  }) as unknown as Deal;
 
 export const StoryWrapper = ({
   authProvider: authProviderOverrides,

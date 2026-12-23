@@ -11,7 +11,24 @@ import {
   toIsoDate,
   toText,
 } from "./parseCell";
-import type { ImportRow, ProcessImportBatch } from "./types";
+import type { ImportCell, ImportRow, ProcessImportBatch } from "./types";
+import { validateClosingDate } from "../deals/dealUtils";
+
+/**
+ * An empty cell means no closing date. Anything else must be a date the deal
+ * form accepts, otherwise the row fails.
+ * Kept as a plain YYYY-MM-DD date: FakeRest stores the value as is, and the deal
+ * page only displays that format.
+ */
+const toClosingDate = (cell: ImportCell): string | undefined => {
+  const text = toText(cell);
+  if (text === undefined) return undefined;
+  const date = toIsoDate(text)?.slice(0, 10);
+  if (!date || validateClosingDate(date)) {
+    throw new Error(`Invalid expected_closing_date: "${text}"`);
+  }
+  return date;
+};
 
 /** One CSV row, with the values needed before its deal can be created. */
 type DealRow = {
@@ -53,7 +70,7 @@ export function useDealImport(): ProcessImportBatch {
 
       const now = new Date().toISOString();
       return createEachRow(
-        rows.map(({ row, companyName, stage }) =>
+        rows.map(async ({ row, companyName, stage }) =>
           dataProvider.create("deals", {
             data: {
               name: toText(row.name),
@@ -66,7 +83,7 @@ export function useDealImport(): ProcessImportBatch {
               description: toText(row.description),
               // amount lands in a bigint column, which rejects "4500.50"
               amount: toInteger(row.amount),
-              expected_closing_date: toIsoDate(row.expected_closing_date),
+              expected_closing_date: toClosingDate(row.expected_closing_date),
               sales_id: identity?.id,
               index: indexes.get(row) ?? 0,
               created_at: now,

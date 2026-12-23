@@ -7,6 +7,7 @@ import { UserPlus } from "lucide-react";
 import {
   RecordContextProvider,
   ShowBase,
+  type ShowBaseProps,
   useListContext,
   useLocaleState,
   useRecordContext,
@@ -42,12 +43,13 @@ import {
   ContextInfo,
 } from "./CompanyAside";
 import { CompanyAvatar } from "./CompanyAvatar";
+import { CompanyContactsMobile } from "./CompanyContactsMobile";
 
-export const CompanyShow = () => {
+export const CompanyShow = (props: ShowBaseProps = {}) => {
   const isMobile = useIsMobile();
 
   return (
-    <ShowBase>
+    <ShowBase {...props}>
       {isMobile ? <CompanyShowContentMobile /> : <CompanyShowContent />}
     </ShowBase>
   );
@@ -81,6 +83,7 @@ const CompanyShowContentMobile = () => {
           </div>
         </div>
         <CompanyInfo record={record} />
+        <CompanyContactsMobile record={record} />
         <AddressInfo record={record} />
         <ContextInfo record={record} />
         <AdditionalInfo record={record} />
@@ -280,14 +283,15 @@ const DealsIterator = () => {
               <div className="flex-1 min-w-0">
                 <div className="font-medium">{deal.name}</div>
                 <div className="text-sm text-muted-foreground">
-                  {findDealLabel(dealStages, deal.stage)},{" "}
-                  {deal.amount.toLocaleString("en-US", {
-                    notation: "compact",
-                    style: "currency",
-                    currency,
-                    currencyDisplay: "narrowSymbol",
-                    minimumSignificantDigits: 3,
-                  })}
+                  {findDealLabel(dealStages, deal.stage)}
+                  {deal.amount != null &&
+                    `, ${deal.amount.toLocaleString("en-US", {
+                      notation: "compact",
+                      style: "currency",
+                      currency,
+                      currencyDisplay: "narrowSymbol",
+                      minimumSignificantDigits: 3,
+                    })}`}
                   {deal.categories?.length
                     ? `, ${formatDealCategories(dealCategories, deal.categories)}`
                     : ""}

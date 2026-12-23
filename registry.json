@@ -100,6 +100,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/atomic-crm/tags/getTagStyle.ts",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/atomic-crm/tags/colors.ts",
           "type": "registry:component"
         },
@@ -168,6 +172,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/atomic-crm/search/RecentContactsGroup.tsx",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/atomic-crm/search/GlobalSearchButton.tsx",
           "type": "registry:component"
         },
@@ -209,6 +217,10 @@
         },
         {
           "path": "src/components/atomic-crm/root/defaultConfiguration.ts",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/root/config.ts",
           "type": "registry:component"
         },
         {
@@ -337,6 +349,10 @@
         },
         {
           "path": "src/components/atomic-crm/providers/commons/i18nProvider.ts",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/providers/commons/getFaviconUrl.ts",
           "type": "registry:component"
         },
         {
@@ -488,6 +504,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/atomic-crm/misc/FormDrawer.tsx",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/atomic-crm/misc/EditSheet.tsx",
           "type": "registry:component"
         },
@@ -549,10 +569,6 @@
         },
         {
           "path": "src/components/atomic-crm/layout/PullToRefresh.tsx",
-          "type": "registry:component"
-        },
-        {
-          "path": "src/components/atomic-crm/layout/MobileRefreshButton.tsx",
           "type": "registry:component"
         },
         {
@@ -736,6 +752,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/atomic-crm/contacts/useRecentContacts.ts",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/atomic-crm/contacts/useContactImport.tsx",
           "type": "registry:component"
         },
@@ -873,6 +893,10 @@
         },
         {
           "path": "src/components/atomic-crm/companies/CompanyCreate.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/companies/CompanyContactsMobile.tsx",
           "type": "registry:component"
         },
         {

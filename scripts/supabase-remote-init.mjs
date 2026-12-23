@@ -69,7 +69,7 @@ async function initRemoteProject() {
   await waitForProjectToBeReady({ projectRef });
 
   // This also ensures the project is ready
-  const { publishableKey } = await fetchApiKeys({
+  const { publishableKey, hasDefaultSecretKey } = await fetchApiKeys({
     projectRef,
   });
 
@@ -96,6 +96,13 @@ async function initRemoteProject() {
   await execa("npx", ["supabase", "functions", "deploy"], {
     stdio: "inherit",
   });
+
+  // The edge functions read the secret key named "default" for their admin operations
+  if (!hasDefaultSecretKey) {
+    console.warn(
+      `The project has no secret key named "default": the users, update_password, delete_note_attachments and postmark functions will fail until you create it at https://supabase.com/dashboard/project/${projectRef}/settings/api-keys`,
+    );
+  }
 }
 
 async function createProject({
@@ -283,6 +290,7 @@ async function setupDatabase({ databasePassword }) {
 
 async function fetchApiKeys({ projectRef }) {
   let publishableKey = "";
+  let hasDefaultSecretKey = false;
   try {
     const { stdout, exitCode } = await execa(
       "npx",
@@ -318,6 +326,9 @@ async function fetchApiKeys({ projectRef }) {
           (key) => key.type === "publishable",
         )?.api_key;
       }
+      hasDefaultSecretKey = jsonOutput.some(
+        (key) => key.type === "secret" && key.name === "default",
+      );
     }
   } catch (e) {
     console.error("Failed to fetch API keys");
@@ -325,12 +336,12 @@ async function fetchApiKeys({ projectRef }) {
     throw e;
   }
 
-  if (publishableKey === "") {
+  if (!publishableKey) {
     await sleep(1000);
     return fetchApiKeys({ projectRef });
   }
 
-  return { publishableKey };
+  return { publishableKey, hasDefaultSecretKey };
 }
 
 async function setupSupabaseSecrets({ projectRef, publishableKey }) {

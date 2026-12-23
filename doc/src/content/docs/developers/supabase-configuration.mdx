@@ -39,6 +39,11 @@ Now, link the local project to the Supabase instance. You'll be asked to enter t
 npx supabase link --project-ref ********************
 ```
 
+The edge functions verify user tokens against the project's public signing keys, and use its secret key for admin operations. Older projects may not have these keys yet, so check them in the Supabase dashboard:
+
+1. In [**Project Settings** > **API Keys**](https://supabase.com/dashboard/project/_/settings/api-keys/), the project must have a publishable key and a secret key named `default`. If they are missing, click **Create new API keys**.
+2. In [**Project Settings** > **JWT Keys**](https://supabase.com/dashboard/project/_/settings/jwt), the current signing key must be an asymmetric key (ES256). If the project still signs tokens with the legacy JWT secret, click **Migrate JWT secret**, then **Rotate keys**.
+
 Set up secrets for the Supabase instance (follow this [guide](https://supabase.com/docs/guides/api/api-keys#where-to-find-keys) to find your publishable key):
 
 ```sh

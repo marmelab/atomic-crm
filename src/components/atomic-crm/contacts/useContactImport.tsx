@@ -67,7 +67,7 @@ export function useContactImport() {
 
       return createEachRow(
         batch.map(
-          ({
+          async ({
             first_name,
             last_name,
             gender,

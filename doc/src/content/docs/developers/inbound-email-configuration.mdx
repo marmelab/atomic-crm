@@ -19,7 +19,7 @@ To enable inbound email features, you need to create a webhook in Postmark.
 4. Go to the **Setup Instructions** tab
 5. Get your **server’s inbound email address** (xxxxxxx@inbound.postmarkapp.com)
 6. Set your **server’s inbound webhook URL**: `https://<user>:<password>@<project_id>.supabase.co/functions/v1/postmark` (e.g. https://user:pwd@xxxxxxx.supabase.co/functions/v1/postmark)
-7. In the inbound stream **Settings**, check **Include raw email content in JSON payload**. Atomic CRM needs the raw email to verify its DKIM signature (see below)
+7. In the inbound stream **Settings**, check **Include raw email content in JSON payload**. Atomic CRM needs the raw email to verify its DKIM signature (see [Sender Verification](#sender-verification)), and rejects every email when this option is off
 8. **Save changes**. That's it for the Postmark setup!
 
 > **Note**: The webhook URL includes 3 important pieces:
