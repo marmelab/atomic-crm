@@ -34,4 +34,38 @@ describe("getDealsChartData", () => {
 
     expect(month.pending).toBe(200 + 500);
   });
+  it("uses configured percentages for open stages, including zero", () => {
+    const deals = [
+      buildDeal({ id: 1, stage: "opportunity", amount: 1000 }),
+      buildDeal({ id: 2, stage: "qualified", amount: 2000 }),
+      buildDeal({ id: 3, stage: "won", amount: 900 }),
+      buildDeal({ id: 4, stage: "lost", amount: 400 }),
+    ];
+    const [month] = getDealsChartData(deals, [
+      { value: "opportunity", label: "Opportunity", forecastProbability: 0 },
+      { value: "qualified", label: "Qualified", forecastProbability: 75 },
+      { value: "won", label: "Won", forecastProbability: 10 },
+      { value: "lost", label: "Lost", forecastProbability: 10 },
+    ]);
+
+    expect(month).toEqual({ date: "Mar", won: 900, pending: 1500, lost: -400 });
+  });
+
+  it("uses the original defaults when a probability is cleared or invalid", () => {
+    const deals = [
+      buildDeal({ id: 1, stage: "opportunity" }),
+      buildDeal({ id: 2, stage: "proposal-sent" }),
+      buildDeal({ id: 3, stage: "constructor" }),
+    ];
+    const [month] = getDealsChartData(deals, [
+      { value: "opportunity", label: "Opportunity", forecastProbability: null },
+      {
+        value: "proposal-sent",
+        label: "Proposal sent",
+        forecastProbability: 120,
+      },
+    ]);
+
+    expect(month.pending).toBe(200 + 500 + 500);
+  });
 });
