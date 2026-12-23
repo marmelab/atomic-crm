@@ -5,6 +5,17 @@ description: Breaking changes between Atomic CRM major versions, and the manual 
 
 Most upstream changes reach your project through the registry and the three-way merge of upstream releases (see [Getting Updates](../getting-updates)). Some releases also change files neither of them updates (`components.json`, `vite.config.ts`, `index.html`...). This page lists the manual steps for those releases. Apply them **before** updating your project.
 
+## Upgrading to v2.2
+
+### Verifying The Sender Of Inbound Emails
+
+If you use the [inbound email](../inbound-email-configuration) feature, the `postmark` edge function now rejects emails that don't carry a valid DKIM signature from the sender's own domain. Before deploying this release:
+
+1. In Postmark, open the **Settings** of your inbound stream and check **Include raw email content in JSON payload**. Without it, every inbound email is rejected, and Postmark does not retry them.
+2. Make sure that the email domain of every user who sends emails to Atomic CRM signs with its own DKIM key. Gmail and Outlook.com addresses already do. Google Workspace and Microsoft 365 domains need their administrator to enable it ([Google Workspace](https://knowledge.workspace.google.com/admin/security/set-up-dkim), [Microsoft 365](https://learn.microsoft.com/en-us/defender-office-365/email-authentication-dkim-configure)). Users on a domain without DKIM can no longer use the feature.
+
+If notes stop showing up after the upgrade, the reason of each rejection is in the `postmark` function logs. See [Sender Verification](../inbound-email-configuration#sender-verification) for details.
+
 ## Upgrading to v2.1
 
 ### Using The Secret API Key In Edge Functions

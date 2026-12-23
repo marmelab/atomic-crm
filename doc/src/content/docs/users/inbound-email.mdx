@@ -19,6 +19,8 @@ When you write to a contact in your email client, add the inbound email address 
 
 **Tip**: Use the **Bcc** field to send emails to Atomic CRM without notifying the recipients.
 
+**Note**: Atomic CRM only accepts emails whose signature (DKIM) proves they were sent from your email domain, so that nobody can add notes in your name by forging your email address. Most providers sign emails, but some company domains on Google Workspace or Microsoft 365 need their administrator to enable it. If your notes do not show up, ask your administrator to enable DKIM for your domain.
+
 You can also forward received emails to the inbound email address to add them as notes to the corresponding contacts.
 Atomic CRM will extract the original sender and recipient from the email content to identify the contact and sales.
 

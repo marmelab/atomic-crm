@@ -34,19 +34,37 @@ export const getOrCreateCompanyFromDomain = async ({
   }
 
   // Check if the company already exists
-  const { data: matchingCompanies, error: fetchCompanyError } =
-    await supabaseAdmin
-      .from("companies")
-      .select("*")
-      .or(`website.eq.${website},name.eq.${companyName},name.eq.${domain}`)
-      .order("id", { ascending: true });
+  // One eq() per value, which encodes it: the domain comes from the email, so it
+  // must not be interpolated into an or() filter.
+  const lookups = await Promise.all(
+    (
+      [
+        ["website", website],
+        ["name", companyName],
+        ["name", domain],
+      ] as const
+    ).map(([column, value]) =>
+      supabaseAdmin.from("companies").select("*").eq(column, value),
+    ),
+  );
+  const fetchCompanyError = lookups.find(({ error }) => error)?.error;
   if (fetchCompanyError) {
     throw new Error(
       `Could not fetch companies from database, name: ${domain}, error: ${fetchCompanyError.message}`,
     );
   }
 
-  const [existingCompany, ...otherCompanies] = matchingCompanies ?? [];
+  // A company can match several lookups
+  const companiesById = new Map(
+    lookups
+      .flatMap(({ data }) => data ?? [])
+      .map((company) => [company.id, company]),
+  );
+  const matchingCompanies = [...companiesById.values()].sort(
+    (a, b) => a.id - b.id,
+  );
+
+  const [existingCompany, ...otherCompanies] = matchingCompanies;
   if (existingCompany) {
     if (otherCompanies.length > 0) {
       const others = linkList(
