@@ -2,12 +2,15 @@
 //
 // Replaces @supabase/server's withPostgresClient, which runs every query as
 // `begin; set_config(claims); set local role; <sql>; commit` and offers no way
-// to extend that prelude. The connection string is Supabase's SUPABASE_DB_URL,
-// i.e. the `postgres` role (BYPASSRLS, member of service_role), so everything
-// that keeps a query inside the caller's rights happens in this transaction.
+// to extend that prelude. The pool logs in as LOGIN_ROLE, so a statement that
+// rewrites the `role` setting cannot become postgres. The claims setting stays
+// writable by any role: only the SQL validator keeps a query from posing as
+// another user.
 //
 // This module has no npm: imports on purpose: it only needs the `query` and
 // `release` shape of a pg client, so the unit tests drive it with a stub.
+
+import { createHash, createHmac, pbkdf2Sync, randomBytes } from "node:crypto";
 
 export interface SqlQueryResult {
   rows: unknown[];
@@ -51,9 +54,82 @@ export interface RlsPostgres {
 // surprising claim can never widen the role instead of silently narrowing it.
 const ALLOWED_ROLE = "authenticated";
 
+// Created by the mcp_authenticator_role migration, member of `authenticated`
+// only.
+const LOGIN_ROLE = "mcp_authenticator";
+
+const INVALID_PASSWORD = "28P01";
+
+// Supabase only gives the function the URL of the postgres user, who can become
+// any role. This returns the URL to run the caller's SQL with instead: same
+// database, but logged in as LOGIN_ROLE.
+//
+// That role needs a password. Deriving it from the postgres one avoids having
+// another secret to configure: every instance of the function computes the same.
+//
+// On a pooler URL the user is `postgres.<project-ref>`: the suffix is kept.
+export function loginRoleUrl(adminUrl: URL): URL {
+  const url = new URL(adminUrl);
+  url.username = adminUrl.username.replace(/^[^.]*/, LOGIN_ROLE);
+  url.password = createHmac("sha256", decodeURIComponent(adminUrl.password))
+    .update(LOGIN_ROLE)
+    .digest("hex");
+  return url;
+}
+
+// SCRAM-SHA-256 verifier in the format Postgres stores. ALTER ROLE accepts it
+// as is, so the password never appears in the statement, which
+// log_statement = ddl writes to the logs.
+export function scramVerifier(
+  password: string,
+  salt = randomBytes(16),
+): string {
+  const iterations = 4096;
+  const saltedPassword = pbkdf2Sync(password, salt, iterations, 32, "sha256");
+  const hmac = (text: string) =>
+    createHmac("sha256", saltedPassword).update(text).digest();
+  const storedKey = createHash("sha256").update(hmac("Client Key")).digest();
+  const serverKey = hmac("Server Key");
+  return `SCRAM-SHA-256$${iterations}:${salt.toString("base64")}$${storedKey.toString("base64")}:${serverKey.toString("base64")}`;
+}
+
+export interface AdminClient {
+  connect(): Promise<unknown>;
+  query(text: string): Promise<unknown>;
+  end(): Promise<unknown>;
+}
+
+// The first connection checks the derived password; when it is refused (first
+// deployment, postgres password changed), postgres sets it.
+export async function openLoginPool(
+  adminUrl: URL,
+  createPool: (url: URL) => SqlPool,
+  createAdminClient: (url: URL) => AdminClient,
+): Promise<SqlPool> {
+  const loginUrl = loginRoleUrl(adminUrl);
+  const pool = createPool(loginUrl);
+  try {
+    (await pool.connect()).release();
+  } catch (error) {
+    if ((error as { code?: string }).code !== INVALID_PASSWORD) {
+      throw error;
+    }
+    const admin = createAdminClient(adminUrl);
+    await admin.connect();
+    try {
+      await admin.query(
+        `alter role ${LOGIN_ROLE} with password '${scramVerifier(loginUrl.password)}'`,
+      );
+    } finally {
+      await admin.end();
+    }
+  }
+  return pool;
+}
+
 // Same budget as the `authenticated` role gets through PostgREST. That role
 // setting does not apply here: statement_timeout from a role's config is read
-// at login, and this connection logs in as `postgres`, not as `authenticated`.
+// at login, and this connection logs in as LOGIN_ROLE, not as `authenticated`.
 export const STATEMENT_TIMEOUT = "8s";
 
 // Only `public` (pg_catalog stays implicit). `extensions` and `net` hold the
@@ -137,10 +213,10 @@ export function createRlsPostgres(
         throw error;
       } finally {
         if (!poisoned) {
-          // The pool is shared by every caller and logs in as `postgres`:
-          // drop whatever session state the statement may have left behind
-          // (session-level advisory locks, LISTEN, temp objects...) so nothing
-          // carries over to the next request.
+          // The pool is shared by every caller: drop whatever session state
+          // the statement may have left behind (session-level advisory locks,
+          // LISTEN, temp objects...) so nothing carries over to the next
+          // request.
           try {
             await client.query("discard all");
           } catch {
