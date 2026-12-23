@@ -225,3 +225,18 @@ verify_jwt = false
 # accepts nothing else, same reasoning as sync_year_planning_calendar above.
 [functions.kit_sync]
 verify_jwt = false
+
+# The Practice waitlist signup: reached from a plain HTML form embedded in
+# Leif's own site (Squarespace today, Showit later), which has no Supabase
+# client and therefore sends no JWT — unlike public_application and
+# offer_page, which are invoked from the CRM's own bundle and so keep
+# verify_jwt = true. The embed deliberately carries NO credential of any
+# kind, which is what makes it portable between site builders and keeps a
+# key out of a public page.
+#
+# What stands in for a JWT is the shape of the endpoint: one action, one
+# field, a honeypot, a database rate limiter, and an RPC that resolves The
+# Practice itself — there is no parameter through which a caller can reach
+# another waitlist or another table. See index.ts's own header.
+[functions.practice_waitlist]
+verify_jwt = false

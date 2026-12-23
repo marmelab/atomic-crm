@@ -1,0 +1,299 @@
+<!--
+  The Practice — waitlist signup form.
+
+  Paste this whole block into a Squarespace Code block on
+  /thepractice. It is self-contained: no build step, no framework, no
+  Supabase client, and NO CREDENTIAL OF ANY KIND. That is what makes it
+  portable to Showit later — moving it is copying this file again.
+
+  It deliberately inherits the host page rather than imposing a look:
+  font-family comes from the surrounding site, colours come from
+  `currentColor` and the two custom properties below. A dark card dropped
+  onto a light page would be the opposite of restrained, and would need
+  redoing on Showit.
+
+  To match the page more closely, change only these two lines:
+      --practice-accent        the button background
+      --practice-accent-text   the button text
+  Everything else follows the page's own type and colour.
+
+  The endpoint is public by design and validates every submission server
+  side: honeypot, address format, a database rate limit, and an RPC that
+  resolves The Practice itself. See
+  supabase/functions/practice_waitlist/practiceWaitlistHandler.ts.
+
+  KEEP IN SYNC: the field names (`email`, `website`) and the endpoint path
+  are asserted against the handler by
+  contracts/practice/embedMatchesEndpoint.test.ts, so changing one here
+  without the other fails a gate rather than silently breaking signup.
+-->
+<div class="practice-waitlist">
+  <form class="practice-waitlist__form" novalidate>
+    <label class="practice-waitlist__label" for="practice-email">
+      Email address
+    </label>
+    <div class="practice-waitlist__row">
+      <input
+        id="practice-email"
+        class="practice-waitlist__input"
+        type="email"
+        name="email"
+        autocomplete="email"
+        inputmode="email"
+        placeholder="you@example.com"
+        required
+      />
+      <button class="practice-waitlist__button" type="submit">
+        join the list!
+      </button>
+    </div>
+
+    <!--
+      The honeypot. Hidden from people and from screen readers; a crude bot
+      fills it in and the server answers with the ordinary success reply, so
+      it learns nothing from being refused.
+    -->
+    <div class="practice-waitlist__hp" aria-hidden="true">
+      <label for="practice-website">Leave this field empty</label>
+      <input
+        id="practice-website"
+        name="website"
+        type="text"
+        tabindex="-1"
+        autocomplete="off"
+      />
+    </div>
+
+    <!--
+      One live region for every outcome, so a screen reader hears the
+      result without the focus moving.
+    -->
+    <p class="practice-waitlist__status" role="status" aria-live="polite"></p>
+  </form>
+</div>
+
+<style>
+  .practice-waitlist {
+    /* Change these two to match the page. */
+    --practice-accent: #0a0a0d;
+    --practice-accent-text: #ffffff;
+
+    --practice-border: color-mix(in srgb, currentColor 22%, transparent);
+    --practice-muted: color-mix(in srgb, currentColor 65%, transparent);
+
+    max-width: 32rem;
+    margin: 0 auto;
+    /* No font-family: the host page's type is the point. */
+    text-align: left;
+  }
+
+  .practice-waitlist__form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .practice-waitlist__label {
+    font-size: 0.8125rem;
+    letter-spacing: 0.01em;
+    color: var(--practice-muted);
+  }
+
+  .practice-waitlist__row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: stretch;
+  }
+
+  /* One column on a phone. Below 28rem a side-by-side field and button
+     either squeeze the address to nothing or push the button off. */
+  @media (max-width: 28rem) {
+    .practice-waitlist__row {
+      flex-direction: column;
+    }
+  }
+
+  .practice-waitlist__input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0.75rem 0.875rem;
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 1px solid var(--practice-border);
+    border-radius: 0.5rem;
+    /* iOS zooms a focused input under 16px. */
+    font-size: max(1rem, 16px);
+  }
+
+  .practice-waitlist__input:focus-visible {
+    outline: 2px solid var(--practice-accent);
+    outline-offset: 1px;
+  }
+
+  .practice-waitlist__button {
+    flex: 0 0 auto;
+    padding: 0.75rem 1.25rem;
+    font: inherit;
+    font-size: max(1rem, 16px);
+    color: var(--practice-accent-text);
+    background: var(--practice-accent);
+    border: 1px solid var(--practice-accent);
+    border-radius: 0.5rem;
+    cursor: pointer;
+    /* 44px minimum touch target. */
+    min-height: 2.75rem;
+  }
+
+  .practice-waitlist__button:hover:not(:disabled) {
+    opacity: 0.88;
+  }
+
+  .practice-waitlist__button:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  .practice-waitlist__hp {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .practice-waitlist__status {
+    margin: 0.25rem 0 0;
+    min-height: 1.25rem;
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    color: var(--practice-muted);
+  }
+
+  .practice-waitlist__status[data-state="error"] {
+    color: #b3261e;
+  }
+
+  .practice-waitlist__status[data-state="success"] {
+    color: inherit;
+    font-weight: 600;
+  }
+</style>
+
+<script>
+  (function () {
+    var ENDPOINT =
+      "https://xlyywsguftyvomeretju.supabase.co/functions/v1/practice_waitlist";
+
+    var root = document.currentScript.closest
+      ? document.currentScript.parentElement.querySelector(".practice-waitlist")
+      : null;
+    // Squarespace may re-parent a Code block, so fall back to the last one
+    // on the page rather than assuming a sibling.
+    if (!root) {
+      var all = document.querySelectorAll(".practice-waitlist");
+      root = all[all.length - 1];
+    }
+    if (!root) return;
+
+    var form = root.querySelector(".practice-waitlist__form");
+    var input = root.querySelector(".practice-waitlist__input");
+    var button = root.querySelector(".practice-waitlist__button");
+    var status = root.querySelector(".practice-waitlist__status");
+    var honeypot = root.querySelector('[name="website"]');
+    var submitting = false;
+
+    function say(message, state) {
+      status.textContent = message;
+      if (state) {
+        status.setAttribute("data-state", state);
+      } else {
+        status.removeAttribute("data-state");
+      }
+    }
+
+    function setSubmitting(value) {
+      submitting = value;
+      button.disabled = value;
+      button.textContent = value ? "joining…" : "join the list!";
+    }
+
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (submitting) return;
+
+      var email = (input.value || "").trim();
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        say("Please enter a valid email address.", "error");
+        input.focus();
+        return;
+      }
+
+      setSubmitting(true);
+      say("");
+
+      fetch(ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "submit",
+          email: email,
+          website: honeypot ? honeypot.value : "",
+        }),
+      })
+        .then(function (response) {
+          return response
+            .json()
+            .catch(function () {
+              return {};
+            })
+            .then(function (body) {
+              return { ok: response.ok, body: body };
+            });
+        })
+        .then(function (result) {
+          if (result.ok && result.body.status === "ok") {
+            // The server's own wording, so one sentence is changed in one
+            // place. It thanks somebody for their interest and claims
+            // nothing about what was recorded, because an ambiguous
+            // address or a previous removal means Leif looks first.
+            say(
+              result.body.message ||
+                "Thanks for your interest in The Practice!",
+              "success",
+            );
+            form.reset();
+            return;
+          }
+          if (result.body && result.body.status === "invalid-email") {
+            say(
+              result.body.message || "Please enter a valid email address.",
+              "error",
+            );
+            input.focus();
+            return;
+          }
+          // Everything else is ours, and says so rather than thanking
+          // somebody for interest that was not recorded.
+          say(
+            (result.body && result.body.message) ||
+              "Something went wrong on our end. Please try again in a moment.",
+            "error",
+          );
+        })
+        .catch(function () {
+          // Offline, blocked, DNS — indistinguishable from here, and the
+          // honest answer to all of them is the same.
+          say(
+            "Could not reach the server. Please check your connection and try again.",
+            "error",
+          );
+        })
+        .then(function () {
+          setSubmitting(false);
+        });
+    });
+  })();
+</script>
