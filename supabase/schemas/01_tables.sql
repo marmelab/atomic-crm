@@ -2879,3 +2879,64 @@ create table if not exists public.deal_cohort_events (
 create index if not exists deal_cohort_events_opportunity_idx
   on public.deal_cohort_events using btree (opportunity_id);
 alter table public.deal_cohort_events enable row level security;
+
+-- ---------------------------------------------------------------------------
+-- THE PRACTICE -- public waitlist signup (20261222130000)
+-- ---------------------------------------------------------------------------
+-- A signup Leif has to look at: an address more than one Contact owns, and an
+-- address he previously removed. Neither is an error and neither is silently
+-- applied. A dedicated table rather than a Task, because the task vocabulary is
+-- a CHECK over types that each have a destination and a closing condition, and
+-- a signup review has neither.
+create table if not exists public.practice_waitlist_signup_reviews (
+    id bigint generated always as identity primary key,
+    -- The address as the CRM considers it canonical, so a later Contact
+    -- edit cannot make an old review unmatchable.
+    normalized_email text not null,
+    -- What the submitter typed, kept because it is evidence of what
+    -- happened and the normalized form is not.
+    submitted_email text not null,
+    reason text not null,
+    -- Set for 'previously_removed' (the one Contact involved) and null for
+    -- 'ambiguous_identity' (the point is that it cannot be chosen).
+    contact_id bigint references public.contacts(id)
+        on update cascade on delete set null,
+    waitlist_entry_id bigint references public.waitlist_entries(id)
+        on update cascade on delete set null,
+    created_at timestamptz not null default now(),
+    resolved_at timestamptz,
+    resolution text,
+    constraint practice_waitlist_signup_reviews_reason_check
+        check (reason in ('ambiguous_identity', 'previously_removed')),
+    constraint practice_waitlist_signup_reviews_resolution_agreement_check
+        check ((resolved_at is null) = (resolution is null))
+);
+
+-- One open review per address per reason. A person refreshing the form ten
+-- times must not give Leif ten identical questions; the eleventh after he
+-- resolves one legitimately raises it again.
+create unique index if not exists practice_waitlist_signup_reviews_open_idx
+    on public.practice_waitlist_signup_reviews (normalized_email, reason)
+    where resolved_at is null;
+
+create index if not exists practice_waitlist_signup_reviews_contact_idx
+    on public.practice_waitlist_signup_reviews (contact_id);
+
+comment on table public.practice_waitlist_signup_reviews is
+  'Public Practice signups that must not act on their own: an address owned by more than one Contact, and an address previously removed from the waitlist. Neither is an error and neither is silently applied.';
+
+-- The counter behind the public endpoint's rate limit. The bucket is an opaque
+-- salted hash supplied by the caller, so this table holds no IP and cannot be
+-- read back into one.
+create table if not exists public.public_form_rate_limits (
+    bucket text not null,
+    window_started_at timestamptz not null,
+    attempts integer not null default 0,
+    primary key (bucket, window_started_at)
+);
+
+create index if not exists public_form_rate_limits_window_idx
+    on public.public_form_rate_limits (window_started_at);
+
+comment on table public.public_form_rate_limits is
+  'Fixed-window attempt counter for public endpoints. `bucket` is an opaque salted hash supplied by the caller and is never a readable client identifier.';

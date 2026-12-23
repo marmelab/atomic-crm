@@ -1021,3 +1021,28 @@ grant select on public.deal_cohort_events to authenticated;
 grant select on public.deal_cohort_events to service_role;
 revoke insert, update, delete on public.deal_cohort_events from authenticated;
 revoke all on public.deal_cohort_events from anon;
+
+-- THE PRACTICE -- public waitlist signup (20261222130000, 20261222140000).
+--
+-- A grant does not revoke PUBLIC: a function is created with an implicit
+-- EXECUTE to PUBLIC, and the first GRANT bakes it in. Every revoke below
+-- therefore names `public` explicitly and comes FIRST.
+--
+-- The write itself is the Edge Function's alone. A browser never calls it:
+-- the signed-in CRM reaches the same decisions through
+-- import_practice_waitlist_email, which is a SECURITY DEFINER wrapper, so the
+-- narrow grant here is not a limit on the owner.
+revoke all on function public.consume_public_form_attempt(text, integer, interval) from public, anon, authenticated;
+grant execute on function public.consume_public_form_attempt(text, integer, interval) to service_role;
+revoke all on function public.join_practice_waitlist(text, text) from public, anon, authenticated;
+grant execute on function public.join_practice_waitlist(text, text) to service_role;
+-- Leif's own import screen, and the service paths.
+revoke all on function public.import_practice_waitlist_email(text) from public, anon, authenticated;
+grant execute on function public.import_practice_waitlist_email(text) to authenticated, service_role;
+
+-- Reviews are read and resolved from the CRM. The rate-limit counter is read
+-- by nobody: no grant, and anon reaches neither table.
+grant select, insert, update on public.practice_waitlist_signup_reviews to authenticated;
+grant usage, select on sequence public.practice_waitlist_signup_reviews_id_seq to authenticated;
+revoke all on table public.practice_waitlist_signup_reviews from anon;
+revoke all on table public.public_form_rate_limits from anon, authenticated;

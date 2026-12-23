@@ -8290,3 +8290,245 @@ $fn$;
 
 comment on function public.deals_awaiting_balance_schedule() is
     'Opportunities with a paid deposit, a balance outstanding, a usable future start month and no balance schedule -- premise C of reconcile_payment_health_tasks(), as a list for the hourly sweep to retry.';
+
+-- ---------------------------------------------------------------------------
+-- THE PRACTICE -- public waitlist signup (20261222130000, 20261222140000)
+-- ---------------------------------------------------------------------------
+-- Declared here because this file is the documented source of truth for what
+-- the database contains: a live authority absent from it is a lie in that
+-- source (see contracts/schema/liveFunctionsAreDeclared.test.ts). Bodies are
+-- the migrations' verbatim; the privilege posture is in 06_grants.sql.
+
+
+-- Counts one attempt and says whether it is allowed. Fixed window rather
+-- than sliding: a sliding window needs per-attempt rows, and this needs to
+-- be cheap enough to run before every submission.
+create or replace function public.consume_public_form_attempt(
+    p_bucket text,
+    p_limit integer default 10,
+    p_window interval default interval '10 minutes'
+) returns boolean
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+    v_window_start timestamptz;
+    v_attempts integer;
+begin
+    if p_bucket is null or btrim(p_bucket) = '' then
+        -- No bucket means the caller could not identify the client. Fail
+        -- OPEN rather than refusing everybody: a missing header must not
+        -- take the signup form down.
+        return true;
+    end if;
+
+    v_window_start := to_timestamp(
+        floor(extract(epoch from now()) / extract(epoch from p_window))
+        * extract(epoch from p_window));
+
+    insert into public.public_form_rate_limits (bucket, window_started_at, attempts)
+    values (p_bucket, v_window_start, 1)
+    on conflict (bucket, window_started_at)
+    do update set attempts = public_form_rate_limits.attempts + 1
+    returning attempts into v_attempts;
+
+    -- Old windows are dead weight; clear them opportunistically rather
+    -- than scheduling a job for one small table.
+    delete from public.public_form_rate_limits
+     where window_started_at < now() - (p_window * 10);
+
+    return v_attempts <= p_limit;
+end;
+$$;
+
+create or replace function public.join_practice_waitlist(
+    p_email text,
+    p_source text default 'manual'
+) returns jsonb
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+    v_normalized   text;
+    v_offer_id     bigint;
+    v_contact_id   bigint;
+    v_matches      bigint;
+    v_eligibility  text;
+    v_entry        public.waitlist_entries%rowtype;
+    v_entry_id     bigint;
+begin
+    -- 3a. The address. Defence in depth — the Edge Function validates
+    --     first, and this refuses independently so a future caller cannot
+    --     skip it.
+    v_normalized := public.normalize_email(p_email);
+    if v_normalized is null or v_normalized !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then
+        return jsonb_build_object('status', 'invalid-email');
+    end if;
+    if length(v_normalized) > 320 then
+        return jsonb_build_object('status', 'invalid-email');
+    end if;
+
+    -- 3b. The offering, resolved here and never passed in. The browser
+    --     does not get to say which waitlist it is joining — that is what
+    --     "narrowly scoped to Practice signup" means structurally rather
+    --     than by convention.
+    select id into v_offer_id
+      from public.offers
+     where type = 'membership' and name = 'The Practice'
+     limit 1;
+    if v_offer_id is null then
+        -- A real technical fault: the offering is missing. The caller must
+        -- tell the submitter the truth and let them retry.
+        return jsonb_build_object('status', 'offer-missing');
+    end if;
+
+    -- 3c. Serialize on the ADDRESS before looking anybody up.
+    --
+    -- Everything below is read-then-write, and a public endpoint is
+    -- exactly where that races: a double click, a retry, or two bots a
+    -- millisecond apart each find no Contact and each create one. Proved
+    -- against a real Postgres before this line existed — five simultaneous
+    -- submissions of one address produced FIVE Contacts and five places,
+    -- and the partial unique index could not help because each row had a
+    -- different contact_id. Duplicate Contacts are the one thing the
+    -- identity model exists to prevent, and they would also poison every
+    -- later signup from that address by making it permanently 'ambiguous'.
+    --
+    -- A transaction-scoped advisory lock keyed on the normalized address:
+    -- concurrent submissions of the SAME address queue behind each other
+    -- and the later ones then correctly see 'already-waiting'; different
+    -- addresses never contend. Released on commit or rollback, so a failed
+    -- signup leaves nothing held.
+    --
+    -- Not a unique index on the address: Contacts legitimately hold
+    -- several addresses in email_jsonb, and MAIN already carries
+    -- same-person pairs awaiting Leif's review that such a constraint
+    -- would refuse.
+    perform pg_advisory_xact_lock(hashtextextended(v_normalized, 0));
+
+    -- 3d. Identity: exact normalized email, naming exactly one Contact.
+    --     Never a name, never a guess.
+    select count(distinct contact_id) into v_matches
+      from public.contact_email_addresses
+     where normalized_email = v_normalized;
+
+    if v_matches > 1 then
+        insert into public.practice_waitlist_signup_reviews
+            (normalized_email, submitted_email, reason)
+        values (v_normalized, p_email, 'ambiguous_identity')
+        on conflict do nothing;
+        return jsonb_build_object('status', 'ambiguous');
+    end if;
+
+    if v_matches = 1 then
+        select contact_id into v_contact_id
+          from public.contact_email_addresses
+         where normalized_email = v_normalized
+         limit 1;
+
+        select sales_eligibility into v_eligibility
+          from public.contacts where id = v_contact_id;
+        if v_eligibility = 'do_not_engage' then
+            -- Respected in silence. Nothing written, no review raised: a
+            -- review would re-ask a question Leif has already answered.
+            return jsonb_build_object('status', 'do-not-engage');
+        end if;
+    else
+        -- 3e. A genuinely new person. Email only — first_name and
+        --     last_name are nullable and stay NULL, because inventing
+        --     "there" from "there@example.com" would be fabricating a
+        --     person's name. Leif fills it in when he learns it.
+        insert into public.contacts
+            (email_jsonb, phone_jsonb, tags, has_newsletter,
+             first_seen, last_seen, sales_eligibility)
+        values (
+            jsonb_build_array(jsonb_build_object('email', v_normalized, 'type', 'Other')),
+            '[]'::jsonb,
+            '{}'::bigint[],
+            false,
+            now(),
+            now(),
+            'normal')
+        returning id into v_contact_id;
+    end if;
+
+    -- 3f. The place itself. The partial unique index
+    --     waitlist_entries_active_unique_idx is the real idempotency
+    --     anchor; this reads the existing row first so each outcome can be
+    --     named rather than caught as a constraint violation.
+    select * into v_entry
+      from public.waitlist_entries
+     where contact_id = v_contact_id
+       and offer_id = v_offer_id
+       and cohort_id is null
+     order by case status
+                when 'waiting' then 0 when 'invited' then 1
+                when 'converted' then 2 else 3 end,
+              id desc
+     limit 1;
+
+    if found then
+        if v_entry.status in ('waiting', 'invited') then
+            return jsonb_build_object('status', 'already-waiting',
+                                      'contact_id', v_contact_id);
+        end if;
+        if v_entry.status = 'converted' then
+            return jsonb_build_object('status', 'already-converted',
+                                      'contact_id', v_contact_id);
+        end if;
+        if v_entry.status = 'removed' then
+            -- A removal was a decision. A form submission does not
+            -- overturn it, so this is Leif's to answer.
+            insert into public.practice_waitlist_signup_reviews
+                (normalized_email, submitted_email, reason, contact_id, waitlist_entry_id)
+            values (v_normalized, p_email, 'previously_removed', v_contact_id, v_entry.id)
+            on conflict do nothing;
+            return jsonb_build_object('status', 'previously-removed',
+                                      'contact_id', v_contact_id);
+        end if;
+    end if;
+
+    insert into public.waitlist_entries
+        (contact_id, offer_id, cohort_id, status, source, joined_at)
+    values (v_contact_id, v_offer_id, null, 'waiting',
+            case when p_source in ('instagram','referral','podcast','workshop',
+                                   'substack','google','other','manual','public_form')
+                 then p_source else 'other' end,
+            now())
+    returning id into v_entry_id;
+
+    return jsonb_build_object('status', 'joined',
+                              'contact_id', v_contact_id,
+                              'waitlist_entry_id', v_entry_id);
+end;
+$$;
+
+
+comment on function public.join_practice_waitlist(text, text) is
+  'The only public write path for The Practice waitlist. Creates at most one Contact and at most one waitlist place, never an application, Opportunity, sales call, enrollment or task. Resolves the offering itself so a caller cannot name a different waitlist. Escalates an ambiguous address and a previously removed place to practice_waitlist_signup_reviews rather than acting on either.';
+
+
+create or replace function public.import_practice_waitlist_email(
+    p_email text
+) returns jsonb
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+    v_result jsonb;
+begin
+    -- 'manual' because that is what it is: Leif bringing a list across by
+    -- hand. 'public_form' would claim these people filled in a form that
+    -- did not exist when they signed up, and the waitlist's own source
+    -- column is read as provenance elsewhere.
+    v_result := public.join_practice_waitlist(p_email, 'manual');
+    return v_result;
+end;
+$$;
+
+comment on function public.import_practice_waitlist_email(text) is
+  'Owner-facing import of one address onto The Practice waitlist. Delegates every decision to join_practice_waitlist() so there is one implementation of "what does this address mean", and returns its real status because the importer must show the owner which rows need him.';
+

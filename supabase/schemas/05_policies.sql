@@ -354,3 +354,16 @@ create policy "Outreach attempts are readable" on public.application_outreach_at
 
 drop policy if exists "Enable read for authenticated users" on public.deal_cohort_events;
 create policy "Enable read for authenticated users" on public.deal_cohort_events for select to authenticated using (true);
+
+-- The Practice signup reviews (20261222130000). Leif's own work, so the CRM
+-- reads and resolves them as itself -- the house posture, not a new one.
+alter table public.practice_waitlist_signup_reviews enable row level security;
+drop policy if exists "practice_waitlist_signup_reviews_all" on public.practice_waitlist_signup_reviews;
+create policy "practice_waitlist_signup_reviews_all"
+  on public.practice_waitlist_signup_reviews
+  for all to authenticated using (true) with check (true);
+
+-- The rate-limit counter is nobody's business but the function's: RLS on, and
+-- deliberately no policy at all. The SECURITY DEFINER function owns the table
+-- and so is not subject to it.
+alter table public.public_form_rate_limits enable row level security;
