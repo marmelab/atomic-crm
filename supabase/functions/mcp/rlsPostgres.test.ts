@@ -81,14 +81,11 @@ const claims = { role: "authenticated", sub: "user-1" };
 
 describe("createRlsPostgres", () => {
   it("wraps the statement in an RLS-scoped, search_path-pinned, time-limited transaction", async () => {
-    // Arrange
     const { pool, queries, releases } = stubPool();
     const postgres = createRlsPostgres(pool, claims);
 
-    // Act
     const rows = await postgres.query("select * from contacts");
 
-    // Assert
     expect(queries.map((q) => q.text)).toEqual([
       "begin",
       "select set_config('request.jwt.claims', $1, true)",
@@ -109,14 +106,11 @@ describe("createRlsPostgres", () => {
   });
 
   it("makes the transaction read only when asked", async () => {
-    // Arrange
     const { pool, queries } = stubPool();
     const postgres = createRlsPostgres(pool, claims);
 
-    // Act
     await postgres.query("select 1", undefined, { readOnly: true });
 
-    // Assert
     const texts = queries.map((q) => q.text);
     expect(texts.indexOf("set transaction read only")).toBeGreaterThan(
       texts.indexOf('set local role "authenticated"'),
@@ -127,17 +121,14 @@ describe("createRlsPostgres", () => {
   });
 
   it("passes bind parameters through to the statement", async () => {
-    // Arrange
     const { pool, queries } = stubPool();
     const postgres = createRlsPostgres(pool, claims);
 
-    // Act
     await postgres.query(
       "update tasks set done_date = now() where id = $1",
       [42],
     );
 
-    // Assert
     expect(queries.at(-3)).toEqual({
       text: "update tasks set done_date = now() where id = $1",
       params: [42],
@@ -151,32 +142,26 @@ describe("createRlsPostgres", () => {
   ])(
     "sends the caller's statement over the extended protocol %s",
     async (_label, params) => {
-      // Arrange
       const { pool, queries } = stubPool();
       const postgres = createRlsPostgres(pool, claims);
       const sql = "select * from contacts";
 
-      // Act
       await postgres.query(sql, params, { readOnly: true });
 
-      // Assert
       const statement = queries.find((q) => q.text === sql);
       expect(statement?.queryMode).toBe("extended");
     },
   );
 
   it("rolls back, releases the connection and rethrows when the statement fails", async () => {
-    // Arrange
     const failure = new Error("boom");
     const { pool, queries, releases } = stubPool({
       failUserStatement: failure,
     });
     const postgres = createRlsPostgres(pool, claims);
 
-    // Act
     const run = postgres.query("select bad");
 
-    // Assert
     await expect(run).rejects.toBe(failure);
     const texts = queries.map((q) => q.text);
     expect(texts).toContain("rollback");
@@ -186,58 +171,47 @@ describe("createRlsPostgres", () => {
   });
 
   it("does not try to clean a connection whose rollback failed", async () => {
-    // Arrange
     const { pool, queries, releases } = stubPool({
       failUserStatement: new Error("boom"),
       failRollback: true,
     });
     const postgres = createRlsPostgres(pool, claims);
 
-    // Act
     await expect(postgres.query("select bad")).rejects.toThrow("boom");
 
-    // Assert
     expect(queries.map((q) => q.text)).not.toContain("discard all");
     expect(releases).toEqual([true]);
   });
 
   it("destroys the connection when the session cleanup fails", async () => {
-    // Arrange
     const { pool, releases } = stubPool({ failDiscard: true });
     const postgres = createRlsPostgres(pool, claims);
 
-    // Act
     const rows = await postgres.query("select 1");
 
-    // Assert
     expect(rows).toEqual([{ ok: true }]);
     expect(releases).toEqual([true]);
   });
 
   it("destroys the connection when the rollback itself fails", async () => {
-    // Arrange
     const { pool, releases } = stubPool({
       failUserStatement: new Error("boom"),
       failRollback: true,
     });
     const postgres = createRlsPostgres(pool, claims);
 
-    // Act
     await expect(postgres.query("select bad")).rejects.toThrow("boom");
 
-    // Assert
     expect(releases).toEqual([true]);
   });
 
   it("explains permission denied errors in terms of the caller's role", async () => {
-    // Arrange
     const denied = Object.assign(new Error("permission denied for table x"), {
       code: "42501",
     });
     const { pool } = stubPool({ failUserStatement: denied });
     const postgres = createRlsPostgres(pool, claims);
 
-    // Act & Assert
     await expect(postgres.query("select * from x")).rejects.toThrow(
       /grant select on <table> to authenticated/,
     );
@@ -248,10 +222,8 @@ describe("createRlsPostgres", () => {
     ["anon", { role: "anon" }],
     ["a missing role", { sub: "user-1" }],
   ])("refuses %s before touching the database", (_label, badClaims) => {
-    // Arrange
     const { pool, queries } = stubPool();
 
-    // Act & Assert
     expect(() => createRlsPostgres(pool, badClaims)).toThrow(
       /Unsupported role/,
     );
@@ -261,13 +233,10 @@ describe("createRlsPostgres", () => {
 
 describe("loginRoleUrl", () => {
   it("logs in as the login role on the same database, with a password derived from the postgres one", () => {
-    // Arrange
     const adminUrl = new URL("postgresql://postgres:s3cr%40t@db:5432/postgres");
 
-    // Act
     const url = loginRoleUrl(adminUrl);
 
-    // Assert
     expect(url.username).toBe("mcp_authenticator");
     expect(url.host).toBe("db:5432");
     expect(url.pathname).toBe("/postgres");
@@ -280,21 +249,19 @@ describe("loginRoleUrl", () => {
   });
 
   it("keeps the project ref of a pooler user name", () => {
-    // Act
     const url = loginRoleUrl(
       new URL(
         "postgresql://postgres.abcdef:pw@pooler.example.com:6543/postgres",
       ),
     );
 
-    // Assert
     expect(url.username).toBe("mcp_authenticator.abcdef");
   });
 });
 
 describe("scramVerifier", () => {
   it("authenticates the RFC 7677 SCRAM-SHA-256 exchange made with the same password and salt", () => {
-    // Arrange: RFC 7677 section 3, user "user", password "pencil"
+    // RFC 7677 section 3: user "user", password "pencil"
     const salt = Buffer.from("W22ZaJ0SNY7soEsUEjb6gQ==", "base64");
     const nonce = "rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0";
     const authMessage = `n=user,r=rOprNGfwEbeRWgbNEkqO,r=${nonce},s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096,c=biws,r=${nonce}`;
@@ -303,10 +270,9 @@ describe("scramVerifier", () => {
       "base64",
     );
 
-    // Act
     const verifier = scramVerifier("pencil", salt);
 
-    // Assert: the server-side checks of RFC 5802 section 3
+    // The server-side checks of RFC 5802 section 3
     const [mechanism, iterationsAndSalt, keys] = verifier.split("$");
     const [storedKey, serverKey] = keys
       .split(":")
@@ -374,18 +340,15 @@ describe("openLoginPool", () => {
   }
 
   it("logs in as the login role and leaves postgres alone when the password is accepted", async () => {
-    // Arrange
     const login = loginPoolStub();
     const admin = adminStub();
 
-    // Act
     const pool = await openLoginPool(
       adminUrl,
       login.createPool,
       admin.createAdminClient,
     );
 
-    // Assert
     expect(pool).toBe(login.pool);
     expect(login.urls).toEqual([loginRoleUrl(adminUrl).href]);
     expect(login.isReleased()).toBe(true);
@@ -393,19 +356,16 @@ describe("openLoginPool", () => {
   });
 
   it("sets the derived password as postgres, as a SCRAM verifier, when the login is refused", async () => {
-    // Arrange
     const login = loginPoolStub(passwordRefused);
     const admin = adminStub();
     const loginPassword = loginRoleUrl(adminUrl).password;
 
-    // Act
     const pool = await openLoginPool(
       adminUrl,
       login.createPool,
       admin.createAdminClient,
     );
 
-    // Assert
     expect(pool).toBe(login.pool);
     expect(admin.urls).toEqual([adminUrl.href]);
     expect(admin.queries).toEqual([
@@ -421,24 +381,20 @@ describe("openLoginPool", () => {
   });
 
   it("closes the postgres connection when setting the password fails", async () => {
-    // Arrange
     const login = loginPoolStub(passwordRefused);
     const admin = adminStub(true);
 
-    // Act
     const opening = openLoginPool(
       adminUrl,
       login.createPool,
       admin.createAdminClient,
     );
 
-    // Assert
     await expect(opening).rejects.toThrow("permission denied to alter role");
     expect(admin.isEnded()).toBe(true);
   });
 
   it("fails without connecting as postgres when the login fails for another reason", async () => {
-    // Arrange
     const login = loginPoolStub(
       Object.assign(new Error("connect ECONNREFUSED"), {
         code: "ECONNREFUSED",
@@ -446,14 +402,12 @@ describe("openLoginPool", () => {
     );
     const admin = adminStub();
 
-    // Act
     const opening = openLoginPool(
       adminUrl,
       login.createPool,
       admin.createAdminClient,
     );
 
-    // Assert
     await expect(opening).rejects.toThrow("connect ECONNREFUSED");
     expect(admin.urls).toHaveLength(0);
   });
