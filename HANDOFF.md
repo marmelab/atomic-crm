@@ -32,13 +32,21 @@ had no session and her task correctly remains open. **One defect is carried
 forward:** a browser-triggered Sync Calendar failure is invisible and opaque —
 the JWT path lacks the try/catch and logging the cron path has (§8l).
 
-**The queue after it:** (1) programme configuration polish —
+**THE PRACTICE — WAITLIST: BUILT, NOT YET DEPLOYED OR ACCEPTED (§8p),
+2026-12-22.** A third offering, a third `offers.type`, a public signup
+endpoint and a Squarespace import, on branch `practice-waitlist` in its own
+worktree. **Nothing is pushed and nothing has reached production.** Leif took
+this ahead of the queue below because he is actively collecting founding
+members; it cancels none of it.
+
+**The queue after it, unchanged:** (1) programme configuration polish —
 real payment-option configuration, "Edit cohort" naming, and waitlist
 quick-add scroll preservation; (2) sales-call workflow polish — passed-but-unlogged calls stay at the
 top reading "Call passed", a call-impressions / reminders field saved
 atomically with the outcome as call-specific history rather than a loose note,
 and editing a completed outcome including No-show → Attended with its
-downstream consequences reconciled safely; (3) Gmail (§9).
+downstream consequences reconciled safely; (3) Gmail (§9), which remains
+blocked pending the agreed health sweep.
 
 ---
 
@@ -10020,6 +10028,150 @@ ATOMIC HANDLES CERTAINTY. LEIF HANDLES AMBIGUITY.
   unchanged tree and identical on each, so it predates the sort change. The
   full app project and the four-project CI command are green. The
   alternating pattern hints at state carried between consecutive runs.
+
+---
+
+## 8p. THE PRACTICE — MEMBERSHIP + PUBLIC WAITLIST — BUILT 2026-12-22, NOT DEPLOYED
+
+Branch `practice-waitlist`, in its own worktree at
+`/Users/NatashaMKraus/Projects/leif-crm-practice-waitlist`, forked from
+`origin/main` at `71fdb66f`. **Nothing pushed, nothing in production.** Both
+parked items — the payment commit `c9dcc918` and the Application Form Builder
+— were left untouched throughout and verified so afterwards.
+
+### The offering
+
+The Practice is an ongoing community at **$50/month**: no fixed duration, no
+cohort, no sales call, no application, no deposit, no instalment plan, no
+predetermined capacity. It is not sold through the pipeline.
+
+### A membership is a third kind of offering
+
+`offers.type` gains `membership` beside `individual` and `group`. Filed as
+either existing type it would have inherited machinery it must never have.
+
+**The audit that preceded it read all thirty branches on offer type.** Most
+are safe because they ask a POSITIVE question — `type = 'individual'` gates
+the session-schedule rebuild, capacity and Start Week; `type = 'group'` gates
+cohorts and rounds; `type <> 'group'` guards write `cohort_id = null`. A
+membership is correctly excluded by every one.
+
+**Two read "not individual, therefore group", and both were defects:**
+
+| | what it would have done |
+|---|---|
+| `ProgramsPage.tsx` | bucketed into `individual && capacity` and `group`, so a membership appeared in **neither** and The Practice would have been invisible on the page that lists every way Leif works with clients |
+| `useContactWaitlists.ts` | linked a membership waitlist row to `/programs/group/:id`, a page that says nothing about it |
+
+Both now branch positively on each type; an unresolved Offer renders as plain
+text rather than a guessed destination. `offerTypeLabels` is
+`Record<OfferType, string>`, so widening the union broke the build until the
+new word was supplied — the type system found the places needing one.
+
+**`current_price` means something different for a membership**: the recurring
+rate per period, not a total. The column comment says so, because `$50` beside
+`$4,000` otherwise reads as cheap rather than monthly.
+
+### Where it lives
+
+- `/programs/membership/:offerId` — The Practice's own page, deliberately the
+  shortest of the three: no capacity, no rounds, no openings. It carries the
+  people waiting, reusing the existing `WaitlistSection` (count, search,
+  invite, actions) and `AddToWaitlistButton` rather than growing a second
+  waitlist.
+- A **Memberships** bucket on `/programs`, rendered only when one exists.
+- **Export** (new, and no waitlist had one): exports the rows the section has
+  already resolved — never a re-query — so it cannot widen to another
+  programme's list. Email leads; a person with no address says so plainly.
+
+### The public endpoint
+
+`supabase/functions/practice_waitlist`, `verify_jwt = false`.
+
+**Why unauthenticated, unlike `public_application`.** That function is invoked
+from the CRM's own bundle, so `functions.invoke()` supplies the anon key. This
+form is a plain snippet in Squarespace and later Showit, with no Supabase
+client. Making it unauthenticated is what lets **the embed carry no credential
+at all**, which is what makes it portable and keeps a key out of a public
+page. What stands in for a JWT is the shape of the endpoint: one action, one
+field, a honeypot, a database rate limiter, and an RPC that resolves The
+Practice itself. `anon` still holds zero table grants and auth signup stays
+disabled; neither is touched.
+
+`join_practice_waitlist()` creates **at most one Contact and at most one
+waitlist place** — never an application, Opportunity, sales call, enrollment
+or task, proved by running it in a rolled-back subtransaction and counting all
+five before and after. A new person is created from the address alone:
+`first_name`/`last_name` are nullable and stay NULL, because inventing a name
+from an address would be fabricating a person.
+
+**Six outcomes, one reply.** A form that distinguishes them is an
+email-enumeration oracle. Every legitimate outcome answers **"Thanks for your
+interest in The Practice!"** — true of all six, and claiming nothing about
+what was recorded, which matters because two of them record nothing yet. Only
+a genuine technical failure reads differently, because thanking somebody for
+interest that was never stored is the one lie that costs them a place.
+
+| outcome | what happens |
+|---|---|
+| joined | a place is recorded |
+| already-waiting / already-converted | nothing written |
+| **previously-removed** | **not re-added** — raised for Leif. A removal was a decision. |
+| **ambiguous** | more than one Contact owns the address — raised for Leif, attached to neither |
+| do-not-engage | respected in silence; nothing written, no review raised |
+
+The two that need Leif go to `practice_waitlist_signup_reviews`, a table of
+its own rather than a widened Task vocabulary — a signup review has neither a
+destination nor a closing condition yet.
+
+**Rate limiting** is a fixed-window counter in Postgres, no new service. The
+bucket is a salted hash supplied by the caller, so the table holds no address.
+It fails **open** on a broken limiter or a missing proxy header: a counter must
+not take signup down.
+
+### The import
+
+`import_practice_waitlist_email()` delegates to the same
+`join_practice_waitlist()`, so an imported row and a submitted row are decided
+by one implementation. A SECURITY DEFINER wrapper can delegate to a function
+revoked from `authenticated`, so the narrow grant on the public path is
+unchanged — asserted in the migration.
+
+The preview classifies every row before anything is written: new /
+already-a-contact / already-waiting / needs-review / skipped. The counts are
+the safeguard against importing the general newsletter — "212 new" where nine
+were expected means the wrong list was exported, and the dialog can be closed
+having written nothing. **Unsubscribed rows are skipped with consent
+preserved**; an empty name stays empty.
+
+The two doors differ only in what they tell the caller: the form answers
+identically so it cannot be used to test an address, the owner gets the real
+status because deciding about `ambiguous` and `previously-removed` is the
+point of the preview.
+
+### Deliberately NOT in this slice
+
+- **Recurring membership billing and delivery.** No payment option, no
+  cohort, no capacity was seeded, and the migration asserts all three absent.
+- **Kit.** No event, no outbox row, no tag. The Practice has no
+  `kit_tag_mappings` row, so it is simply not Kit-managed.
+- The existing Squarespace list stays live as the interim collection
+  mechanism until the replacement is accepted.
+
+### Outstanding membership features, for a later slice
+
+1. **Recurring billing** — subscription status, cancellation, dunning, and
+   what "active member" means when there is no end date. The enrollment
+   lifecycle assumes a programme that finishes; a membership does not, and
+   must not be forced into it.
+2. **Access and delivery** — what a member actually gets, and how access is
+   granted and revoked at scale.
+3. **Kit events for a membership** — the outbox is anchored on
+   `unique (application_id, kind)`, and a waitlist signup has no application.
+   A Practice event needs a second idempotency anchor, not a widened
+   `application_id`.
+4. **Scalable onboarding** — the current path is per-client checklists, which
+   does not survive a community.
 
 ---
 

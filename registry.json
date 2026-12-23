@@ -90,7 +90,15 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/atomic-crm/waitlist/practiceWaitlistImport.ts",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/atomic-crm/waitlist/isImportProvenance.ts",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/waitlist/importPracticeWaitlistEmail.ts",
           "type": "registry:component"
         },
         {
@@ -115,6 +123,10 @@
         },
         {
           "path": "src/components/atomic-crm/waitlist/InviteToApplyDialog.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/waitlist/ImportPracticeWaitlistDialog.tsx",
           "type": "registry:component"
         },
         {
