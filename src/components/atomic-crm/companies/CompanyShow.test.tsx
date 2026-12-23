@@ -94,4 +94,28 @@ describe("CompanyShow on desktop", () => {
 
     await expect.element(screen.getByText("Acme deal")).toBeVisible();
   });
+
+  it("shows the country of a company that has no other address field", async () => {
+    const screen = await render(
+      <StoryWrapper
+        data={{
+          companies: [
+            buildCompany({
+              id: 1,
+              address: "",
+              city: "",
+              zipcode: "",
+              state_abbr: "",
+              country: "Spain",
+            }),
+          ],
+        }}
+        initialEntries={["/companies/1/show"]}
+      >
+        {null}
+      </StoryWrapper>,
+    );
+
+    await expect.element(screen.getByText("Spain")).toBeVisible();
+  });
 });
