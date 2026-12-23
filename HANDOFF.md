@@ -5956,6 +5956,7 @@ Part 2; each needs its own evidence and its own decision.
 | `deal_outcome_events` read posture | SELECT-able by **no** API role — not `authenticated`, not `service_role`. The outcome audit is write-only from outside the database, which is why the e2e reads outcome history from the correction event. An audit nobody can read is of limited use to Leif |
 | `sales_call_events` / `deal_stage_events` write posture | a signed-in browser already holds direct INSERT under RLS policies named for `authenticated`. Part 2 added a column to the first and **no grant to either**; the new column is constraint-guarded. Standing posture |
 | 49 further ACL-shape differences | equal in effect (production `proacl = NULL` *is* EXECUTE TO PUBLIC). Not an authority mismatch; worth a hygiene slice (§8w) |
+| **REPAIR BEFORE GMAIL** — `anon` table grants in a rebuild | the clean room gives `anon` **112** public-schema table grants where MAIN has **0**. RLS is the only thing refusing it, with no grant behind it. Not introduced by The Practice and not on its tables; it is what a disaster-recovery rebuild would come up with. Must close before Gmail puts message content in the same database. Full reasoning and the repair shape in §8p |
 
 
 ## 8w. What he made of them — SALES CALL WORKFLOW PART 1, PRODUCTION ACCEPTED 2026-10-15
@@ -10196,6 +10197,8 @@ assertions and green contract tests beforehand:
 | rate limiter | enforces the limit, buckets independent, stores **no address**, prunes rows older than ten windows |
 | preview ↔ authority | agree on every shape, including a secondary address and an ambiguous one (`contracts/practice/importPreviewAgreesWithSignup.test.ts`, opt-in behind `PRACTICE_DB_PARITY=1` — it skips rather than passes without a database) |
 
+#### REPAIR BEFORE GMAIL — the clean room is more permissive to `anon` than MAIN
+
 **Pre-existing and NOT this slice**, found on the way and left alone: the
 clean room gives `anon` **112** public-schema table grants where MAIN has
 **0**. None are on this slice's tables, none of my migrations grant to
@@ -10204,6 +10207,21 @@ repository's deterministic chain reproduces a wider `anon` surface than
 production actually has. RLS still refuses `anon` everywhere, which is why
 it has been survivable, but a disaster-recovery rebuild would come up
 wider than MAIN. This belongs with the §8b-signup least-privilege debt.
+
+Why it is **REPAIR BEFORE GMAIL** and not merely Health Sweep material
+(Leif's classification, 2026-12-23): the thing standing between `anon` and
+112 tables is RLS alone, with no grant behind it. Every slice so far has
+been able to say "production is correct and the rebuild is wider"; that
+sentence stops being a comfort the moment a real rebuild happens, because
+the rebuild is what a disaster recovery runs. Gmail adds message content
+to the same database, so the gap must close while the blast radius is
+still CRM rows.
+
+The repair is a chain migration that states the posture rather than
+inheriting it — the same shape as `20260919175000` / `20260920120000`,
+which closed the identical class for `authenticated`. Its proof is the
+catalog comparison those two already established: `anon` holds **0**
+public-schema table grants in a clean room, as it does on MAIN.
 
 Also pre-existing: `npm run test:unit:scripts` is red on `origin/main` —
 three `replay-manifest.json` entries lack `owns_durable_schema`. It is not
