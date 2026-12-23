@@ -60,10 +60,14 @@ const LOGIN_ROLE = "mcp_authenticator";
 
 const INVALID_PASSWORD = "28P01";
 
-// Same database as the postgres URL, with a password derived from the
-// postgres one: every isolate computes it, there is no secret to configure,
-// and it changes with the postgres password. Keeps the `.<project-ref>`
-// suffix of pooler user names.
+// Supabase only gives the function the URL of the postgres user, who can become
+// any role. This returns the URL to run the caller's SQL with instead: same
+// database, but logged in as LOGIN_ROLE.
+//
+// That role needs a password. Deriving it from the postgres one avoids having
+// another secret to configure: every instance of the function computes the same.
+//
+// On a pooler URL the user is `postgres.<project-ref>`: the suffix is kept.
 export function loginRoleUrl(adminUrl: URL): URL {
   const url = new URL(adminUrl);
   url.username = adminUrl.username.replace(/^[^.]*/, LOGIN_ROLE);
