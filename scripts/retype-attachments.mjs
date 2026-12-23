@@ -49,13 +49,15 @@ const main = async () => {
   for (const [name, type] of types) log(`  ${name} -> ${type}`);
   if (types.size === 0) return;
 
+  // Notes first: a retyped file is skipped by the next run, so its notes would
+  // never be updated if this run failed in between.
+  for (const table of NOTE_TABLES) {
+    await retypeNoteAttachments(supabase, table, types, isDryRun);
+  }
   if (!isDryRun) {
     for (const [name, type] of types) {
       await retypeObject(supabase, name, type);
     }
-  }
-  for (const table of NOTE_TABLES) {
-    await retypeNoteAttachments(supabase, table, types, isDryRun);
   }
   log(isDryRun ? "Dry run: nothing was changed" : "Done");
 };
