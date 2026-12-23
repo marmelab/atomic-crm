@@ -151,6 +151,13 @@ export const CONTACT_FK_DELETE_RULES: Record<string, ContactDeleteRule> = {
   // contacts points at itself: merged_into_contact_id. Clearing it loses
   // only the forwarding pointer, never a record.
   contacts: "SET NULL",
+  // A public Practice signup Leif has not answered yet (20261222130000).
+  // SET NULL rather than CASCADE: the review's reason for existing is the
+  // ADDRESS, which it stores itself — the Contact link is a convenience
+  // for the one case that has a single Contact, and an ambiguous review
+  // has none at all. Deleting a Contact should not erase the question of
+  // what to do about an address that arrived twice.
+  practice_waitlist_signup_reviews: "SET NULL",
 };
 
 /** The tables a Contact delete would destroy, worst first. */
