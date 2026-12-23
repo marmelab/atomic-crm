@@ -106,7 +106,7 @@
     "globals": "^16.3.0",
     "husky": "^9.1.7",
     "lint-staged": "^17.0.7",
-    "mailauth": "8.0.4",
+    "mailauth": "8.2.2",
     "pgsql-ast-parser": "^12.0.2",
     "playwright": "^1.60.0",
     "prettier": "^3.6.2",

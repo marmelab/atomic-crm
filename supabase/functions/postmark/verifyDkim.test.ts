@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { generateKeyPairSync } from "node:crypto";
 import { describe, it, expect } from "vitest";
-import { dkimSign } from "npm:mailauth@8.0.4";
+import { dkimSign } from "npm:mailauth@8.2.2";
 import { verifyAlignedDkim } from "./verifyDkim";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", {
