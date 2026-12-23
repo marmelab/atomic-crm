@@ -1,3 +1,47 @@
+## v2.1.0 - 2026-12-23
+
+The edge functions now use the Supabase secret API key instead of the legacy `service_role` key. Check your Supabase project before deploying this release: see the [Upgrade Guide](https://marmelab.com/atomic-crm/doc/developers/upgrade/) for the detailed steps.
+
+## What's Changed
+
+* Add ability to use Atomic CRM as a GitHub template by @nawan-b in #438
+* Add ability to upload a custom image for a contact by @guillerodriguez in #441
+* Downsize avatars before storing them by @guillerodriguez in #447
+* Use the secret API key in edge functions by @fzaninotto in #454
+* Fix "Past" badge shown on a deal's expected closing day by @efeesrefinal in #405
+* Fix tag foreground contrast on dark backgrounds by @alexechoi in #413
+* Fix CSV import failing on company names with quotes or backslashes by @pcbeingused33 in #429
+* Fix contact chips overflowing in the deal contacts input by @fzaninotto in #435
+* Fix due date shift when postponing a task by @pcbeingused33 in #436
+* Fix logo cropping in demo mode by @guillerodriguez in #440
+* Fix deal page crash on deals without an amount by @nawan-b in #442
+* Fix picture deletion and keyboard access in the image editor by @guillerodriguez in #444
+* Fix incomplete deal display by @fzaninotto in #445
+* Fix contact CSV import failing on invalid dates by @pcbeingused33 in #446
+* Fix inbound emails dropped when contacts or companies are duplicated by @pcbeingused33 in #453
+* Fix dashboard deals chart for deals in custom stages by @davidcelekli in #456
+* Fix deleted contact remaining on deals after a merge by @pcbeingused33 in #457
+* Fix unescaped text values in the vCard export by @debojit-dev0 in #458
+* Fix Home and End keys in autocomplete inputs by @guillerodriguez in #459
+* Fix company URL validation rejecting long top-level domains by @fzaninotto
+* [Security] Harden the MCP server by @ThieryMichel and @fzaninotto
+* [Deps] Bump dompurify and glob by @dependabot[bot] in #450
+* [Deps] Bump react-router and cross-spawn by @dependabot[bot] in #452
+* [DevDeps] Bump ws, semver and terser by @ThieryMichel in #462
+* [DevDeps] Bump vite by @dependabot[bot] in #465
+* [Chore] Align declarative schema with migrations by @fzaninotto in #434
+* [Harness] Fix bash-guard missing force pushes preceded by git options or quotes by @viradiyashivali-cmd in #451
+
+## New Contributors
+* @pcbeingused33 made their first contribution in https://github.com/marmelab/atomic-crm/pull/429
+* @guillerodriguez made their first contribution in https://github.com/marmelab/atomic-crm/pull/444
+* @viradiyashivali-cmd made their first contribution in https://github.com/marmelab/atomic-crm/pull/451
+* @davidcelekli made their first contribution in https://github.com/marmelab/atomic-crm/pull/456
+* @debojit-dev0 made their first contribution in https://github.com/marmelab/atomic-crm/pull/458
+* @efeesrefinal made their first contribution in https://github.com/marmelab/atomic-crm/pull/405
+
+**Full Changelog**: https://github.com/marmelab/atomic-crm/compare/v2.0.0...v2.1.0
+
 ## v2.0.0 - 2026-11-18
 
 ## Breaking Changes
