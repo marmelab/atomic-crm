@@ -71,5 +71,6 @@ export const waitlistExportFilename = (
     month: "2-digit",
     day: "2-digit",
   }).format(now);
-  return `${slug || "waitlist"}-waitlist-${day}`;
+  // An unnamed programme gets `waitlist-<day>`, not `waitlist-waitlist-<day>`.
+  return slug ? `${slug}-waitlist-${day}` : `waitlist-${day}`;
 };
