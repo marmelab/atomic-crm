@@ -1,3 +1,28 @@
+## v2.2.0 - 2026-12-23
+
+## Breaking Changes
+
+* The inbound email feature now requires a valid DKIM signature from the sender's own domain. Before deploying this release, check **Include raw email content in JSON payload** in the settings of your Postmark inbound stream, otherwise every inbound email is rejected. Users whose email domain doesn't sign with its own DKIM key can no longer use the feature.
+* The attachments bucket now only accepts file types a browser cannot run. SVG avatars and logos uploaded to the CRM no longer display, and other file types (e.g. SVG or Office files) are downloaded instead of displayed. After deploying this release, run `scripts/retype-attachments.mjs` to secure the files uploaded before it.
+
+See the [Upgrade Guide](https://marmelab.com/atomic-crm/doc/developers/upgrade/) for the detailed steps.
+
+## What's Changed
+
+* [Breaking] [Security] Verify the sender of inbound emails by @pysnooLab
+* [Breaking] [Security] Prevent uploaded attachments from running scripts by @fzaninotto in #402
+* Fix note attachments not deleted from storage when the MCP server removes notes by @pysnooLab in #371
+* Fix clear button overlapping the arrow in autocomplete inputs by @guillerodriguez in #466
+* Fix company address hidden when only the country is set by @guillerodriguez in #468
+* Fix missing component in the registry by @fzaninotto
+* [Security] Fix Supabase Security Advisor warnings, and prevent disabled users from writing data by @nawan-b in #347
+* [Deps] Bump papaparse by @dependabot[bot] in #467
+* [DevDeps] Bump mailauth by @fzaninotto in #472
+* [DevDeps] Bump hono and postcss-selector-parser by @dependabot[bot] in #473 and #475
+* [Doc] Bump astro and override vulnerable svgo dependencies by @fzaninotto in #474
+
+**Full Changelog**: https://github.com/marmelab/atomic-crm/compare/v2.1.0...v2.2.0
+
 ## v2.1.0 - 2026-12-23
 
 The edge functions now use the Supabase secret API key instead of the legacy `service_role` key. Check your Supabase project before deploying this release: see the [Upgrade Guide](https://marmelab.com/atomic-crm/doc/developers/upgrade/) for the detailed steps.
