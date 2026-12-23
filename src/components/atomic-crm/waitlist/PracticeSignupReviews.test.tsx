@@ -29,7 +29,9 @@ const review = (over: Partial<PracticeSignupReview>): PracticeSignupReview =>
   }) as PracticeSignupReview;
 
 const build = (reviews: PracticeSignupReview[]) => {
-  const db = createCrmDb({}) as Record<string, unknown>;
+  // The fake database is typed to the CRM's own collections; this test
+  // adds one the type does not know about yet.
+  const db = createCrmDb({}) as unknown as Record<string, unknown>;
   db.practice_waitlist_signup_reviews = reviews;
   db.waitlist_entries = [];
   // The waitlist write path validates against the Offer, so the fake

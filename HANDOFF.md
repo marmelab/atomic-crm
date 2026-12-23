@@ -32,12 +32,16 @@ had no session and her task correctly remains open. **One defect is carried
 forward:** a browser-triggered Sync Calendar failure is invisible and opaque —
 the JWT path lacks the try/catch and logging the cron path has (§8l).
 
-**THE PRACTICE — WAITLIST: BUILT, NOT YET DEPLOYED OR ACCEPTED (§8p),
-2026-12-22.** A third offering, a third `offers.type`, a public signup
-endpoint and a Squarespace import, on branch `practice-waitlist` in its own
-worktree. **Nothing is pushed and nothing has reached production.** Leif took
-this ahead of the queue below because he is actively collecting founding
-members; it cancels none of it.
+**THE PRACTICE — WAITLIST: BUILT AND DATABASE-VERIFIED, NOT YET DEPLOYED OR
+ACCEPTED (§8p), 2026-12-23.** A third offering, a third `offers.type`, a
+public signup endpoint and a Squarespace import, on branch
+`practice-waitlist` in its own worktree. **Nothing is pushed and nothing has
+reached production.** The chain was replayed into an empty local Postgres
+rather than letting production be the first environment to run it — which
+found two defects that every static gate had passed, including one that
+would have made **every public signup fail**. Leif took this ahead of the
+queue below because he is actively collecting founding members; it cancels
+none of it.
 
 **The queue after it, unchanged:** (1) programme configuration polish —
 real payment-option configuration, "Edit cohort" naming, and waitlist
@@ -10148,6 +10152,62 @@ The two doors differ only in what they tell the caller: the form answers
 identically so it cannot be used to test an address, the owner gets the real
 status because deciding about `ambiguous` and `previously-removed` is the
 point of the preview.
+
+### Verified against a real Postgres, and what that found
+
+Docker was available after all, so the chain was replayed into an **empty
+local Supabase**: the three documented prerequisites installed by hand
+(`pg_cron`, `pg_net`, a throwaway Vault secret — never MAIN's), the 26
+MAIN-only repairs marked skipped as the boundary requires, then **155
+deterministic migrations applied from empty, exit 0**, every in-migration
+assertion passing.
+
+**Two defects that only execution could find.** Both had green migration
+assertions and green contract tests beforehand:
+
+1. **Every public signup would have failed in production.**
+   `waitlist_entries_source_check` had no `public_form` value — until The
+   Practice, no form could reach a waitlist, so every place arrived by
+   hand or by import. The function passed `public_form` into a CHECK that
+   refuses it. The gap had been *identified in the opening audit and then
+   not acted on*; the replay is what caught it. Same class as the
+   `scheduled_on` NOT NULL that once broke every Sales Call INSERT for
+   three days.
+2. **Concurrent submissions created duplicate people.** Five simultaneous
+   posts of one address produced **five Contacts and five places** — the
+   partial unique index could not help, because each row carried a
+   different `contact_id`. Duplicate Contacts are the one thing the
+   identity model exists to prevent, and they would have poisoned every
+   later signup from that address by making it permanently `ambiguous`.
+   Now serialized on the normalized address with
+   `pg_advisory_xact_lock`; re-run gives **1 joined, 4 already-waiting,
+   one Contact, one place**.
+
+**What the clean room then proved**, all on one real database:
+
+| | |
+|---|---|
+| six outcomes | joined · already-waiting · ambiguous · previously-removed · do-not-engage · invalid-email, each correct |
+| secondary address | matched the existing Contact — **one** Contact, **one** place, no duplicate |
+| collateral records | **+1 Contact and nothing else**: zero deals, applications, tasks, enrollments, sales calls, onboarding items |
+| reviews | raised for exactly the two that need Leif, with the Contact set for `previously_removed` and null for `ambiguous_identity` |
+| LE / GYU | unchanged — still `individual` cap 12, and `group` |
+| role permissions | `anon` → no execute on either function, no read of either table; `authenticated` → no execute on the signup write, yes on the import wrapper; `service_role` → the signup write |
+| rate limiter | enforces the limit, buckets independent, stores **no address**, prunes rows older than ten windows |
+| preview ↔ authority | agree on every shape, including a secondary address and an ambiguous one (`contracts/practice/importPreviewAgreesWithSignup.test.ts`, opt-in behind `PRACTICE_DB_PARITY=1` — it skips rather than passes without a database) |
+
+**Pre-existing and NOT this slice**, found on the way and left alone: the
+clean room gives `anon` **112** public-schema table grants where MAIN has
+**0**. None are on this slice's tables, none of my migrations grant to
+`anon`, and no skipped MAIN-only migration touches grants — so the
+repository's deterministic chain reproduces a wider `anon` surface than
+production actually has. RLS still refuses `anon` everywhere, which is why
+it has been survivable, but a disaster-recovery rebuild would come up
+wider than MAIN. This belongs with the §8b-signup least-privilege debt.
+
+Also pre-existing: `npm run test:unit:scripts` is red on `origin/main` —
+three `replay-manifest.json` entries lack `owns_durable_schema`. It is not
+one of CI's gates, which is how it stayed red.
 
 ### Deliberately NOT in this slice
 
