@@ -6,6 +6,7 @@ import type { Offer } from "../types";
 import { AddToWaitlistButton } from "../waitlist/AddToWaitlistButton";
 import { ExportWaitlistButton } from "../waitlist/ExportWaitlistButton";
 import { ImportPracticeWaitlistButton } from "../waitlist/ImportPracticeWaitlistDialog";
+import { PracticeSignupReviews } from "../waitlist/PracticeSignupReviews";
 import { WaitlistSection } from "../waitlist/WaitlistSection";
 import { useWaitlistEntries } from "../waitlist/useWaitlistEntries";
 
@@ -74,6 +75,10 @@ export const MembershipProgramPage = () => {
           </>
         }
       />
+
+      {/* Above the list on purpose: a signup the CRM refused to act on is
+          the only thing on this page that is actually waiting for Leif. */}
+      <PracticeSignupReviews offerId={offer.id} />
 
       <WaitlistSection
         entries={waitlist}

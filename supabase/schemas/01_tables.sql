@@ -827,7 +827,7 @@ create table public.waitlist_entries (
     created_at timestamp with time zone not null default now(),
     updated_at timestamp with time zone not null default now(),
     constraint waitlist_entries_status_check check (status in ('waiting', 'invited', 'converted', 'removed')),
-    constraint waitlist_entries_source_check check (source in ('instagram', 'referral', 'podcast', 'workshop', 'substack', 'google', 'other', 'manual'))
+    constraint waitlist_entries_source_check check (source in ('instagram', 'referral', 'podcast', 'workshop', 'substack', 'google', 'other', 'manual', 'public_form'))
 );
 -- ---------------------------------------------------------------------------
 -- Waitlist invitations

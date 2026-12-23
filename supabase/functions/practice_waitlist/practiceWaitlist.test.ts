@@ -31,11 +31,18 @@ import { handler, serveHandler } from "./practiceWaitlistHandler";
 const SUCCESS = "Thanks for your interest in The Practice!";
 const RETRY = "Something went wrong on our end. Please try again in a moment.";
 
-const post = (body: unknown, headers: Record<string, string> = {}) =>
+// Every ordinary request carries a client address, because behind
+// Supabase's edge one always does. The limiter fails CLOSED without it,
+// so a test that omits it is testing that failure rather than whatever it
+// meant to — the no-address case has its own test below.
+const post = (body: unknown, headers?: Record<string, string>) =>
   handler(
     new Request("https://example.test/functions/v1/practice_waitlist", {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
+      headers: {
+        "Content-Type": "application/json",
+        ...(headers ?? { "x-forwarded-for": "203.0.113.9" }),
+      },
       body: JSON.stringify(body),
     }),
   );
@@ -251,8 +258,10 @@ describe("the rate limiter", () => {
     expect(signupCall()).toBeUndefined();
   });
 
-  it("fails open when the limiter itself is broken", async () => {
-    // A broken counter must not take the signup form down.
+  it("FAILS CLOSED when the limiter itself is broken", async () => {
+    // An outage in the counter must not become unlimited unauthenticated
+    // writes through an endpoint holding the service role. A signup
+    // somebody can retry in a minute is the better failure.
     rpcCalls.replies["consume_public_form_attempt"] = {
       data: null,
       error: { message: "relation does not exist" },
@@ -261,23 +270,79 @@ describe("the rate limiter", () => {
 
     const response = await post({ email: "ada@example.com" }, FORWARDED);
 
-    expect(response.status).toBe(200);
-    expect(signupCall()).toBeDefined();
+    expect(response.status).toBe(503);
+    expect(signupCall()).toBeUndefined();
+    // Truthful and retryable — never thanked for a signup that did not
+    // happen.
+    expect((await response.json()).message).toBe(RETRY);
   });
 
-  it("does not rate-limit when it cannot identify the client", async () => {
-    // No proxy header means no bucket. Failing closed here would take the
-    // form down for everybody behind a missing header.
+  it("FAILS CLOSED when it cannot identify the client", async () => {
+    // Behind Supabase's edge there is always a client address, so none
+    // means something is wrong upstream — and it is also what stripping
+    // headers to evade the counter would produce.
     signupReply("joined");
 
-    await post({ email: "ada@example.com" });
+    // Explicitly no address header of any kind.
+    const response = await post({ email: "ada@example.com" }, {});
 
+    expect(response.status).toBe(503);
     expect(
       rpcCalls.current.some(
         (call) => call.name === "consume_public_form_attempt",
       ),
     ).toBe(false);
-    expect(signupCall()).toBeDefined();
+    expect(signupCall()).toBeUndefined();
+  });
+});
+
+describe("whose address the limiter counts", () => {
+  const bucketFor = async (headers: Record<string, string>) => {
+    rpcCalls.current = [];
+    signupReply("joined");
+    await post({ email: "ada@example.com" }, headers);
+    return rpcCalls.current.find(
+      (call) => call.name === "consume_public_form_attempt",
+    )?.args.p_bucket as string | undefined;
+  };
+
+  it("cannot be reset by a submitter forging X-Forwarded-For", async () => {
+    // X-Forwarded-For is a LIST and each proxy APPENDS. A submitter who
+    // sends their own value has it kept and OUR edge's observation
+    // appended after it — so trusting the first entry would let anybody
+    // mint a fresh bucket per request and bypass the limit entirely.
+    // Same real client, three different forged prefixes.
+    const a = await bucketFor({ "x-forwarded-for": "1.1.1.1, 203.0.113.9" });
+    const b = await bucketFor({ "x-forwarded-for": "2.2.2.2, 203.0.113.9" });
+    const c = await bucketFor({
+      "x-forwarded-for": "9.9.9.9, 8.8.8.8, 203.0.113.9",
+    });
+
+    expect(a).toBeDefined();
+    expect(b).toBe(a);
+    expect(c).toBe(a);
+  });
+
+  it("gives genuinely different clients different buckets", async () => {
+    const a = await bucketFor({ "x-forwarded-for": "203.0.113.9" });
+    const b = await bucketFor({ "x-forwarded-for": "198.51.100.4" });
+
+    expect(a).not.toBe(b);
+  });
+
+  it("prefers the header the edge sets and the client cannot", async () => {
+    // cf-connecting-ip is written by the edge, which strips any
+    // client-supplied copy — a single trustworthy value rather than a
+    // list to reason about.
+    const viaEdge = await bucketFor({
+      "cf-connecting-ip": "203.0.113.9",
+      "x-forwarded-for": "1.1.1.1, 198.51.100.4",
+    });
+    const viaForwarded = await bucketFor({
+      "x-forwarded-for": "7.7.7.7, 203.0.113.9",
+    });
+
+    expect(viaEdge).toBe(viaForwarded);
   });
 });
 

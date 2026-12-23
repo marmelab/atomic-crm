@@ -67,13 +67,37 @@ const jsonResponse = (body: unknown, status = 200) =>
 const isPlausibleEmail = (email: string): boolean =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
+// WHOSE address the limiter counts, and why not the obvious one.
+//
+// `X-Forwarded-For` is a LIST, and each proxy APPENDS to it. A submitter
+// can therefore send `X-Forwarded-For: 1.2.3.4` and our edge will append
+// their real address after it — so the FIRST entry is attacker-controlled
+// and taking it would let anybody mint a fresh bucket per request and
+// bypass the limit entirely. The LAST entry is the one our own closest
+// proxy wrote, and is the only part of that header a client cannot forge.
+//
+// `cf-connecting-ip` is preferred where present because the edge sets it
+// and strips any client-supplied copy, so it is a single trustworthy
+// value rather than a list to reason about.
+const clientAddress = (request: Request): string => {
+  const direct = request.headers.get("cf-connecting-ip")?.trim();
+  if (direct) return direct;
+
+  const forwarded = request.headers.get("x-forwarded-for") ?? "";
+  const hops = forwarded
+    .split(",")
+    .map((hop) => hop.trim())
+    .filter((hop) => hop !== "");
+  // Last, never first.
+  return hops.length > 0 ? hops[hops.length - 1] : "";
+};
+
 // An opaque, salted bucket for the rate limiter. The table stores this and
 // never an address, so the counter cannot be read back into a list of who
 // visited. The salt is per-deployment where one is configured; without it
 // the hash is still a pseudonym rather than an IP.
 const rateLimitBucket = async (request: Request): Promise<string> => {
-  const forwarded = request.headers.get("x-forwarded-for") ?? "";
-  const client = forwarded.split(",")[0]?.trim() ?? "";
+  const client = clientAddress(request);
   if (!client) return "";
   // Guarded because this module is also loaded by its test under Node,
   // where `Deno` does not exist. The salt is a deployment detail, not a
@@ -115,24 +139,44 @@ const handleSubmit = async (
     );
   }
 
-  // Rate limit before the write, and fail OPEN on a bucket we could not
-  // compute — a missing proxy header must not take the form down.
+  // Rate limit before the write, and FAIL CLOSED.
+  //
+  // This used to fall through when the limiter was broken or the client
+  // could not be identified, on the reasoning that a counter must not take
+  // the form down. That is the wrong trade for a public endpoint holding
+  // the service role: failing open converts an outage in the limiter into
+  // unlimited unauthenticated writes, which is a worse outcome than a
+  // signup somebody can retry in a minute.
+  //
+  // So both "the limiter errored" and "we cannot tell who this is" answer
+  // 503 with a truthful, retryable message. Nothing is written, and the
+  // submitter is not told they are on a list they are not on.
   const bucket = await rateLimitBucket(request);
-  if (bucket) {
-    const { data: allowed, error: limitError } = await supabaseAdmin.rpc(
-      "consume_public_form_attempt",
-      { p_bucket: bucket, p_limit: 10, p_window: "00:10:00" },
+  if (!bucket) {
+    // No trustworthy client address. Behind Supabase's edge there is
+    // always one, so this means something is wrong upstream rather than
+    // that the caller is anonymous — and it is also exactly what somebody
+    // stripping headers to evade the counter would produce.
+    console.error("practice_waitlist: no trustworthy client address");
+    return jsonResponse({ status: "unavailable", message: RETRY_MESSAGE }, 503);
+  }
+
+  const { data: allowed, error: limitError } = await supabaseAdmin.rpc(
+    "consume_public_form_attempt",
+    { p_bucket: bucket, p_limit: 10, p_window: "00:10:00" },
+  );
+  if (limitError) {
+    console.error("practice_waitlist: rate limiter failed", limitError.message);
+    return jsonResponse({ status: "unavailable", message: RETRY_MESSAGE }, 503);
+  }
+  if (allowed === false) {
+    return jsonResponse(
+      {
+        status: "rate-limited",
+        message: "Too many attempts. Please try again shortly.",
+      },
+      429,
     );
-    if (!limitError && allowed === false) {
-      return jsonResponse(
-        {
-          status: "rate-limited",
-          message: "Too many attempts. Please try again shortly.",
-        },
-        429,
-      );
-    }
-    // A limiter that is itself broken must not block signups: fall through.
   }
 
   const { data, error } = await supabaseAdmin.rpc("join_practice_waitlist", {

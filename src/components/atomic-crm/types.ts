@@ -654,7 +654,11 @@ export type ScholarshipSlotEvent = {
 // Everything OpportunitySource carries, plus "manual": an entry Leif
 // created by hand in the CRM, which is a truthful origin rather than an
 // unknown one.
-export type WaitlistEntrySource = OpportunitySource | "manual";
+// `public_form` mirrors the value 20261222130000 added to
+// waitlist_entries_source_check: until The Practice there was no form that
+// could reach a waitlist, so every place arrived by hand or by import. It
+// is the same word applications.source already uses for the same idea.
+export type WaitlistEntrySource = OpportunitySource | "manual" | "public_form";
 
 // One Leif action: "my calendar is open again, this group should book".
 // A durable business event, not an email feature — Gmail later becomes a
@@ -1473,3 +1477,21 @@ export type KitSyncOperation = {
   created_at: string;
   updated_at: string;
 } & Pick<RaRecord, "id">;
+
+// A public Practice signup the CRM deliberately would not act on: an
+// address more than one Contact owns, or one Leif previously removed from
+// the waitlist. Neither is an error and neither is applied automatically —
+// see supabase/migrations/20261222130000 and waitlist/PracticeSignupReviews.
+export type PracticeSignupReview = {
+  id: Identifier;
+  normalized_email: string;
+  submitted_email: string;
+  reason: "ambiguous_identity" | "previously_removed";
+  // Set for `previously_removed` (one Contact is known) and null for
+  // `ambiguous_identity`, where the point is that it cannot be chosen.
+  contact_id: Identifier | null;
+  waitlist_entry_id: Identifier | null;
+  created_at: string;
+  resolved_at: string | null;
+  resolution: string | null;
+};

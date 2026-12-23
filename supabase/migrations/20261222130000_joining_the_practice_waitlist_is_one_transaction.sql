@@ -46,6 +46,33 @@
 begin;
 
 -- ---------------------------------------------------------------------
+-- 0. How a place says it arrived
+-- ---------------------------------------------------------------------
+-- `waitlist_entries.source` has never had a value for "they filled in a
+-- form on the website", because until now no form could reach a waitlist:
+-- every place was added by hand or carried in by an import. Without this
+-- the signup below inserts `public_form` into a CHECK that refuses it and
+-- EVERY public submission fails.
+--
+-- Found by replaying this chain into an empty database, not by reading
+-- it. The function's own assertions were right there and still passed the
+-- value straight through — the constraint is a different file, and the
+-- gap between them is exactly what a real execution shows and a static
+-- read does not. Same class as the `scheduled_on` NOT NULL that once
+-- broke every Sales Call INSERT for three days.
+--
+-- `public_form` is the term `applications.source` already uses for the
+-- same idea, so the two tables answer "where did this come from?" in one
+-- vocabulary.
+alter table public.waitlist_entries
+  drop constraint if exists waitlist_entries_source_check;
+
+alter table public.waitlist_entries
+  add constraint waitlist_entries_source_check
+  check (source in ('instagram', 'referral', 'podcast', 'workshop',
+                    'substack', 'google', 'other', 'manual', 'public_form'));
+
+-- ---------------------------------------------------------------------
 -- 1. Where a signup goes that Leif has to look at
 -- ---------------------------------------------------------------------
 -- Two outcomes are neither a success nor a failure: an address more than
@@ -209,7 +236,31 @@ begin
         return jsonb_build_object('status', 'offer-missing');
     end if;
 
-    -- 3c. Identity: exact normalized email, naming exactly one Contact.
+    -- 3c. Serialize on the ADDRESS before looking anybody up.
+    --
+    -- Everything below is read-then-write, and a public endpoint is
+    -- exactly where that races: a double click, a retry, or two bots a
+    -- millisecond apart each find no Contact and each create one. Proved
+    -- against a real Postgres before this line existed — five simultaneous
+    -- submissions of one address produced FIVE Contacts and five places,
+    -- and the partial unique index could not help because each row had a
+    -- different contact_id. Duplicate Contacts are the one thing the
+    -- identity model exists to prevent, and they would also poison every
+    -- later signup from that address by making it permanently 'ambiguous'.
+    --
+    -- A transaction-scoped advisory lock keyed on the normalized address:
+    -- concurrent submissions of the SAME address queue behind each other
+    -- and the later ones then correctly see 'already-waiting'; different
+    -- addresses never contend. Released on commit or rollback, so a failed
+    -- signup leaves nothing held.
+    --
+    -- Not a unique index on the address: Contacts legitimately hold
+    -- several addresses in email_jsonb, and MAIN already carries
+    -- same-person pairs awaiting Leif's review that such a constraint
+    -- would refuse.
+    perform pg_advisory_xact_lock(hashtextextended(v_normalized, 0));
+
+    -- 3d. Identity: exact normalized email, naming exactly one Contact.
     --     Never a name, never a guess.
     select count(distinct contact_id) into v_matches
       from public.contact_email_addresses
@@ -237,7 +288,7 @@ begin
             return jsonb_build_object('status', 'do-not-engage');
         end if;
     else
-        -- 3d. A genuinely new person. Email only — first_name and
+        -- 3e. A genuinely new person. Email only — first_name and
         --     last_name are nullable and stay NULL, because inventing
         --     "there" from "there@example.com" would be fabricating a
         --     person's name. Leif fills it in when he learns it.
@@ -255,7 +306,7 @@ begin
         returning id into v_contact_id;
     end if;
 
-    -- 3e. The place itself. The partial unique index
+    -- 3f. The place itself. The partial unique index
     --     waitlist_entries_active_unique_idx is the real idempotency
     --     anchor; this reads the existing row first so each outcome can be
     --     named rather than caught as a constraint violation.
