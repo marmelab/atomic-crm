@@ -15,6 +15,7 @@ alter table public.tasks enable row level security;
 alter table public.configuration enable row level security;
 alter table public.favicons_excluded_domains enable row level security;
 alter table public.user_invitations enable row level security;
+alter table public.activity_log enable row level security;
 
 -- Companies
 create policy "Enable read access for authenticated users" on public.companies for select to authenticated using (true);
@@ -65,6 +66,9 @@ create policy "Task Delete Policy" on public.tasks for delete to authenticated u
 create policy "Enable read for authenticated" on public.configuration for select to authenticated using (true);
 create policy "Enable insert for admins" on public.configuration for insert to authenticated with check (public.is_admin());
 create policy "Enable update for admins" on public.configuration for update to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- Activity log (read-only: only the log_activity() trigger writes)
+create policy "Enable read access for authenticated users" on public.activity_log for select to authenticated using (true);
 
 -- Favicons excluded domains
 create policy "Enable access for authenticated users only" on public.favicons_excluded_domains to authenticated using (true) with check (true);

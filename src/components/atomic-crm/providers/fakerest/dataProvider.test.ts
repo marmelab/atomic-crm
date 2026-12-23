@@ -291,4 +291,138 @@ describe("fakerest dataProvider", () => {
       expect(data.config.darkModeLogo).toBe(darkCrop);
     });
   });
+
+  it("logs creations and deletions in the activity log", async () => {
+    const dataProvider = createDataProvider({
+      db: {
+        companies: [{ id: 1, name: "Acme" }],
+        contacts: [],
+        contact_notes: [],
+      } as unknown as Db,
+      latency: 0,
+      silent: true,
+      authProvider: { getIdentity: async () => ({ id: 7 }) },
+    });
+    const getActivities = async () => {
+      const { data } = await dataProvider.getList("activity_log", {
+        filter: {},
+        pagination: { page: 1, perPage: 10 },
+        sort: { field: "id", order: "ASC" },
+      });
+      return data;
+    };
+
+    const { data: contact } = await dataProvider.create("contacts", {
+      data: { first_name: "Ann", last_name: "Lee", company_id: 1 },
+    });
+    const { data: note } = await dataProvider.create("contact_notes", {
+      data: { contact_id: contact.id, text: "Hello" },
+    });
+
+    expect(await getActivities()).toMatchObject([
+      {
+        type: "contact.created",
+        sales_id: 7,
+        contact_id: contact.id,
+        contact_name: "Ann Lee",
+        company_id: 1,
+        company_name: "Acme",
+      },
+      {
+        type: "contactNote.created",
+        contact_note_id: note.id,
+        contact_id: contact.id,
+        contact_name: "Ann Lee",
+        company_name: "Acme",
+      },
+    ]);
+
+    await dataProvider.deleteMany("contacts", { ids: [contact.id] });
+
+    // the deleted contact is not referenced anymore, only its name is left
+    expect(await getActivities()).toMatchObject([
+      { type: "contact.created", contact_id: null, contact_name: "Ann Lee" },
+      {
+        type: "contactNote.created",
+        contact_id: null,
+        contact_note_id: note.id,
+      },
+      {
+        type: "contact.deleted",
+        contact_id: null,
+        contact_name: "Ann Lee",
+        company_id: 1,
+      },
+    ]);
+  });
+
+  it("logs a deal note with its deal and company, and the merge of a contact", async () => {
+    const dataProvider = createDataProvider({
+      db: {
+        companies: [{ id: 1, name: "Acme" }],
+        contacts: [
+          { id: 1, first_name: "Ann", company_id: 1, tags: [] },
+          { id: 2, first_name: "Bob", company_id: 1, tags: [] },
+        ],
+        contact_notes: [],
+        tasks: [],
+        deals: [{ id: 1, name: "Big deal", company_id: 1 }],
+        deal_notes: [],
+        activity_log: [{ id: 0, type: "contact.created", contact_id: 1 }],
+      } as unknown as Db,
+      latency: 0,
+      silent: true,
+    });
+
+    const { data: note } = await dataProvider.create("deal_notes", {
+      data: { deal_id: 1, text: "Hello" },
+    });
+    await dataProvider.delete("deal_notes", { id: note.id });
+    await dataProvider.mergeContacts(1, 2);
+
+    const { data: activities } = await dataProvider.getList("activity_log", {
+      filter: {},
+      pagination: { page: 1, perPage: 10 },
+      sort: { field: "id", order: "ASC" },
+    });
+    expect(activities).toMatchObject([
+      { type: "contact.created", contact_id: null },
+      {
+        type: "dealNote.created",
+        deal_note_id: null,
+        deal_id: 1,
+        deal_name: "Big deal",
+        company_id: 1,
+        company_name: "Acme",
+      },
+      { type: "dealNote.deleted", deal_note_id: null, deal_name: "Big deal" },
+      { type: "contact.deleted", contact_id: null, contact_name: "Ann" },
+    ]);
+  });
+
+  it("generates an activity log sorted by date", async () => {
+    const { default: generateData } = await import("./dataGenerator");
+    const {
+      activity_log,
+      companies,
+      contacts,
+      contact_notes,
+      deals,
+      deal_notes,
+    } = generateData();
+
+    expect(activity_log).toHaveLength(
+      companies.length +
+        contacts.length +
+        contact_notes.length +
+        deals.length +
+        deal_notes.length,
+    );
+    expect(activity_log.map((activity) => activity.id)).toEqual(
+      activity_log.map((_, index) => index),
+    );
+    expect(activity_log.map((activity) => activity.date)).toEqual(
+      activity_log.map((activity) => activity.date).sort(),
+    );
+  });
 });

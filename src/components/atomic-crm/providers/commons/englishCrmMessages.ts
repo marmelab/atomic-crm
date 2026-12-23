@@ -424,8 +424,20 @@ export const englishCrmMessages = {
       you_added_note_about_deal: "You added a note about deal",
       added_deal: "%{name} added deal",
       you_added_deal: "You added deal",
+      deleted_company: "%{name} deleted company",
+      you_deleted_company: "You deleted company",
+      deleted_contact: "%{name} deleted",
+      you_deleted_contact: "You deleted",
+      deleted_note: "%{name} deleted a note about",
+      you_deleted_note: "You deleted a note about",
+      deleted_note_about_deal: "%{name} deleted a note about deal",
+      you_deleted_note_about_deal: "You deleted a note about deal",
+      deleted_deal: "%{name} deleted deal",
+      you_deleted_deal: "You deleted deal",
+      someone: "Someone",
       at_company: "at",
       to: "to",
+      from: "from",
       load_more: "Load more activity",
     },
     dashboard: {
@@ -541,10 +553,17 @@ export const englishCrmMessages = {
       tasks: {
         types: "Types",
       },
+      activity_log: {
+        retention: "Retention (months)",
+        retention_invalid: "Enter a whole number of months, 1 or more",
+        retention_help:
+          "Activity log entries older than this are deleted every night.",
+      },
       preferences: "Preferences",
       title: "Settings",
       app_title: "App Title",
       sections: {
+        activity_log: "Activity log",
         branding: "Branding",
       },
       validation: {

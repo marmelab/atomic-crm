@@ -23,11 +23,15 @@ import type {
   Task,
 } from "../../types";
 import type { ConfigurationContextValue } from "../../root/ConfigurationContext";
-import { getActivityLog } from "../commons/activity";
 import { getCompanyAvatar } from "../commons/getCompanyAvatar";
 import { getContactAvatar } from "../commons/getContactAvatar";
 import { mergeContacts } from "../commons/mergeContacts";
 import { getSearchResults } from "./search";
+import {
+  activityResources,
+  toActivity,
+  type ActivityResource,
+} from "./activityLog";
 import type { CrmDataProvider } from "../types";
 import {
   authProvider as defaultAuthProvider,
@@ -149,7 +153,11 @@ export const createDataProvider = ({
   authProvider,
   silent = false,
 }: CreateFakeRestDataProviderOptions = {}): CrmDataProvider => {
-  const baseDataProvider = fakeRestDataProvider(db, !silent, latency);
+  const baseDataProvider = fakeRestDataProvider(
+    { ...db, activity_log: db.activity_log ?? [] },
+    !silent,
+    latency,
+  );
   let taskUpdateType = TASK_DONE_NOT_CHANGED;
   let companiesToUpdate:
     { increment?: Identifier; decrement?: Identifier } | undefined = undefined;
@@ -173,6 +181,76 @@ export const createDataProvider = ({
     });
   };
 
+  const getOneOrUndefined = async (resource: string, id?: Identifier | null) =>
+    id == null
+      ? undefined
+      : baseDataProvider.getOne(resource, { id }).then(
+          ({ data }) => data,
+          () => undefined,
+        );
+
+  // Like the "on delete set null" foreign keys of the activity_log table
+  const clearActivityReferences = async (
+    foreignKey: string,
+    id: Identifier,
+  ) => {
+    const { data: activities } = await baseDataProvider.getList(
+      "activity_log",
+      {
+        filter: { [foreignKey]: id },
+        pagination: { page: 1, perPage: 10_000 },
+        sort: { field: "id", order: "ASC" },
+      },
+    );
+    if (activities.length > 0) {
+      await baseDataProvider.updateMany("activity_log", {
+        ids: activities.map((activity) => activity.id),
+        data: { [foreignKey]: null },
+      });
+    }
+  };
+
+  // What the log_activity() trigger does in the Supabase schema
+  const logActivity = async (
+    resource: ActivityResource,
+    action: "created" | "deleted",
+    record: any,
+  ) => {
+    const contact =
+      resource === "contact_notes"
+        ? await getOneOrUndefined("contacts", record.contact_id)
+        : undefined;
+    const deal =
+      resource === "deal_notes"
+        ? await getOneOrUndefined("deals", record.deal_id)
+        : undefined;
+    const { foreignKey } = activityResources[resource];
+    const [company, identity] = await Promise.all([
+      getOneOrUndefined("companies", (contact ?? deal ?? record).company_id),
+      getIdentity(),
+      action === "deleted" && clearActivityReferences(foreignKey, record.id),
+    ]);
+
+    await baseDataProvider.create("activity_log", {
+      data: toActivity({
+        resource,
+        action,
+        record,
+        related: { company, contact, deal },
+        salesId: identity?.id,
+        date: new Date().toISOString(),
+      }),
+    });
+  };
+
+  // To call before the deletion, while the record and its parents are still there
+  const logDeletion = async (resource: ActivityResource, id: Identifier) => {
+    const record = await getOneOrUndefined(resource, id);
+    if (record) {
+      await logActivity(resource, "deleted", record);
+    }
+  };
+
   const dataProviderWithCustomMethod: CrmDataProvider = {
     ...baseDataProvider,
     async getMany(resource: string, params: any) {
@@ -187,20 +265,6 @@ export const createDataProvider = ({
         return { data };
       }
       return baseDataProvider.getMany(resource, params);
-    },
-    async getList(resource: string, params: any) {
-      if (resource === "activity_log") {
-        const { filter = {}, pagination } = params;
-        const all = await getActivityLog(
-          withSupabaseFilterAdapter(baseDataProvider),
-          filter.company_id,
-          filter.sales_id,
-        );
-        const { page, perPage } = pagination;
-        const start = (page - 1) * perPage;
-        return { data: all.slice(start, start + perPage), total: all.length };
-      }
-      return baseDataProvider.getList(resource, params);
     },
     unarchiveDeal: async (deal: Deal) => {
       // get all deals where stage is the same as the deal to unarchive
@@ -326,6 +390,8 @@ export const createDataProvider = ({
       );
     },
     mergeContacts: async (sourceId: Identifier, targetId: Identifier) => {
+      // the merge deletes the source contact without going through the lifecycle callbacks
+      await logDeletion("contacts", sourceId);
       return mergeContacts(sourceId, targetId, baseDataProvider);
     },
     getConfiguration: async (): Promise<ConfigurationContextValue> => {
@@ -686,6 +752,26 @@ export const createDataProvider = ({
           return result;
         },
       } satisfies ResourceCallbacks<Tag>,
+      ...(Object.keys(activityResources) as ActivityResource[]).map(
+        (resource) =>
+          ({
+            resource,
+            afterCreate: async (result) => {
+              await logActivity(resource, "created", result.data);
+              return result;
+            },
+            beforeDelete: async (params) => {
+              await logDeletion(resource, params.id);
+              return params;
+            },
+            beforeDeleteMany: async (params) => {
+              await Promise.all(
+                params.ids.map((id) => logDeletion(resource, id)),
+              );
+              return params;
+            },
+          }) satisfies ResourceCallbacks,
+      ),
       {
         resource: "contact_notes",
         beforeSave: async (params) => preserveAttachmentMimeType(params),

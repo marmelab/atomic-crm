@@ -20,7 +20,8 @@ export function ActivityLog({
       <InfiniteListBase
         resource="activity_log"
         filter={companyId ? { company_id: companyId } : {}}
-        sort={{ field: "date", order: "DESC" }}
+        // ids are chronological, and unlike dates they are unique: pages never overlap
+        sort={{ field: "id", order: "DESC" }}
         perPage={pageSize}
         disableSyncWithLocation
       >

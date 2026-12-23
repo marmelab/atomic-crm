@@ -17,6 +17,7 @@ import { Separator } from "@/components/ui/separator";
 import { toSlug } from "@/lib/toSlug";
 import { ArrayInput } from "@/components/admin/array-input";
 import { AutocompleteInput } from "@/components/admin/autocomplete-input";
+import { NumberInput } from "@/components/admin/number-input";
 import { SimpleFormIterator } from "@/components/admin/simple-form-iterator";
 import { TextInput } from "@/components/admin/text-input";
 
@@ -43,8 +44,19 @@ const SECTIONS = [
   { id: "deals", label: "resources.deals.name", fallback: "Deals" },
   { id: "notes", label: "resources.notes.name", fallback: "Notes" },
   { id: "tasks", label: "resources.tasks.name", fallback: "Tasks" },
+  {
+    id: "activity-log",
+    label: "crm.settings.sections.activity_log",
+    fallback: "Activity log",
+  },
   { id: "tags", label: "resources.tags.name", fallback: "Tags" },
 ];
+
+/** The purge only understands a whole number of months (see purge_activity_log() in SQL). */
+const validateRetention = (value: unknown) =>
+  Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 9999
+    ? undefined
+    : "crm.settings.activity_log.retention_invalid";
 
 /** Ensure every item in a { value, label } array has a value (slug from label). */
 const ensureValues = (items: { value?: string; label: string }[] | undefined) =>
@@ -128,6 +140,7 @@ const transformFormValues = (data: Record<string, any>) => ({
     dealStages: ensureValues(data.dealStages),
     dealPipelineStatuses: data.dealPipelineStatuses,
     noteStatuses: ensureValues(data.noteStatuses),
+    activityLogRetentionMonths: data.activityLogRetentionMonths,
   } as ConfigurationContextValue,
 });
 
@@ -176,6 +189,7 @@ const SettingsForm = () => {
       dealStages: config.dealStages,
       dealPipelineStatuses: config.dealPipelineStatuses,
       noteStatuses: config.noteStatuses,
+      activityLogRetentionMonths: config.activityLogRetentionMonths,
     }),
     [config],
   );
@@ -460,6 +474,23 @@ const SettingsFormFields = () => {
                 <TextInput source="label" label={false} />
               </SimpleFormIterator>
             </ArrayInput>
+          </CardContent>
+        </Card>
+
+        {/* Activity log */}
+        <Card id="activity-log">
+          <CardContent className="space-y-4">
+            <h2 className="text-xl font-semibold text-muted-foreground">
+              {translate("crm.settings.sections.activity_log")}
+            </h2>
+            <NumberInput
+              source="activityLogRetentionMonths"
+              label="crm.settings.activity_log.retention"
+              helperText="crm.settings.activity_log.retention_help"
+              min={1}
+              step={1}
+              validate={validateRetention}
+            />
           </CardContent>
         </Card>
 

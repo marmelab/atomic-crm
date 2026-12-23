@@ -6,6 +6,8 @@
 -- Extensions
 create extension if not exists "http" with schema "extensions";
 create extension if not exists "citext" with schema "extensions";
+-- Runs the daily purge of the activity log (job scheduled in the migrations)
+create extension if not exists "pg_cron" with schema "pg_catalog";
 create extension if not exists "pg_net" with schema "extensions";
 
 -- Private schema (used by sales policies migration)
@@ -139,6 +141,23 @@ create table public.user_invitations (
     user_id uuid primary key
 );
 
+-- One row per user action, written by the log_activity() trigger only.
+-- Names are copied at event time so that an entry still renders once the entity is gone.
+create table public.activity_log (
+    id bigint generated always as identity primary key,
+    date timestamp with time zone not null default now(),
+    type text not null,
+    sales_id bigint,
+    company_id bigint,
+    contact_id bigint,
+    deal_id bigint,
+    contact_note_id bigint,
+    deal_note_id bigint,
+    company_name text,
+    contact_name text,
+    deal_name text
+);
+
 --
 -- Foreign keys
 --
@@ -183,6 +202,25 @@ alter table only public.contact_notes
 alter table only public.deal_notes
     add constraint "dealNotes_pkey" primary key (id);
 
+-- Activity log foreign keys: an entry outlives the rows it refers to
+alter table public.activity_log
+    add constraint activity_log_sales_id_fkey foreign key (sales_id) references public.sales(id) on delete set null;
+
+alter table public.activity_log
+    add constraint activity_log_company_id_fkey foreign key (company_id) references public.companies(id) on delete set null;
+
+alter table public.activity_log
+    add constraint activity_log_contact_id_fkey foreign key (contact_id) references public.contacts(id) on delete set null;
+
+alter table public.activity_log
+    add constraint activity_log_deal_id_fkey foreign key (deal_id) references public.deals(id) on delete set null;
+
+alter table public.activity_log
+    add constraint activity_log_contact_note_id_fkey foreign key (contact_note_id) references public.contact_notes(id) on delete set null;
+
+alter table public.activity_log
+    add constraint activity_log_deal_note_id_fkey foreign key (deal_note_id) references public.deal_notes(id) on delete set null;
+
 --
 -- Indexes on foreign keys
 --
@@ -191,3 +229,16 @@ create index contact_notes_contact_id_idx on public.contact_notes using btree (c
 create index contacts_company_id_idx on public.contacts using btree (company_id);
 create index deal_notes_deal_id_idx on public.deal_notes using btree (deal_id);
 create index deals_company_id_idx on public.deals using btree (company_id);
+
+--
+-- Indexes for the activity log (dashboard, company page)
+--
+
+create index activity_log_date_idx on public.activity_log using btree (date desc);
+create index activity_log_company_id_date_idx on public.activity_log using btree (company_id, date desc);
+
+-- Deleting a contact, a deal or a note sets these columns to null in its entries
+create index activity_log_contact_id_idx on public.activity_log using btree (contact_id);
+create index activity_log_deal_id_idx on public.activity_log using btree (deal_id);
+create index activity_log_contact_note_id_idx on public.activity_log using btree (contact_note_id);
+create index activity_log_deal_note_id_idx on public.activity_log using btree (deal_note_id);
