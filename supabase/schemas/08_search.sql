@@ -194,3 +194,12 @@ $$;
 
 revoke execute on function public.global_search(text, text[], integer) from public, anon;
 grant execute on function public.global_search(text, text[], integer) to authenticated, service_role;
+
+-- 06_grants.sql revokes PUBLIC's default EXECUTE on new functions. These
+-- helpers are pure and run on every write to the generated fts columns.
+grant execute on function
+    public.search_unaccent(text),
+    public.search_document(text[]),
+    public.search_query(text),
+    public.search_attachment_titles(jsonb[])
+to public;

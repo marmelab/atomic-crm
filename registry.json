@@ -100,6 +100,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/atomic-crm/tags/getTagStyle.ts",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/atomic-crm/tags/colors.ts",
           "type": "registry:component"
         },
@@ -213,6 +217,10 @@
         },
         {
           "path": "src/components/atomic-crm/root/defaultConfiguration.ts",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/root/config.ts",
           "type": "registry:component"
         },
         {
@@ -341,6 +349,10 @@
         },
         {
           "path": "src/components/atomic-crm/providers/commons/i18nProvider.ts",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/providers/commons/getFaviconUrl.ts",
           "type": "registry:component"
         },
         {

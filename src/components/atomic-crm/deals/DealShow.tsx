@@ -30,7 +30,7 @@ import {
   findDealLabel,
   formatDealCategories,
   formatISODateString,
-  isISODateString,
+  isPastISODateString,
 } from "./dealUtils";
 
 export const DealShow = ({ open, id }: { open: boolean; id?: string }) => {
@@ -102,8 +102,7 @@ const DealShowContent = () => {
                     : (formatISODateString(closingDate) ??
                       translate("resources.deals.invalid_date"))}
                 </span>
-                {isISODateString(closingDate) &&
-                new Date(closingDate) < new Date() ? (
+                {isPastISODateString(closingDate) ? (
                   <Badge variant="destructive">
                     {translate("crm.common.past")}
                   </Badge>
@@ -111,20 +110,22 @@ const DealShowContent = () => {
               </div>
             </div>
 
-            <div className="flex flex-col mr-10">
-              <span className="text-xs text-muted-foreground tracking-wide">
-                {translate("resources.deals.fields.amount")}
-              </span>
-              <span className="text-sm">
-                {record.amount.toLocaleString("en-US", {
-                  notation: "compact",
-                  style: "currency",
-                  currency,
-                  currencyDisplay: "narrowSymbol",
-                  minimumSignificantDigits: 3,
-                })}
-              </span>
-            </div>
+            {record.amount != null && (
+              <div className="flex flex-col mr-10">
+                <span className="text-xs text-muted-foreground tracking-wide">
+                  {translate("resources.deals.fields.amount")}
+                </span>
+                <span className="text-sm">
+                  {record.amount.toLocaleString("en-US", {
+                    notation: "compact",
+                    style: "currency",
+                    currency,
+                    currencyDisplay: "narrowSymbol",
+                    minimumSignificantDigits: 3,
+                  })}
+                </span>
+              </div>
+            )}
 
             {!!record.categories?.length && (
               <div className="flex flex-col mr-10">

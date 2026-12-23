@@ -1,0 +1,92 @@
+---
+title: Upgrade Guide
+description: Breaking changes between Atomic CRM major versions, and the manual steps needed to upgrade a project.
+---
+
+Most upstream changes reach your project through the registry and the three-way merge of upstream releases (see [Getting Updates](../getting-updates)). Some releases also change files neither of them updates (`components.json`, `vite.config.ts`, `index.html`...). This page lists the manual steps for those releases. Apply them **before** updating your project.
+
+## Upgrading to v2.2
+
+### Verifying The Sender Of Inbound Emails
+
+If you use the [inbound email](../inbound-email-configuration) feature, the `postmark` edge function now rejects emails that don't carry a valid DKIM signature from the sender's own domain. Before deploying this release:
+
+1. In Postmark, open the **Settings** of your inbound stream and check **Include raw email content in JSON payload**. Without it, every inbound email is rejected, and Postmark does not retry them.
+2. Make sure that the email domain of every user who sends emails to Atomic CRM signs with its own DKIM key. Gmail and Outlook.com addresses already do. Google Workspace and Microsoft 365 domains need their administrator to enable it ([Google Workspace](https://knowledge.workspace.google.com/admin/security/set-up-dkim), [Microsoft 365](https://learn.microsoft.com/en-us/defender-office-365/email-authentication-dkim-configure)). Users on a domain without DKIM can no longer use the feature.
+
+If notes stop showing up after the upgrade, the reason of each rejection is in the `postmark` function logs. See [Sender Verification](../inbound-email-configuration#sender-verification) for details.
+
+## Upgrading to v2.1
+
+### Using The Secret API Key In Edge Functions
+
+The edge functions now authenticate their admin operations with the project's secret key (`sb_secret_...`) instead of the legacy `service_role` key, which Supabase is phasing out. Before deploying this release, check your Supabase project in the dashboard, otherwise the `users`, `update_password`, `delete_note_attachments` and `postmark` functions fail on startup with "SUPABASE_SECRET_KEYS has no 'default' secret key":
+
+1. In [**Project Settings** > **API Keys**](https://supabase.com/dashboard/project/_/settings/api-keys/), the project must have a secret key named `default`. If it is missing, click **Create new API keys**.
+2. In [**Project Settings** > **JWT Keys**](https://supabase.com/dashboard/project/_/settings/jwt), the current signing key must be an asymmetric key (ES256). The edge functions already required it to verify user tokens. If the project still signs tokens with the legacy JWT secret, click **Migrate JWT secret**, then **Rotate keys**.
+
+The code change itself comes with the release ([Getting Updates](../getting-updates)), and local development needs no setup: the Supabase CLI provides the secret key to the functions.
+
+## Upgrading to v2.0
+
+### Switching Your Fork to Base UI
+
+Atomic CRM now builds on [Base UI](https://base-ui.com/) instead of Radix UI, following [Shadcn Admin Kit 2.0](https://marmelab.com/shadcn-admin-kit/docs/migrate). Before pulling this release into an older fork, switch your own `components.json` to the Base UI style:
+
+```json
+{
+  "style": "base-vega"
+}
+```
+
+Skipping this step leaves the `src/components/ui` files your fork already owns on Radix while the incoming application code uses the Base UI API (`render` instead of `asChild`, an `items` map on `<Select>`, array values on `<ToggleGroup>`), and `tsc` will fail.
+
+Your own components keep using Radix until you migrate them. Shadcn ships an agent skill for that, one component at a time:
+
+```sh
+pnpm dlx skills add shadcn/ui
+```
+
+Then ask your coding agent `migrate accordion to base-ui`, and so on. The [Shadcn Admin Kit migration guide](https://marmelab.com/shadcn-admin-kit/docs/migrate) covers the details.
+
+### Loading the Runtime Configuration
+
+Atomic CRM now reads its deployment settings (Supabase URL and key, inbound email...) from a `config.js` file at runtime instead of inlining the `VITE_*` variables in the bundle (see [Runtime Configuration](../deploy#runtime-configuration)). The registry updates the code that reads this file, but not the files that produce and load it. Before pulling this release into an older fork, copy them from upstream, otherwise the app fails on startup with "config.js is not loaded":
+
+1. Copy [`scripts/renderRuntimeConfig.ts`](https://github.com/marmelab/atomic-crm/blob/main/scripts/renderRuntimeConfig.ts) into your `scripts/` directory.
+2. Add its plugin to `vite.config.ts` (and `vite.demo.config.ts`, if you have it), and remove the `define` block that inlined the `VITE_*` variables:
+
+   ```ts title="vite.config.ts"
+   import { runtimeConfig } from "./scripts/renderRuntimeConfig.ts";
+
+   export default defineConfig({
+     plugins: [
+       // ...
+       runtimeConfig(),
+     ],
+   });
+   ```
+
+3. If you use `VitePWA`, keep `config.js` out of the precache, so that a rewritten file isn't served stale:
+
+   ```ts title="vite.config.ts"
+   workbox: {
+     // ...
+     globIgnores: ["**/node_modules/**/*", "config.js"],
+     runtimeCaching: [
+       {
+         urlPattern: /\/config\.js$/,
+         handler: "NetworkFirst",
+         options: { networkTimeoutSeconds: 3 },
+       },
+     ],
+   },
+   ```
+
+4. Load the file in `index.html`, before the app's script:
+
+   ```html title="index.html"
+   <script vite-ignore src="./config.js"></script>
+   ```
+
+Your `.env` files and deployment variables keep working unchanged: the dev server serves `config.js` from them, and `vite build` writes it from them. If your own unit tests stub `VITE_*` variables with `vi.stubEnv()`, set `window._atomicCrmConfig` in a `vi.hoisted()` block instead, since the configuration is read once, on import.

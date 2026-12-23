@@ -3,7 +3,7 @@ import { endOfToday } from "date-fns/endOfToday";
 import { endOfTomorrow } from "date-fns/endOfTomorrow";
 import { endOfWeek } from "date-fns/endOfWeek";
 
-import { getDay, isAfter } from "date-fns";
+import { addDays, getDay, isAfter } from "date-fns";
 
 export const isBeforeFriday = () => getDay(new Date()) < 5; // Friday is represented by 5
 
@@ -11,6 +11,9 @@ type Task = {
   due_date: string;
   done_date: string | null;
 };
+
+export const getPostponedDueDate = (days: number) =>
+  addDays(new Date(), days).toISOString();
 
 export const isDone = (task: Task) => task.done_date != null;
 

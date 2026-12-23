@@ -3,6 +3,7 @@ import { ReferenceArrayField } from "@/components/admin/reference-array-field";
 import { SingleFieldList } from "@/components/admin/single-field-list";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { getTagStyle } from "../tags/getTagStyle";
 
 const ColoredBadge = (props: any) => {
   const record = useRecordContext();
@@ -10,7 +11,7 @@ const ColoredBadge = (props: any) => {
   return (
     <Badge
       {...props}
-      style={{ backgroundColor: record.color, border: 0 }}
+      style={{ ...getTagStyle(record.color), border: 0 }}
       variant="outline"
       className={cn("text-black font-normal", props.className)}
     >
