@@ -237,6 +237,7 @@ export const frenchCrmMessages = {
       },
       invalid_date: "Date invalide",
       no_closing_date: "Aucune date de clôture",
+      past_closing_date: "Date de clôture dépassée : %{date}",
     },
     notes: {
       name: "Note |||| Notes",

@@ -233,6 +233,7 @@ export const englishCrmMessages = {
       },
       invalid_date: "Invalid date",
       no_closing_date: "No closing date",
+      past_closing_date: "Past closing date: %{date}",
     },
     notes: {
       name: "Note |||| Notes",
