@@ -4,7 +4,7 @@
 --
 
 -- `supabase db diff` ignores the rows of storage.buckets: a change here needs
--- a hand-written migration (see 20261030140000_harden_attachments_bucket.sql).
+-- a hand-written migration (see 20261223110000_harden_attachments_bucket.sql).
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
     'attachments',
