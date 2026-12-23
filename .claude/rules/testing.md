@@ -35,16 +35,15 @@ filler tests). Pertinence outranks the percentage.
 
 ## Test structure — AAA pattern
 
-Prefer Arrange-Act-Assert for all tests:
+Set up, act, then assert, with a blank line between phases. Do not label the
+phases with comments (`// Arrange`, `// Act`, `// Assert`): the blank lines are
+enough. Only comment what the code cannot say.
 
     test('calculates similarity correctly', () => {
-      // Arrange
       const input = buildInput()
 
-      // Act
       const result = compute(input)
 
-      // Assert
       expect(result).toBe(expected)
     })
 

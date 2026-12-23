@@ -1,5 +1,6 @@
 import { supabaseDataProvider } from "ra-supabase-core";
 import {
+  HttpError,
   withLifecycleCallbacks,
   type DataProvider,
   type GetListParams,
@@ -19,14 +20,15 @@ import type {
 } from "../../types";
 import type { ConfigurationContextValue } from "../../root/ConfigurationContext";
 import { ATTACHMENTS_BUCKET, getSafeContentType } from "../commons/attachments";
+import { config } from "../../root/config";
 import { getIsInitialized } from "./authProvider";
 import { searchDealCategories } from "./searchDealCategories";
 import { getSupabaseClient } from "./supabase";
 
 const getBaseDataProvider = () =>
   supabaseDataProvider({
-    instanceUrl: import.meta.env.VITE_SUPABASE_URL,
-    apiKey: import.meta.env.VITE_SB_PUBLISHABLE_KEY,
+    instanceUrl: config.supabaseUrl!,
+    apiKey: config.supabasePublishableKey!,
     supabaseClient: getSupabaseClient(),
     sortOrder: "asc,desc.nullslast" as any,
   });
@@ -45,6 +47,18 @@ const processCompanyLogo = async (params: any) => {
       logo,
     },
   };
+};
+
+const processContactAvatar = async <T extends { data: any }>(
+  params: T,
+): Promise<T> => {
+  const avatar = params.data.avatar;
+
+  if (avatar?.rawFile instanceof File) {
+    await uploadToBucket(avatar);
+  }
+
+  return params;
 };
 
 const getDataProviderWithCustomMethods = () => {
@@ -240,14 +254,14 @@ const getDataProviderWithCustomMethods = () => {
       resources: readonly SearchResourceName[],
       maxResults: number,
     ): Promise<SearchResult[]> {
-      const { data, error } = await getSupabaseClient().rpc("global_search", {
-        query,
-        resources,
-        max_results: maxResults,
-      });
+      const { data, error, status } = await getSupabaseClient().rpc(
+        "global_search",
+        { query, resources, max_results: maxResults },
+      );
       if (error) {
         console.error("global_search.error", error);
-        throw new Error("Failed to search");
+        // the status lets authProvider.checkError log out an expired session
+        throw new HttpError("Failed to search", status, error);
       }
       return data ?? [];
     },
@@ -358,6 +372,8 @@ const lifeCycleCallbacks: ResourceCallbacks[] = [
         "background",
       ])(params);
     },
+    beforeCreate: processContactAvatar,
+    beforeUpdate: processContactAvatar,
   },
   {
     resource: "companies",
@@ -405,12 +421,19 @@ const lifeCycleCallbacks: ResourceCallbacks[] = [
 ];
 
 export const getDataProvider = () => {
-  if (import.meta.env.VITE_SUPABASE_URL === undefined) {
-    throw new Error("Please set the VITE_SUPABASE_URL environment variable");
-  }
-  if (import.meta.env.VITE_SB_PUBLISHABLE_KEY === undefined) {
+  if (!window._atomicCrmConfig) {
     throw new Error(
-      "Please set the VITE_SB_PUBLISHABLE_KEY environment variable",
+      "config.js is not loaded: index.html must load it before the app. See https://marmelab.com/atomic-crm/doc/developers/upgrade/",
+    );
+  }
+  if (!config.supabaseUrl) {
+    throw new Error(
+      "Please set the VITE_SUPABASE_URL environment variable (or supabaseUrl in config.js)",
+    );
+  }
+  if (!config.supabasePublishableKey) {
+    throw new Error(
+      "Please set the VITE_SB_PUBLISHABLE_KEY environment variable (or supabasePublishableKey in config.js)",
     );
   }
   return withLifecycleCallbacks(

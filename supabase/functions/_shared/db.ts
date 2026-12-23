@@ -31,7 +31,7 @@ export interface ContactsTable {
   last_seen: Date | null;
   has_newsletter: boolean | null;
   status: string | null;
-  tags: number[] | null;
+  tags: Array<number | bigint> | null;
   company_id: number | null;
   sales_id: number | null;
   linkedin_url: string | null;
@@ -61,7 +61,7 @@ interface DealsTable {
   id: Generated<number>;
   name: string;
   company_id: number | null;
-  contact_ids: number[];
+  contact_ids: Array<number | bigint>;
   categories: string[] | null;
   stage: string;
   description: string | null;

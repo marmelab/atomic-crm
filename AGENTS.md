@@ -118,6 +118,10 @@ The `src/App.tsx` file renders the `<CRM>` component, which accepts props for do
 - `lightTheme`, `darkTheme`: Theme customization
 - `disableTelemetry`: Opt-out of anonymous usage tracking
 
+#### Runtime Configuration
+
+Deployment settings (Supabase URL and key, inbound email, etc.) are not inlined in the bundle, so one build can be deployed to any environment. The app reads them from `config` (`src/components/atomic-crm/root/config.ts`) from `window._atomicCrmConfig`, set by the `config.js` that `index.html` loads first. `scripts/renderRuntimeConfig.ts` renders that file from the `VITE_*` variables: its Vite plugin serves it in dev and writes it in builds, and deployments overwrite it with `node scripts/renderRuntimeConfig.ts dist/config.js`. Unit tests set `window._atomicCrmConfig` directly. To add a setting, add it to `RuntimeConfig` and to `ENV_KEYS` in that script; don't read `import.meta.env.VITE_*` directly.
+
 #### Database Views
 
 Complex queries are handled via database views to simplify frontend code and reduce HTTP overhead. For example, `contacts_summary` provides aggregated contact data including task counts.
@@ -174,7 +178,7 @@ Import `test-data/contacts.csv` via the Contacts page → Import button.
 
 ### Git Hooks
 
-- Pre-commit: Automatically runs `make registry-gen` to update `registry.json`
+- Pre-commit: Automatically runs `make registry-gen` to update `registry.json`, then lints and formats the staged files (`eslint --fix`, `prettier --write`). The commit is rejected if ESLint reports errors or warnings.
 
 ### Accessing Local Services During Development
 

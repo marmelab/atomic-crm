@@ -1,5 +1,6 @@
-export const ATTACHMENTS_BUCKET =
-  import.meta.env.VITE_ATTACHMENTS_BUCKET || "attachments";
+import { config } from "../../root/config";
+
+export const ATTACHMENTS_BUCKET = config.attachmentsBucket || "attachments";
 
 // The bucket is public and serves each file with the content type it was
 // uploaded with, so only types a browser cannot run are allowed (no SVG, HTML,

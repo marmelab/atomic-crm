@@ -80,6 +80,20 @@ export const translatePersonalInfoTypeLabel = (
   );
 
 /**
+ * Escapes a text value according to the vCard 3.0 specification (RFC 2426):
+ * backslashes, commas, semicolons and line breaks must be escaped, otherwise
+ * a semicolon splits the value into components and a raw line break ends
+ * the property line.
+ */
+function escapeText(value: string | null | undefined): string {
+  return (value ?? "")
+    .replace(/\\/g, "\\\\")
+    .replace(/\r\n|\r|\n/g, "\\n")
+    .replace(/,/g, "\\,")
+    .replace(/;/g, "\\;");
+}
+
+/**
  * Folds a long line according to vCard specification (max 75 chars per line)
  * Continuation lines start with a space
  */
@@ -119,19 +133,23 @@ export function exportToVCard(
   lines.push("VERSION:3.0");
 
   // Name (N: Family Name;Given Name;Additional Names;Honorific Prefixes;Honorific Suffixes)
-  lines.push(`N:${contact.last_name};${contact.first_name};;;`);
+  lines.push(
+    `N:${escapeText(contact.last_name)};${escapeText(contact.first_name)};;;`,
+  );
 
   // Formatted name
-  lines.push(`FN:${contact.first_name} ${contact.last_name}`);
+  lines.push(
+    `FN:${escapeText(contact.first_name)} ${escapeText(contact.last_name)}`,
+  );
 
   // Title/Job position
   if (contact.title) {
-    lines.push(`TITLE:${contact.title}`);
+    lines.push(`TITLE:${escapeText(contact.title)}`);
   }
 
   // Organization
   if (company?.name) {
-    lines.push(`ORG:${company.name}`);
+    lines.push(`ORG:${escapeText(company.name)}`);
   }
 
   // Emails
@@ -157,13 +175,7 @@ export function exportToVCard(
 
   // Background/Note
   if (contact.background) {
-    // Escape newlines and special characters in notes
-    const escapedNote = contact.background
-      .replace(/\\/g, "\\\\")
-      .replace(/\n/g, "\\n")
-      .replace(/,/g, "\\,")
-      .replace(/;/g, "\\;");
-    lines.push(`NOTE:${escapedNote}`);
+    lines.push(`NOTE:${escapeText(contact.background)}`);
   }
 
   // Photo/Avatar - vCard 3.0 format with base64 encoding

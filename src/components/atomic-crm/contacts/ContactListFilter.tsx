@@ -16,6 +16,7 @@ import { ResponsiveFilters } from "../misc/ResponsiveFilters";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ActiveFilterButton } from "../misc/ActiveFilterButton";
 import { AccountManagerFilter } from "../sales/AccountManagerInput";
+import { getTagStyle } from "../tags/getTagStyle";
 
 export const ContactListFilter = () => {
   const { noteStatuses } = useConfigurationContext();
@@ -119,9 +120,7 @@ export const ContactListFilter = () => {
                 <Badge
                   variant="secondary"
                   className="text-black text-sm md:text-xs font-normal cursor-pointer"
-                  style={{
-                    backgroundColor: record?.color,
-                  }}
+                  style={getTagStyle(record?.color)}
                 >
                   {record?.name}
                 </Badge>
@@ -244,9 +243,7 @@ export const ContactListFilterSummary = () => {
               <Badge
                 variant="secondary"
                 className="text-black text-sm md:text-xs font-normal cursor-pointer"
-                style={{
-                  backgroundColor: record?.color,
-                }}
+                style={getTagStyle(record?.color)}
               >
                 {record?.name}
               </Badge>

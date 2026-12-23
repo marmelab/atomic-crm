@@ -267,6 +267,12 @@ export const AutocompleteInput = (
               <CommandInput
                 placeholder="Search..."
                 value={filterValue}
+                onKeyDown={(event) => {
+                  // Let Home and End move the caret instead of the selection
+                  if (event.key === "Home" || event.key === "End") {
+                    event.stopPropagation();
+                  }
+                }}
                 onValueChange={(filter) => {
                   setFilterValue(filter);
                   requestAnimationFrame(() => {
