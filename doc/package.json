@@ -13,11 +13,17 @@
     "@astrojs/starlight": "^0.42.5",
     "@astrojs/starlight-tailwind": "^4.0.1",
     "@tailwindcss/vite": "^4.1.18",
-    "astro": "^7.3.5",
+    "astro": "^7.5.3",
     "sharp": "^0.35.5",
     "tailwindcss": "^4.1.14"
   },
   "devDependencies": {
     "gh-pages": "^6.3.0"
+  },
+  "overrides": {
+    "svgo": {
+      "css-select": "^7.0.0",
+      "css-what": "^8.1.0"
+    }
   }
 }
