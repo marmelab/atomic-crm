@@ -1,4 +1,4 @@
-import { dkimVerify } from "npm:mailauth@8.0.4/lib/dkim/verify.js";
+import { dkimVerify } from "npm:mailauth@8.2.2/lib/dkim/verify.js";
 
 export type DkimVerdict =
   { result: "pass" } | { result: "fail" | "temperror"; reason: string };
