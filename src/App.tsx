@@ -1,7 +1,19 @@
+import { StartPage } from "@/components/atomic-crm/login/StartPage";
+import {
+  authRoutes,
+  getAuthProvider,
+  getDataProvider,
+} from "@/components/atomic-crm/providers/supabase";
 import { CRM } from "@/components/atomic-crm/root/CRM";
+
+const dataProvider = getDataProvider();
+const authProvider = getAuthProvider();
 
 /**
  * Application entry point
+ *
+ * Renders the CRM on top of the Supabase backend: its data and auth providers,
+ * its login page and its auth pages (sign-up, password reset, OAuth consent).
  *
  * Customize Atomic CRM by passing props to the CRM component:
  *  - companySectors
@@ -25,12 +37,23 @@ import { CRM } from "@/components/atomic-crm/root/CRM";
  *
  * const App = () => (
  *    <CRM
+ *       dataProvider={dataProvider}
+ *       authProvider={authProvider}
+ *       loginPage={StartPage}
+ *       authRoutes={authRoutes}
  *       darkModeLogo={logoDark}
  *       lightModeLogo={logoLight}
  *       title="Acme CRM"
  *    />
  * );
  */
-const App = () => <CRM />;
+const App = () => (
+  <CRM
+    dataProvider={dataProvider}
+    authProvider={authProvider}
+    loginPage={StartPage}
+    authRoutes={authRoutes}
+  />
+);
 
 export default App;

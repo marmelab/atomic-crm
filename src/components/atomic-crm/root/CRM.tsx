@@ -5,15 +5,12 @@ import type {
   LayoutComponent,
 } from "ra-core";
 import { CustomRoutes, localStorageStore, Resource } from "ra-core";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { Route } from "react-router";
 import { QueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { createAsyncStoragePersister } from "@tanstack/query-async-storage-persister";
 import { Admin } from "@/components/admin/admin";
-import { ForgotPasswordPage } from "@/components/supabase/forgot-password-page";
-import { SetPasswordPage } from "@/components/supabase/set-password-page";
-import { OAuthConsentPage } from "@/components/supabase/oauth-consent-page";
 
 import companies from "../companies";
 import contacts from "../contacts";
@@ -22,14 +19,8 @@ import { MobileDashboard } from "../dashboard/MobileDashboard";
 import deals from "../deals";
 import { Layout } from "../layout/Layout";
 import { MobileLayout } from "../layout/MobileLayout";
-import { SignupPage } from "../login/SignupPage";
-import { ConfirmationRequired } from "../login/ConfirmationRequired";
 import { ImportPage } from "../misc/ImportPage";
 import { ChangelogPage } from "../misc/ChangelogPage";
-import {
-  getAuthProvider as defaultAuthProviderBuilder,
-  getDataProvider as defaultDataProviderBuilder,
-} from "../providers/supabase";
 import sales from "../sales";
 import { SettingsPageMobile } from "../settings/SettingsPageMobile";
 import { ProfilePage } from "../settings/ProfilePage";
@@ -52,7 +43,6 @@ import {
   defaultTitle,
 } from "./defaultConfiguration";
 import { i18nProvider as defaulti18nProvider } from "../providers/commons/i18nProvider";
-import { StartPage } from "../login/StartPage.tsx";
 import { useIsMobile } from "@/hooks/use-mobile.ts";
 import { MobileTasksList } from "../tasks/MobileTasksList.tsx";
 import { ContactListMobile } from "../contacts/ContactList.tsx";
@@ -63,22 +53,33 @@ import { NoteShowPage } from "../notes/NoteShowPage.tsx";
 const defaultStore = localStorageStore(undefined, "CRM");
 
 export type CRMProps = {
-  dataProvider?: CrmDataProvider;
-  authProvider?: AuthProvider;
+  dataProvider: CrmDataProvider;
+  authProvider: AuthProvider;
   i18nProvider?: CoreAdminProps["i18nProvider"];
   disableTelemetry?: boolean;
   store?: CoreAdminProps["store"];
   dashboard?: DashboardComponent;
   layout?: LayoutComponent;
+  loginPage?: CoreAdminProps["loginPage"];
+  /** `<Route>` elements rendered without the layout, e.g. the auth pages */
+  authRoutes?: ReactNode;
+  /** localStorage key of the offline cache of the mobile app, one per data source */
+  persistKey?: string;
 } & Partial<ConfigurationContextValue>;
 
 /**
  * CRM Component
  *
- * This component sets up and renders the main CRM application using `ra-core`. It provides
- * default configurations and themes but allows for customization through props. The component
- * seeds the store with any custom prop values for backwards compatibility.
+ * This component sets up and renders the main CRM application using `ra-core`, on top of
+ * the data and auth providers it receives (see `src/App.tsx` for the Supabase ones, with
+ * their login page and auth routes). It provides default configurations and themes but
+ * allows for customization through props. The component seeds the store with any custom
+ * prop values for backwards compatibility.
  *
+ * @param {CrmDataProvider} dataProvider - The data provider of the backend.
+ * @param {AuthProvider} authProvider - The auth provider of the backend.
+ * @param {ComponentType} loginPage - The page shown to signed out users.
+ * @param {ReactNode} authRoutes - `<Route>` elements rendered without the layout, e.g. the sign-up page.
  * @param {LabeledValue[]} companySectors - The list of company sectors used in the application.
  * @param {string} currency - The ISO 4217 currency code used to format monetary values (e.g. "USD", "EUR", "GBP").
  * @param {RaThemeOptions} darkTheme - The theme to use when the application is in dark mode.
@@ -96,10 +97,13 @@ export type CRMProps = {
  *
  * @example
  * // Basic usage of the CRM component
- * import { CRM } from '@/components/atomic-crm/dashboard/CRM';
+ * import { CRM } from '@/components/atomic-crm/root/CRM';
+ * import { authProvider, dataProvider } from '@/components/atomic-crm/providers/fakerest';
  *
  * const App = () => (
  *     <CRM
+ *         dataProvider={dataProvider}
+ *         authProvider={authProvider}
  *         darkModeLogo="https://example.com/logo-dark.svg"
  *         lightModeLogo="https://example.com/logo-light.svg"
  *         title="My Custom CRM"
@@ -125,8 +129,8 @@ export const CRM = ({
   noteStatuses = defaultNoteStatuses,
   taskTypes = defaultTaskTypes,
   title = defaultTitle,
-  dataProvider = defaultDataProviderBuilder(),
-  authProvider = defaultAuthProviderBuilder(),
+  dataProvider,
+  authProvider,
   i18nProvider = defaulti18nProvider,
   store = defaultStore,
   disableTelemetry,
@@ -202,14 +206,10 @@ export const CRM = ({
         }
         return result;
       },
-      logout: async (params: any) => {
-        try {
-          store.removeItem(CONFIGURATION_STORE_KEY);
-        } catch {
-          // Ignore
-        }
-        return authProvider.logout(params);
-      },
+      // No logout override: once the logout resolves, react-admin resets the
+      // whole store, the configuration included. Clearing it before would
+      // also clear it when the logout doesn't go through (Google Sheets asks
+      // before dropping unsaved changes).
     }),
     [authProvider, dataProvider, store],
   );
@@ -222,7 +222,6 @@ export const CRM = ({
       authProvider={wrappedAuthProvider}
       i18nProvider={i18nProvider}
       store={store}
-      loginPage={StartPage}
       requireAuth
       disableTelemetry
       {...rest}
@@ -230,31 +229,25 @@ export const CRM = ({
   );
 };
 
-const DesktopAdmin = (
-  props: CoreAdminProps & {
-    dashboard?: DashboardComponent;
-    layout?: LayoutComponent;
-  },
-) => {
+type ResponsiveAdminProps = CoreAdminProps & {
+  dashboard?: DashboardComponent;
+  layout?: LayoutComponent;
+  authRoutes?: ReactNode;
+  persistKey?: string;
+};
+
+const DesktopAdmin = ({
+  authRoutes,
+  persistKey: _persistKey,
+  ...props
+}: ResponsiveAdminProps) => {
   return (
     <Admin
       layout={props.layout ?? Layout}
       dashboard={props.dashboard ?? Dashboard}
       {...props}
     >
-      <CustomRoutes noLayout>
-        <Route path={SignupPage.path} element={<SignupPage />} />
-        <Route
-          path={ConfirmationRequired.path}
-          element={<ConfirmationRequired />}
-        />
-        <Route path={SetPasswordPage.path} element={<SetPasswordPage />} />
-        <Route
-          path={ForgotPasswordPage.path}
-          element={<ForgotPasswordPage />}
-        />
-        <Route path={OAuthConsentPage.path} element={<OAuthConsentPage />} />
-      </CustomRoutes>
+      {authRoutes ? <CustomRoutes noLayout>{authRoutes}</CustomRoutes> : null}
 
       <CustomRoutes>
         <Route path={ProfilePage.path} element={<ProfilePage />} />
@@ -274,12 +267,11 @@ const DesktopAdmin = (
   );
 };
 
-const MobileAdmin = (
-  props: CoreAdminProps & {
-    dashboard?: DashboardComponent;
-    layout?: LayoutComponent;
-  },
-) => {
+const MobileAdmin = ({
+  authRoutes,
+  persistKey,
+  ...props
+}: ResponsiveAdminProps) => {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
@@ -293,6 +285,7 @@ const MobileAdmin = (
   });
   const asyncStoragePersister = createAsyncStoragePersister({
     storage: localStorage,
+    ...(persistKey ? { key: persistKey } : {}),
   });
 
   return (
@@ -317,19 +310,7 @@ const MobileAdmin = (
         dashboard={props.dashboard ?? MobileDashboard}
         {...props}
       >
-        <CustomRoutes noLayout>
-          <Route path={SignupPage.path} element={<SignupPage />} />
-          <Route
-            path={ConfirmationRequired.path}
-            element={<ConfirmationRequired />}
-          />
-          <Route path={SetPasswordPage.path} element={<SetPasswordPage />} />
-          <Route
-            path={ForgotPasswordPage.path}
-            element={<ForgotPasswordPage />}
-          />
-          <Route path={OAuthConsentPage.path} element={<OAuthConsentPage />} />
-        </CustomRoutes>
+        {authRoutes ? <CustomRoutes noLayout>{authRoutes}</CustomRoutes> : null}
         <CustomRoutes>
           <Route
             path={SettingsPageMobile.path}

@@ -5,6 +5,7 @@ import { ReferenceField } from "@/components/admin/reference-field";
 import { TextField } from "@/components/admin/text-field";
 import { Card, CardContent } from "@/components/ui/card";
 
+import { isIdentifier } from "../misc/isIdentifier";
 import type { Contact, ContactNote } from "../types";
 
 export const LatestNotes = () => {
@@ -17,7 +18,7 @@ export const LatestNotes = () => {
       sort: { field: "date", order: "DESC" },
       filter: { sales_id: identity?.id },
     },
-    { enabled: Number.isInteger(identity?.id) },
+    { enabled: isIdentifier(identity?.id) },
   );
   const { data: dealNotesData, isPending: dealNotesLoading } = useGetList(
     "deal_notes",
@@ -26,7 +27,7 @@ export const LatestNotes = () => {
       sort: { field: "date", order: "DESC" },
       filter: { sales_id: identity?.id },
     },
-    { enabled: Number.isInteger(identity?.id) },
+    { enabled: isIdentifier(identity?.id) },
   );
   if (contactNotesLoading || dealNotesLoading) {
     return null;

@@ -302,7 +302,7 @@ export const frenchCrmMessages = {
         error:
           "Une erreur s'est produite lors de la création de l'utilisateur.",
         success:
-          "Utilisateur créé. Ils recevront prochainement un email pour définir leur mot de passe.",
+          "Utilisateur créé. Ils recevront prochainement un email d'invitation.",
         title: "Créer un nouvel utilisateur",
       },
       edit: {
@@ -581,6 +581,8 @@ export const frenchCrmMessages = {
       add_secondary_email: "Ajouter un e-mail",
       email_taken: "%{email} est déjà utilisée par un autre utilisateur",
       no_secondary_emails: "Aucun",
+      read_only:
+        "Votre profil vient du compte avec lequel vous vous connectez, et ne peut pas être modifié ici.",
       secondary_email_invalid: "%{email} n'est pas une adresse e-mail valide",
       secondary_email_is_primary: "%{email} est déjà votre adresse principale",
       secondary_email_taken:
@@ -612,6 +614,125 @@ export const frenchCrmMessages = {
     validation: {
       invalid_url: "Doit être une URL valide",
       invalid_linkedin_url: "L'URL doit provenir de linkedin.com",
+    },
+    google_sheets: {
+      tagline:
+        "Votre CRM est une feuille de calcul Google de votre propre Drive. Vos données ne passent jamais par nos serveurs.",
+      sign_out: "Se déconnecter",
+      loading: {
+        connecting: "Connexion à Google…",
+        signing_in: "Connexion en cours…",
+        opening: "Ouverture de votre CRM…",
+      },
+      sign_in: {
+        title: "Connexion",
+        description:
+          "Utilisez votre compte Google. Atomic CRM n'accède qu'aux fichiers qu'il crée, ou que vous ouvrez avec lui.",
+        button: "Se connecter avec Google",
+        unreachable: "Impossible de joindre Google : %{error}",
+        popup_closed:
+          "La fenêtre Google s'est fermée avant la connexion. Si elle affichait une erreur comme « origin_mismatch » ou « invalid_client », vérifiez le client OAuth : %{origin} doit faire partie de ses origines JavaScript autorisées.",
+        popup_failed_to_open:
+          "Votre navigateur a bloqué la fenêtre Google. Autorisez les pop-ups pour ce site, puis réessayez.",
+        access_denied: "Vous avez refusé l'accès à Google Drive.",
+        missing_scopes:
+          "Atomic CRM a besoin d'accéder à ses propres fichiers dans votre Google Drive. Reconnectez-vous en gardant toutes les autorisations cochées.",
+        wrong_account:
+          "Ce CRM est ouvert avec un autre compte Google. Connectez-vous avec ce compte, ou déconnectez-vous d'abord pour changer de compte.",
+        profile_error: "Impossible de lire votre profil Google",
+      },
+      client: {
+        using_own_project:
+          "Vous utilisez votre propre projet Google (%{project_number}).",
+        change: "Modifier",
+        use_own_project: "Utiliser votre propre projet Google",
+        description:
+          "Votre organisation dispose de son propre quota d'API, et peut limiter la connexion à ses comptes.",
+        setup_guide: "Guide de configuration",
+        client_id: "ID client OAuth",
+        client_id_placeholder: "ex. 1234-abcd.apps.googleusercontent.com",
+        api_key: "Clé d'API",
+        api_key_placeholder: "ex. AIzaSy...",
+        project_number: "Numéro de projet",
+        project_number_placeholder: "ex. 123456789012",
+        invalid_client_id:
+          "Format attendu : 1234-abcd.apps.googleusercontent.com",
+        invalid_api_key:
+          "Une clé commençant par AIza est attendue (39 caractères)",
+        invalid_project_number:
+          "Uniquement des chiffres (le numéro du projet, pas son ID)",
+        origin_hint:
+          "Le client OAuth doit inclure %{origin} dans ses origines JavaScript autorisées. Ces identifiants sont publics, ce ne sont pas des secrets.",
+        save: "Enregistrer et se connecter",
+        use_default: "Revenir au projet Google par défaut",
+      },
+      invited_client: {
+        title: "Utiliser un autre projet Google ?",
+        description:
+          "Ce lien d'invitation demande à Atomic CRM de vous connecter via le projet Google de l'organisation qui l'a envoyé. Ce projet accède aux fichiers du CRM que vous ouvrez avec lui. Ne continuez que si vous faites confiance à la personne qui vous a envoyé le lien.",
+        accept: "Je fais confiance à l'expéditeur, utiliser ce projet",
+        decline: "Ne pas l'utiliser",
+      },
+      chooser: {
+        title: "Choisissez votre CRM",
+        title_invited: "Ouvrir le CRM partagé avec vous",
+        description: "Chaque CRM est une feuille de calcul dans Google Drive.",
+        open_shared: "Ouvrir le CRM partagé",
+        open_last: "Ouvrir %{name}",
+        choose_another: "Choisir un autre CRM",
+        create_label: "Créer un nouveau CRM",
+        create: "Créer",
+        open_existing: "Ouvrir un CRM existant",
+        picker_title: "Ouvrir une feuille de calcul CRM",
+        not_a_crm:
+          "Cette feuille de calcul n'est pas un Atomic CRM. Choisissez-en une autre, ou créez un nouveau CRM.",
+        no_access:
+          "Impossible d'ouvrir ce CRM : il a été supprimé, ou vous n'y avez plus accès. Ouvrez-le à nouveau.",
+        view_only:
+          "Vous pouvez seulement consulter ce CRM, et Atomic CRM a besoin d'un accès en modification. Demandez à son propriétaire de vous le partager en tant qu'éditeur, puis réessayez.",
+        indirect_access:
+          "Vous avez accès à ce CRM via un groupe ou un lien, et Atomic CRM a besoin qu'il vous soit partagé. Demandez à son propriétaire de partager le dossier du CRM avec votre adresse e-mail, en tant qu'éditeur, puis réessayez.",
+      },
+      sign_out_with_unsaved_changes:
+        "Certaines modifications ne sont pas encore enregistrées, et la déconnexion les supprime. Se déconnecter quand même ?",
+      share: {
+        invitation_email:
+          "Vous avez reçu une invitation au CRM « %{name} », qui fonctionne avec Google Sheets.\n\nPour y accéder, ouvrez ce lien dans votre navigateur, puis connectez-vous avec le compte Google qui a reçu cet e-mail :\n%{link}\n\nAjoutez le lien à vos favoris pour revenir au CRM plus tard.",
+      },
+      sync: {
+        session_expiring: "Votre session Google expire dans quelques minutes.",
+        session_expired:
+          "Votre session Google a expiré. Vos modifications sont conservées jusqu'à votre reconnexion.",
+        stay_signed_in: "Rester connecté",
+        retrying:
+          "Certaines modifications ne sont pas encore enregistrées. Nouvelle tentative…",
+        permission_denied:
+          "Vos modifications ne peuvent pas être enregistrées : vous n'avez plus le droit de modifier la feuille de calcul.",
+        error:
+          "Certaines modifications n'ont pas pu être enregistrées : %{error}",
+      },
+      errors: {
+        team_in_drive:
+          "Les noms et adresses e-mail viennent des comptes Google, et l'administrateur est le propriétaire du CRM dans Google Drive : seul Désactivé peut être modifié ici.",
+        team_role_in_drive:
+          "L'administrateur est le propriétaire du CRM dans Google Drive, et un membre est désactivé en arrêtant de partager le dossier du CRM avec lui : ajoutez l'utilisateur sans Admin ni Désactivé.",
+        administrator_disabled:
+          "L'administrateur, propriétaire du CRM dans Google Drive, ne peut pas être désactivé.",
+        crm_folder_moved:
+          "Impossible de modifier l'équipe : l'onglet configuration doit indiquer le dossier Attachments du CRM (attachments_folder_id), dans le dossier qui contient la feuille de calcul. Vérifiez cette cellule, et que la feuille de calcul est toujours dans le dossier du CRM.",
+        attachment_too_large:
+          "%{title} dépasse 5 Mo, la taille maximale d'une pièce jointe",
+        attachments_folder_outside:
+          "Impossible d'enregistrer les pièces jointes : le dossier indiqué dans l'onglet configuration de la feuille de calcul (attachments_folder_id) n'est pas dans le dossier de ce CRM.",
+        cell_too_large:
+          "Une valeur est trop longue pour une cellule de feuille de calcul (%{length} caractères, %{max} au maximum)",
+        no_id_column: "L'onglet %{tab} n'a pas de colonne id",
+        columns_changed: "Les colonnes de l'onglet %{tab} ont changé",
+        not_signed_in: "Vous n'êtes pas connecté à Google",
+        script_load: "Impossible de charger %{src}",
+        picker_load: "Impossible de charger le sélecteur de fichiers Google",
+        profile_load: "Impossible de lire le profil Google (%{status})",
+      },
     },
   },
 } satisfies CrmMessages;

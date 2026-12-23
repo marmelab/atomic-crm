@@ -153,6 +153,27 @@ describe("NoteInputs", () => {
       .not.toBeInTheDocument();
   });
 
+  it("shows an attached image the browser can't display as a link", async () => {
+    const screen = await render(
+      <NoteInputsStory
+        defaultValues={{
+          attachments: [
+            {
+              src: "data:image/png;base64,broken",
+              title: "photo.png",
+              type: "image/png",
+            },
+          ],
+        }}
+      />,
+    );
+
+    await screen.getByRole("button", { name: "Show options" }).click();
+
+    await expect.element(screen.getByText("photo.png")).toBeVisible();
+    await expect.element(screen.getByRole("img")).not.toBeInTheDocument();
+  });
+
   it("allows submitting a note with an attachment and no text", async () => {
     const screen = await render(<WithAttachmentDefault />);
 

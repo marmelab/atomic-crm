@@ -10,9 +10,15 @@ export interface RuntimeConfig {
   supabasePublishableKey?: string;
   isDemo?: boolean;
   inboundEmail?: string;
+  /** The URL of the MCP server, shown on the profile page when there is one */
+  mcpUrl?: string;
   attachmentsBucket?: string;
   googleWorkplaceDomain?: string;
   disableEmailPasswordAuthentication?: boolean;
+  /** Google Sheets edition: the default OAuth client, API key and Cloud project number */
+  googleClientId?: string;
+  googleApiKey?: string;
+  googleProjectNumber?: string;
 }
 
 declare global {
@@ -21,4 +27,16 @@ declare global {
   }
 }
 
-export const config: RuntimeConfig = window._atomicCrmConfig ?? {};
+/** Fills the settings that have a default */
+export const withDefaults = (runtimeConfig: RuntimeConfig): RuntimeConfig => ({
+  ...runtimeConfig,
+  // The Supabase backend serves its MCP server as an edge function
+  mcpUrl:
+    runtimeConfig.mcpUrl ??
+    (runtimeConfig.supabaseUrl &&
+      `${runtimeConfig.supabaseUrl}/functions/v1/mcp`),
+});
+
+export const config: RuntimeConfig = withDefaults(
+  window._atomicCrmConfig ?? {},
+);

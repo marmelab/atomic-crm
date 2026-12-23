@@ -37,26 +37,36 @@ The [Atomic CRM demo](https://marmelab.com/atomic-crm-demo/) also uses FakeRest.
 
 ### Setting Up The FakeRest Data Provider
 
-If you want to set up the FakeRest data provider manually, you need to change the `dataProvider` import in the `src/App.tsx` file:
+If you want to set up the FakeRest data provider manually, you need to replace the Supabase providers and auth pages in the `src/App.tsx` file:
 
 ```diff
 // in App.tsx
-import { CRM } from "@/components/atomic-crm/root/CRM";
+ import { StartPage } from "@/components/atomic-crm/login/StartPage";
+-import {
+-    authRoutes,
+-    getAuthProvider,
+-    getDataProvider,
+-} from "@/components/atomic-crm/providers/supabase";
 +import { authProvider, dataProvider } from "@/components/atomic-crm/providers/fakerest";
+ import { CRM } from "@/components/atomic-crm/root/CRM";
 
-const App = () => (
--    <CRM />
-+    <CRM dataProvider={dataProvider} authProvider={authProvider} />
-);
+-const dataProvider = getDataProvider();
+-const authProvider = getAuthProvider();
+-
+ const App = () => (
+     <CRM
+         dataProvider={dataProvider}
+         authProvider={authProvider}
+         loginPage={StartPage}
+-        authRoutes={authRoutes}
+     />
+ );
 
-export default App;
-
+ export default App;
 ```
-
-**Warning**: As supabase is still the default data provider, its environment variables (`VITE_SUPABASE_URL` and `VITE_SB_PUBLISHABLE_KEY`) are **still required**.
 
 ### Filters Syntax
 
 The list filters used in this project MUST follow the [`ra-data-postgrest`](https://github.com/raphiniert-com/ra-data-postgrest) convention, where the filter operator is concatenated to the field name with an `@`. For example, to filter contacts by first name, you would use the `first_name@eq` filter.
 
-When using FakeRest, the filters are mapped at runtime to the FakeRest filter syntax by the the [`supabaseAdapter`](https://github.com/marmelab/atomic-crm/blob/main/src/components/atomic-crm/providers/fakerest/internal/supabaseAdapter.ts) file. If a filter is not yet supported by the adapter, you have to modify this file to add support for it.
+When using FakeRest, the filters are mapped at runtime to the FakeRest filter syntax by the the [`supabaseAdapter`](https://github.com/marmelab/atomic-crm/blob/main/src/components/atomic-crm/providers/commons/inMemory/internal/supabaseAdapter.ts) file. If a filter is not yet supported by the adapter, you have to modify this file to add support for it.

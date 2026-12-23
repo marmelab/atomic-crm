@@ -15,15 +15,23 @@ describe("renderRuntimeConfig", () => {
         VITE_SUPABASE_URL: "https://acme.supabase.co",
         VITE_SB_PUBLISHABLE_KEY: "sb_publishable_acme",
         VITE_INBOUND_EMAIL: "crm@inbound.acme.com",
+        VITE_MCP_URL: "https://mcp.acme.com",
         VITE_ATTACHMENTS_BUCKET: "files",
         VITE_GOOGLE_WORKPLACE_DOMAIN: "acme.com",
+        VITE_GOOGLE_CLIENT_ID: "123-abc.apps.googleusercontent.com",
+        VITE_GOOGLE_API_KEY: "AIzaAcme",
+        VITE_GOOGLE_PROJECT_NUMBER: "123",
       }),
     ).toEqual({
       supabaseUrl: "https://acme.supabase.co",
       supabasePublishableKey: "sb_publishable_acme",
       inboundEmail: "crm@inbound.acme.com",
+      mcpUrl: "https://mcp.acme.com",
       attachmentsBucket: "files",
       googleWorkplaceDomain: "acme.com",
+      googleClientId: "123-abc.apps.googleusercontent.com",
+      googleApiKey: "AIzaAcme",
+      googleProjectNumber: "123",
     });
   });
 

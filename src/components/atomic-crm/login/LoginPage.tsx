@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { TextInput } from "@/components/admin/text-input";
 import { Notification } from "@/components/admin/notification";
-import { useConfigurationContext } from "@/components/atomic-crm/root/ConfigurationContext.tsx";
+import { LoginLayout } from "./LoginLayout";
 import { SSOAuthButton } from "./SSOAuthButton";
 import {
   disableEmailPasswordAuthentication,
@@ -22,7 +22,6 @@ import {
  * @see {@link https://marmelab.com/shadcn-admin-kit/docs/security Security documentation}
  */
 export const LoginPage = (props: { redirectTo?: string }) => {
-  const { darkModeLogo, title } = useConfigurationContext();
   const { redirectTo } = props;
   const [loading, setLoading] = useState(false);
   const hasDisplayedRecoveryNotification = useRef(false);
@@ -89,68 +88,57 @@ export const LoginPage = (props: { redirectTo?: string }) => {
   };
 
   return (
-    <div className="min-h-screen flex">
-      <div className="relative grid w-full lg:grid-cols-2">
-        <div className="relative hidden h-full flex-col bg-muted p-10 text-white dark:border-r lg:flex">
-          <div className="absolute inset-0 bg-zinc-900" />
-          <div className="relative z-20 flex items-center text-lg font-medium">
-            <img className="h-6 mr-2" src={darkModeLogo} alt={title} />
-            {title}
-          </div>
+    <>
+      <LoginLayout>
+        <div className="text-center">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {translate("ra.auth.sign_in")}
+          </h1>
         </div>
-        <div className="flex flex-col justify-center w-full p-4 lg:p-8">
-          <div className="w-full space-y-6 lg:mx-auto lg:w-[350px]">
-            <div className="text-center">
-              <h1 className="text-2xl font-semibold tracking-tight">
-                {translate("ra.auth.sign_in")}
-              </h1>
-            </div>
-            {disableEmailPasswordAuthentication ? null : (
-              <Form className="space-y-8" onSubmit={handleSubmit}>
-                <TextInput
-                  label="ra.auth.email"
-                  source="email"
-                  type="email"
-                  validate={required()}
-                />
-                <TextInput
-                  label="ra.auth.password"
-                  source="password"
-                  type="password"
-                  validate={required()}
-                />
-                <div className="flex flex-col gap-4">
-                  <Button
-                    type="submit"
-                    className="cursor-pointer"
-                    disabled={loading}
-                  >
-                    {translate("ra.auth.sign_in")}
-                  </Button>
-                </div>
-              </Form>
-            )}
-            {googleWorkplaceDomain ? (
-              <SSOAuthButton className="w-full" domain={googleWorkplaceDomain}>
-                {translate("crm.auth.sign_in_google_workspace", {
-                  _: "Sign in with Google Workplace",
-                })}
-              </SSOAuthButton>
-            ) : null}
-            {disableEmailPasswordAuthentication ? null : (
-              <Link
-                to={"/forgot-password"}
-                className="block text-sm text-center hover:underline"
+        {disableEmailPasswordAuthentication ? null : (
+          <Form className="space-y-8" onSubmit={handleSubmit}>
+            <TextInput
+              label="ra.auth.email"
+              source="email"
+              type="email"
+              validate={required()}
+            />
+            <TextInput
+              label="ra.auth.password"
+              source="password"
+              type="password"
+              validate={required()}
+            />
+            <div className="flex flex-col gap-4">
+              <Button
+                type="submit"
+                className="cursor-pointer"
+                disabled={loading}
               >
-                {translate("ra-supabase.auth.forgot_password", {
-                  _: "Forgot password?",
-                })}
-              </Link>
-            )}
-          </div>
-        </div>
-      </div>
+                {translate("ra.auth.sign_in")}
+              </Button>
+            </div>
+          </Form>
+        )}
+        {googleWorkplaceDomain ? (
+          <SSOAuthButton className="w-full" domain={googleWorkplaceDomain}>
+            {translate("crm.auth.sign_in_google_workspace", {
+              _: "Sign in with Google Workplace",
+            })}
+          </SSOAuthButton>
+        ) : null}
+        {disableEmailPasswordAuthentication ? null : (
+          <Link
+            to={"/forgot-password"}
+            className="block text-sm text-center hover:underline"
+          >
+            {translate("ra-supabase.auth.forgot_password", {
+              _: "Forgot password?",
+            })}
+          </Link>
+        )}
+      </LoginLayout>
       <Notification />
-    </div>
+    </>
   );
 };

@@ -17,10 +17,15 @@ const ENV_KEYS = {
   supabasePublishableKey: "VITE_SB_PUBLISHABLE_KEY",
   isDemo: "VITE_IS_DEMO",
   inboundEmail: "VITE_INBOUND_EMAIL",
+  mcpUrl: "VITE_MCP_URL",
   attachmentsBucket: "VITE_ATTACHMENTS_BUCKET",
   googleWorkplaceDomain: "VITE_GOOGLE_WORKPLACE_DOMAIN",
   disableEmailPasswordAuthentication:
     "VITE_DISABLE_EMAIL_PASSWORD_AUTHENTICATION",
+  // Google Sheets edition: the default Google client (public identifiers)
+  googleClientId: "VITE_GOOGLE_CLIENT_ID",
+  googleApiKey: "VITE_GOOGLE_API_KEY",
+  googleProjectNumber: "VITE_GOOGLE_PROJECT_NUMBER",
 };
 
 const BOOLEAN_KEYS = ["isDemo", "disableEmailPasswordAuthentication"];

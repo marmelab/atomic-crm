@@ -9,12 +9,28 @@ Other customizations require changes to the source code.
 
 ## The `<CRM>` component
 
-The entry point of the frontend application is the `src/App.tsx` file. By default, this file simply renders the `<CRM>` component, which is the root component of Atomic CRM.
+The entry point of the frontend application is the `src/App.tsx` file. By default, this file renders the `<CRM>` component, which is the root component of Atomic CRM, on top of the Supabase backend: its data and auth providers, its login page, and its auth pages (sign-up, password reset, etc.).
 
 ```tsx
+import { StartPage } from '@/components/atomic-crm/login/StartPage';
+import {
+    authRoutes,
+    getAuthProvider,
+    getDataProvider,
+} from '@/components/atomic-crm/providers/supabase';
 import { CRM } from '@/components/atomic-crm/root/CRM';
 
-const App = () => <CRM />;
+const dataProvider = getDataProvider();
+const authProvider = getAuthProvider();
+
+const App = () => (
+    <CRM
+        dataProvider={dataProvider}
+        authProvider={authProvider}
+        loginPage={StartPage}
+        authRoutes={authRoutes}
+    />
+);
 
 export default App;
 ```
@@ -24,10 +40,14 @@ export default App;
 For instance, the following code snippet shows how to customize the CRM application domain-specific data.
 
 ```tsx
-import { CRM } from '@/components/atomic-crm/root/CRM';
+// imports and providers as above
 
 const App = () => (
     <CRM
+        dataProvider={dataProvider}
+        authProvider={authProvider}
+        loginPage={StartPage}
+        authRoutes={authRoutes}
         companySectors={[
             { value: 'technology', label: 'Technology' },
             { value: 'finance', label: 'Finance' },
@@ -63,6 +83,10 @@ export default App;
 
 | Props                  | Description                                                                          | Type           |
 | ---------------------- | ------------------------------------------------------------------------------------ | -------------- |
+| `dataProvider`         | **Required.** The data provider of the backend.                                      | CrmDataProvider |
+| `authProvider`         | **Required.** The auth provider of the backend.                                      | AuthProvider   |
+| `loginPage`            | The page shown to signed out users.                                                  | ComponentType  |
+| `authRoutes`           | `<Route>` elements rendered without the layout, e.g. the sign-up page.               | ReactNode      |
 | `companySectors`       | The list of company sectors used in the application.                                 | LabeledValue[] |
 | `currency`             | The ISO 4217 currency code used to format monetary values (default: `"USD"`).        | string         |
 | `darkModeLogo`         | Logo shown in dark mode and on the auth pages. Use an imported asset, an absolute URL, or a data URI — never a route-relative path (it breaks on nested routes like `/oauth/consent`). | string         |
@@ -148,9 +172,17 @@ The only data sent to the telemetry server is the admin domain (e.g. “example.
 You can opt out of telemetry by simply adding `disableTelemetry` to the `<CRM>` component:
 
 ```tsx
-import { CRM } from '@/components/atomic-crm/root/CRM';
+// imports and providers as in src/App.tsx
 
-const App = () => <CRM disableTelemetry />;
+const App = () => (
+    <CRM
+        dataProvider={dataProvider}
+        authProvider={authProvider}
+        loginPage={StartPage}
+        authRoutes={authRoutes}
+        disableTelemetry
+    />
+);
 
 export default App;
 ```
