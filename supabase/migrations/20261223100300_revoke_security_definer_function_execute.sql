@@ -11,9 +11,17 @@ revoke all on function
     public.handle_update_user()
 from public, anon, authenticated;
 
+grant all on function
+    public.cleanup_note_attachments(),
+    public.handle_contact_note_created_or_updated(),
+    public.handle_new_user(),
+    public.handle_update_user()
+to service_role;
+
 -- is_admin() is security invoker since the previous migration, and only used
 -- by the configuration RLS policies, which apply to authenticated users.
 revoke all on function public.is_admin() from public, anon;
+grant all on function public.is_admin() to authenticated, service_role;
 
 -- public.is_initialized() is deliberately left as is: the anon role calls it
 -- through public.init_state before sign-in, and it must stay SECURITY DEFINER

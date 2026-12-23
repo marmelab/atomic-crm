@@ -51,8 +51,19 @@ revoke all on function
     public.set_sales_id_default()
 from public, anon;
 
-grant all on function public.handle_tag_deleted() to authenticated;
-grant all on function public.handle_tag_deleted() to service_role;
+-- Projects that don't expose new objects automatically have no explicit grants
+-- on these functions: authenticated and service_role only had PUBLIC's EXECUTE.
+grant all on function
+    public.get_avatar_for_email(text),
+    public.get_domain_favicon(text),
+    public.get_note_attachments_function_url(),
+    public.handle_company_saved(),
+    public.handle_contact_saved(),
+    public.handle_tag_deleted(),
+    public.lowercase_email_jsonb(),
+    public.merge_contacts(bigint, bigint),
+    public.set_sales_id_default()
+to authenticated, service_role;
 
 -- Older projects still carry default privileges granting anon every new
 -- object, which would reintroduce this exposure on the next create.
