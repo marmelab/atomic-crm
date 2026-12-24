@@ -1,5 +1,10 @@
+import { format, startOfMonth, subMonths } from "date-fns";
+import { createElement } from "react";
+import { render } from "vitest-browser-react";
+
 import type { Deal } from "../types";
 import { getDealsChartData } from "./DealsChart";
+import { LastSixMonths } from "./DealsChart.stories";
 
 const buildDeal = (deal: Partial<Deal>): Deal =>
   ({
@@ -34,4 +39,36 @@ describe("getDealsChartData", () => {
 
     expect(month.pending).toBe(200 + 500);
   });
+
+  it("returns the months in chronological order whatever the order of the deals", () => {
+    const deals = [
+      buildDeal({ id: 1, created_at: "2026-03-10T10:00:00.000Z" }),
+      buildDeal({ id: 2, created_at: "2025-12-10T10:00:00.000Z" }),
+    ];
+
+    expect(getDealsChartData(deals).map(({ date }) => date)).toEqual([
+      "Dec",
+      "Mar",
+    ]);
+  });
+});
+
+describe("DealsChart", () => {
+  it.each([25, 200])(
+    "shows the last six months with %i deals per month",
+    async (dealsPerMonth) => {
+      const screen = await render(
+        createElement(LastSixMonths, { dealsPerMonth }),
+      );
+
+      for (const monthsAgo of [5, 4, 3, 2, 1, 0]) {
+        const month = subMonths(startOfMonth(new Date()), monthsAgo);
+        await expect
+          .element(
+            screen.getByText(format(month, "MMM"), { exact: true }).first(),
+          )
+          .toBeInTheDocument();
+      }
+    },
+  );
 });

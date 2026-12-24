@@ -1,7 +1,8 @@
 import { ResponsiveBar } from "@nivo/bar";
+import { useQuery } from "@tanstack/react-query";
 import { format, startOfMonth } from "date-fns";
 import { TrendingUp } from "lucide-react";
-import { useGetList, useTranslate } from "ra-core";
+import { type DataProvider, useDataProvider, useTranslate } from "ra-core";
 import { memo, useMemo } from "react";
 
 import { findDealLabel } from "../deals/dealUtils";
@@ -43,7 +44,8 @@ export const getDealsChartData = (deals: Deal[]): DealsChartMonth[] => {
     {} as Record<string, Deal[]>,
   );
 
-  return Object.keys(dealsByMonth).map((month) => ({
+  const months = Object.keys(dealsByMonth).sort();
+  return months.map((month) => ({
     date: format(month, "MMM"),
     won: dealsByMonth[month]
       .filter((deal) => deal.stage === "won")
@@ -66,6 +68,27 @@ const threeMonthsAgo = new Date(
   new Date().setMonth(new Date().getMonth() - 6),
 ).toISOString();
 
+// Supabase returns at most 1000 rows per request (max_rows in supabase/config.toml)
+const DEALS_PER_PAGE = 1000;
+
+/**
+ * Fetches all the deals of the chart, page by page. They are sorted by id because
+ * created_at has ties (e.g. imported deals), so a deal could be skipped or counted
+ * twice between two pages.
+ */
+const getRecentDeals = async (dataProvider: DataProvider): Promise<Deal[]> => {
+  const deals: Deal[] = [];
+  for (let page = 1; ; page++) {
+    const { data } = await dataProvider.getList<Deal>("deals", {
+      pagination: { page, perPage: DEALS_PER_PAGE },
+      sort: { field: "id", order: "ASC" },
+      filter: { "created_at@gte": threeMonthsAgo },
+    });
+    deals.push(...data);
+    if (data.length < DEALS_PER_PAGE) return deals;
+  }
+};
+
 const DEFAULT_LOCALE = "en-US";
 
 export const DealsChart = memo(() => {
@@ -77,15 +100,11 @@ export const DealsChart = memo(() => {
   const wonLabel = findDealLabel(dealStages, "won") ?? "Won";
   const lostLabel = findDealLabel(dealStages, "lost") ?? "Lost";
 
-  const { data, isPending } = useGetList<Deal>("deals", {
-    pagination: { perPage: 100, page: 1 },
-    sort: {
-      field: "created_at",
-      order: "ASC",
-    },
-    filter: {
-      "created_at@gte": threeMonthsAgo,
-    },
+  const dataProvider = useDataProvider();
+  // Same key prefix as useGetList, so changes to deals refresh the chart too
+  const { data, isPending } = useQuery({
+    queryKey: ["deals", "getList", "dealsChart"],
+    queryFn: () => getRecentDeals(dataProvider),
   });
   const months = useMemo(() => getDealsChartData(data ?? []), [data]);
 
